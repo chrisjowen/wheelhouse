@@ -16,7 +16,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const card = url.searchParams.get('card');
 	if (
 		card &&
-		!(await featureSettings()).remotes &&
+		!(await featureSettings()).fleet &&
 		(await runtime.inbox.view()).cards.some((entry) => entry.id === card && entry.secondMate)
 	) {
 		error(404, 'Not found');

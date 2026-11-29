@@ -69,8 +69,8 @@ import { upgradeCommand } from './upgrade';
  * see src/lib/server/restart.ts), on the same port, so `--port 0` keeps its address.
  *
  * The watcher also runs Wheelhouse Cloud's connector (cli/remote.ts), but only
- * while the experimental `remotes` feature is enabled (src/lib/server/features.ts)
- * and once the captain starts remote access on the Remotes page (and while this
+ * while the experimental `fleet` feature is enabled (src/lib/server/features.ts)
+ * and once the captain starts remote access in Fleet → Remotes (and while this
  * machine is paired), so the connection to the gateway outlives a server
  * restart. Opening Wheelhouse never starts it: a Start left on resumes when
  * Wheelhouse opens again, until the captain stops it.
@@ -337,10 +337,10 @@ async function open(opts: OpenOptions): Promise<void> {
 
 	let cli = fileURLToPath(import.meta.url);
 	let serverPort = opts.port;
-	// Off until the Remotes feature is enabled and remote access is started.
-	if (opts.gateway !== undefined && !featureState.remotes) {
+	// Off until the Fleet feature is enabled and remote access is started.
+	if (opts.gateway !== undefined && !featureState.fleet) {
 		console.error(
-			'wheelhouse: remote features are disabled. Enable Remotes in Settings → Experimental features or use --enable remotes.'
+			'wheelhouse: remote features are disabled. Enable Fleet in Settings → Experimental features or use --enable fleet.'
 		);
 		process.exit(1);
 	}
@@ -386,7 +386,7 @@ async function open(opts: OpenOptions): Promise<void> {
 				)
 					return;
 				void featureSettings(process.env, configDir).then((flags) =>
-					flags.remotes ? cloud.start() : cloud.stop()
+					flags.fleet ? cloud.start() : cloud.stop()
 				);
 			});
 			return child;
@@ -394,7 +394,7 @@ async function open(opts: OpenOptions): Promise<void> {
 		onReady: (port) => {
 			serverPort = port;
 			void featureSettings(process.env, configDir).then((flags) =>
-				flags.remotes ? cloud.start() : cloud.stop()
+				flags.fleet ? cloud.start() : cloud.stop()
 			);
 			const url = `http://${openHost(bind)}:${port}/${setup ? 'setup' : ''}`;
 			console.log(`Wheelhouse is listening on ${url}`);
@@ -595,7 +595,7 @@ export function program(): Command {
 		)
 		.option(
 			'--gateway <url>',
-			`register this Wheelhouse with a Gateway (default: the saved profile, else ${DEFAULT_GATEWAY}; requires Remotes enabled)`
+			`register this Wheelhouse with a Gateway (default: the saved profile, else ${DEFAULT_GATEWAY}; requires Fleet enabled)`
 		)
 		.option(
 			'--harness <name>',

@@ -77,7 +77,7 @@
 			<h2 class="mono-label text-sm">Crew</h2>
 		</div>
 		<div class="divide-y rounded-xl border bg-card">
-			{#if (page.data.features as { remotes?: boolean } | undefined)?.remotes}
+			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet}
 				<a
 					href="/second-mates"
 					class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
@@ -162,9 +162,9 @@
 				<span>Settings</span>
 				<ChevronRight class="size-4 text-muted-foreground" />
 			</a>
-			{#if (page.data.features as { events?: boolean } | undefined)?.events}
+			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet}
 				<a
-					href="/settings/events"
+					href="/fleet/events"
 					class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
 				>
 					<span>Events</span>

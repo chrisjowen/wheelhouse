@@ -168,7 +168,7 @@ describe('Fleet → Second mates', () => {
 		server();
 		app = mount(Mates, {
 			target: document.body,
-			props: { data: { membership: company(true), hostedSecondMates: true } } as never
+			props: { data: { membership: company(true) } } as never
 		});
 		flushSync();
 		const cards = [...document.querySelectorAll('[data-second-mate]')];
@@ -190,7 +190,7 @@ describe('Fleet → Second mates', () => {
 		const posts = server();
 		app = mount(Mates, {
 			target: document.body,
-			props: { data: { membership: company(true), hostedSecondMates: true } } as never
+			props: { data: { membership: company(true) } } as never
 		});
 		flushSync();
 		(q('mate-stop') as HTMLButtonElement).click();
@@ -215,7 +215,7 @@ describe('Fleet → Second mates', () => {
 		live.fleet = { ...fleetOf([]), secondMates: [cloudMate('night-shift', false)] };
 		app = mount(Mates, {
 			target: document.body,
-			props: { data: { membership: company(true), hostedSecondMates: true } } as never
+			props: { data: { membership: company(true) } } as never
 		});
 		flushSync();
 		expect(document.querySelector('[data-second-mate="night-shift"]')).not.toBeNull();
@@ -226,7 +226,7 @@ describe('Fleet → Second mates', () => {
 		server();
 		app = mount(Mates, {
 			target: document.body,
-			props: { data: { membership: company(false), hostedSecondMates: true } } as never
+			props: { data: { membership: company(false) } } as never
 		});
 		flushSync();
 		const card = q('fleet-switched-off');
@@ -238,20 +238,18 @@ describe('Fleet → Second mates', () => {
 		expect(q('mate-stop')).not.toBeNull();
 	});
 
-	it('says what is none yet, and where Launch is turned on when Hosted second mates is off', () => {
+	it('says what is none yet, and offers Launch', () => {
 		server();
 		live.fleet = { ...fleetOf([]), secondMates: [] };
 		app = mount(Mates, {
 			target: document.body,
-			props: { data: { membership: company(true), hostedSecondMates: false } } as never
+			props: { data: { membership: company(true) } } as never
 		});
 		flushSync();
 		expect(q('fleet-mates-none')).not.toBeNull();
 		expect(q('fleet-mates-others')).toBeNull();
-		expect(q('add-second-mate')).toBeNull();
-		expect(
-			q('fleet-mates-launch-off')?.querySelector('a[href="/settings/experimental"]')
-		).not.toBeNull();
+		expect(document.getElementById('launch')).not.toBeNull();
+		expect(q('fleet-mates-launch-off')).toBeNull();
 	});
 });
 

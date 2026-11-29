@@ -5,7 +5,7 @@ import { oldTaskLink } from '$lib/server/oldlinks';
 import { acceptedHost, isMutating, refuseMutation, servedOrigin } from '$lib/server/session';
 import { opensSetup } from '$lib/server/setup/redirect';
 import { cloudSignInPending } from '$lib/server/setup/cloud';
-import { featureSettings, featuresForPath, fleetMoved } from '$lib/server/features';
+import { featureForPath, featureSettings, fleetMoved } from '$lib/server/features';
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
 import { agentDecision } from '$lib/server/agentauth';
@@ -14,7 +14,7 @@ import { agentDecision } from '$lib/server/agentauth';
 // delete chat attachments past their keeping time, and resume a configured Gateway pairing.
 export const init: ServerInit = async () => {
 	void cleanUploads(uploadsDir(process.env));
-	if ((await featureSettings()).remotes) void remoteStarter().resume();
+	if ((await featureSettings()).fleet) void remoteStarter().resume();
 	await getRuntime();
 };
 
@@ -38,7 +38,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (refused) return json({ message: refused }, { status: 403 });
 	}
 	const flags = await featureSettings();
-	if (featuresForPath(event.url.pathname).some((feature) => !flags[feature])) {
+	const feature = featureForPath(event.url.pathname);
+	if (feature && !flags[feature]) {
 		return new Response('Not found', { status: 404 });
 	}
 	const fleetPage = fleetMoved(event.url, flags);

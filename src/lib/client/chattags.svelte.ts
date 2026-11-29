@@ -1,16 +1,13 @@
 /**
  * The captain's own thread choices in the chat, remembered in this browser:
  * the messages and cards moved to another thread (by message key, see
- * lib/chat/topics.ts), the newest kept, and whether a thread's view folds the
- * other threads to one line per run rather than leaving them out.
+ * lib/chat/topics.ts), the newest kept.
  */
 const KEY = 'wheelhouse-chat-tags';
-const FOLD_KEY = 'wheelhouse-chat-fold';
 const MAX = 1000;
 
 class ChatTags {
 	retags = $state<Record<string, string>>({});
-	fold = $state(false);
 	private loaded = false;
 
 	load() {
@@ -22,7 +19,6 @@ class ChatTags {
 				this.retags = Object.fromEntries(
 					Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')
 				);
-			this.fold = localStorage.getItem(FOLD_KEY) === '1';
 		} catch {
 			this.retags = {};
 		}
@@ -41,15 +37,6 @@ class ChatTags {
 			localStorage.setItem(KEY, JSON.stringify(next));
 		} catch {
 			// storage unavailable; the move lasts for this page only
-		}
-	}
-
-	setFold(on: boolean) {
-		this.fold = on;
-		try {
-			localStorage.setItem(FOLD_KEY, on ? '1' : '0');
-		} catch {
-			// storage unavailable
 		}
 	}
 }

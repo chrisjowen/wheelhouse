@@ -65,7 +65,6 @@
 		oncancelreply,
 		thread = null,
 		threads = [],
-		inline = false,
 		talkArea = null,
 		onvault,
 		onclear
@@ -86,8 +85,6 @@
 		thread?: (ThreadOption & SendIn) | null;
 		/** The threads a message can be sent in instead. */
 		threads?: ThreadOption[];
-		/** On a phone, say where the message goes inside the box, not on a line above it (chat lanes). */
-		inline?: boolean;
 		/** Where holding Space dictates a message and letting go sends it (see spaceToTalk). */
 		talkArea?: HTMLElement | null;
 		/** Open the Add a secret popup; no key button without it. */
@@ -520,9 +517,7 @@
 
 	{#if sendIn || (thread && chosen === null)}
 		<div
-			class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground {inline
-				? 'max-md:hidden'
-				: ''}"
+			class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground max-md:hidden"
 			data-send-in
 		>
 			{#if sendIn}
@@ -655,8 +650,8 @@
 					<KeyRound class="size-4" />
 				</button>
 			{/if}
-			{#if inline && sendIn}
-				<!-- A phone with lanes: the thread rides in the box, before the words. -->
+			{#if sendIn}
+				<!-- A phone: the thread rides in the box, before the words. -->
 				<span class="send-chip md:hidden" data-send-in-inline
 					><span class="thread-tag pointer-events-none" data-hue={sendInHue ?? undefined}
 						><span class="thread-tag-name">{sendInOwn?.taskName ?? sendInName}</span></span
@@ -670,7 +665,7 @@
 						onclick={() => (chosen = null)}><X class="size-3.5" aria-hidden="true" /></button
 					></span
 				>
-			{:else if inline && thread && chosen === null}
+			{:else if thread && chosen === null}
 				<span class="send-chip md:hidden" data-send-in-inline
 					><button
 						type="button"

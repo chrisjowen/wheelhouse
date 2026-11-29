@@ -326,35 +326,3 @@ export function threadRows(
 			a.topic.localeCompare(b.topic)
 	);
 }
-
-/** A run of messages and cards outside the thread being read, folded to one line. */
-export interface FoldRun {
-	/** The first entry's key, which the line is drawn at and opened by. */
-	first: string;
-	count: number;
-	/** The threads it is about, in order of first appearance. */
-	topics: string[];
-	from: string | null;
-	to: string | null;
-}
-
-/** Each entry outside `thread`'s run, by the entry's key, for the folded view of one thread. */
-export function foldRuns(
-	entries: readonly { key: string; topics: readonly string[]; at: string | null }[],
-	thread: string
-): Map<string, FoldRun> {
-	const out = new Map<string, FoldRun>();
-	let run: FoldRun | null = null;
-	for (const e of entries) {
-		if (e.topics.includes(thread)) {
-			run = null;
-			continue;
-		}
-		if (!run) run = { first: e.key, count: 0, topics: [], from: e.at, to: e.at };
-		run.count++;
-		run.to = e.at ?? run.to;
-		for (const t of e.topics) if (!run.topics.includes(t)) run.topics.push(t);
-		out.set(e.key, run);
-	}
-	return out;
-}

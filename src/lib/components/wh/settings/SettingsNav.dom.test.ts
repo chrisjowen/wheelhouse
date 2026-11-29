@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-	data: { features: { events: false, remotes: false } },
+	data: { features: { fleet: false } },
 	url: new URL('http://127.0.0.1:4310/settings/experimental')
 }));
 
@@ -15,8 +15,7 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	document.body.innerHTML = '';
-	state.data.features.events = false;
-	state.data.features.remotes = false;
+	state.data.features.fleet = false;
 });
 
 function render() {
@@ -24,7 +23,7 @@ function render() {
 	flushSync();
 }
 
-describe('Settings navigation feature flags', () => {
+describe('Settings navigation', () => {
 	it('shows Fleet to everyone, first, with Experimental features reachable', () => {
 		render();
 		const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href'));
@@ -35,21 +34,20 @@ describe('Settings navigation feature flags', () => {
 		expect(document.querySelector('a[href="/settings/experimental"]')).not.toBeNull();
 	});
 
-	it('keeps Fleet when Remotes is enabled, without a separate Gateway tab', () => {
-		state.data.features.remotes = true;
+	it('always shows Discussion, Live mode’s settings', () => {
 		render();
-		expect(document.querySelectorAll('a[href="/settings/fleet"]')).toHaveLength(1);
-		expect(document.querySelector('a[href="/settings/gateway"]')).toBeNull();
+		expect(document.querySelector('a[href="/settings/discussion"]')?.textContent).toBe(
+			'Discussion'
+		);
 	});
 
-	it('hides Events while its feature flag is off', () => {
+	it('leaves Events to Fleet, with or without its flag', () => {
 		render();
 		expect(document.querySelector('a[href="/settings/events"]')).toBeNull();
-	});
-
-	it('shows Events when its flag is enabled', () => {
-		state.data.features.events = true;
+		if (app) unmount(app);
+		state.data.features.fleet = true;
 		render();
-		expect(document.querySelector('a[href="/settings/events"]')?.textContent).toBe('Events');
+		expect(document.querySelector('a[href="/settings/events"]')).toBeNull();
+		expect(document.querySelectorAll('a[href="/settings/fleet"]')).toHaveLength(1);
 	});
 });

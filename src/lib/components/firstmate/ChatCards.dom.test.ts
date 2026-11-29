@@ -860,7 +860,7 @@ describe('live previews in the chat', () => {
 		);
 	});
 
-	it('opens a link to a task’s preview as the page itself, in a new tab, for review, while the switch is on', () => {
+	it('opens a link to a task’s preview as the page itself, in a new tab, for review', () => {
 		const task = taskSummary('lumen-share-links', 'needs-review', {
 			preview: { url: 'http://127.0.0.1:5240/', reportedAt: at('09') },
 			pipeline: null
@@ -881,13 +881,6 @@ describe('live previews in the chat', () => {
 		};
 		document.addEventListener('click', settle);
 		state.page.data = { inbox: view([]) };
-		start(items, { tasks: [task] });
-		link().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-		expect(taken).toBe(false);
-		expect(tab).not.toHaveBeenCalled();
-
-		unmount(app);
-		state.page.data = { inbox: view([]), features: { livereview: true } };
 		start(items, { tasks: [task] });
 		link().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 		flushSync();

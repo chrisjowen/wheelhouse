@@ -88,7 +88,7 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/firstmate/interrupt', () => '/'),
 	captain('/api/firstmate/messages', () => '/'),
 	captain('/api/apps/:id', () => '/'),
-	captain('/api/second-mate-setup', () => '/second-mates/add'),
+	captain('/api/second-mate-setup', () => '/fleet/mates#launch'),
 	captain('/api/second-mates/:id/link', () => '/second-mates')
 ];
 

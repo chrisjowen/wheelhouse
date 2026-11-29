@@ -3,7 +3,7 @@
 	import SecondMateCard from '$lib/components/wh/mates/SecondMateCard.svelte';
 	import { Plus } from '@lucide/svelte';
 
-	let { data: setup } = $props<{ data: { hostedSecondMates: boolean } }>();
+	let { data: setup } = $props<{ data: { fleet: boolean } }>();
 
 	/**
 	 * Second mates: every Firstmate the captain's Firstmate runs, on this
@@ -28,9 +28,9 @@
 				Firstmate’s last fleet snapshot says of each; their questions are in Decisions.
 			</p>
 		</div>
-		{#if setup.hostedSecondMates}
+		{#if setup.fleet}
 			<a
-				href="/second-mates/add"
+				href="/fleet/mates#launch"
 				class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90"
 				aria-label="Add a second mate"
 			>

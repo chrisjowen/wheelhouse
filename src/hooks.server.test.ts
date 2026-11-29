@@ -193,9 +193,12 @@ describe('experimental feature routes', () => {
 			for (const path of [
 				'/events',
 				'/settings/events',
+				'/fleet/events',
 				'/api/wh-events',
 				'/remotes',
-				'/api/cloud'
+				'/api/cloud',
+				'/second-mates/add',
+				'/api/second-mate-setup'
 			]) {
 				expect((await request('127.0.0.1:4310', { path })).status, path).toBe(404);
 			}
@@ -227,23 +230,11 @@ describe('experimental feature routes', () => {
 		delete process.env.WHEELHOUSE_ENABLE_FEATURES;
 		try {
 			await saveFeatureSettings(config, {
-				fleet: false,
-				events: true,
-				remotes: true,
-				'hosted-second-mates': false,
-				discussion: false,
-				lanes: false,
-				livereview: false,
+				fleet: true,
 				soundings: false,
 				automaticProviderSwitching: true
 			});
-			for (const route of [
-				'/events',
-				'/settings/events',
-				'/api/wh-events',
-				'/remotes',
-				'/api/cloud'
-			]) {
+			for (const route of ['/fleet/events', '/api/wh-events', '/fleet/remotes', '/api/cloud']) {
 				expect((await request('127.0.0.1:4310', { path: route })).status, route).toBe(200);
 			}
 		} finally {
@@ -275,44 +266,35 @@ describe('the Fleet area', () => {
 		else process.env.WHEELHOUSE_ENABLE_FEATURES = priorEnabled;
 		await rm(config, { recursive: true, force: true });
 	});
-	const flags = (fleet: boolean, remotes: boolean) =>
-		saveFeatureSettings(config, {
-			fleet,
-			events: false,
-			remotes,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
+	const flags = (fleet: boolean) =>
+		saveFeatureSettings(config, { fleet, soundings: false, automaticProviderSwitching: true });
 	const status = async (route: string) => (await request(HOST, { path: route })).status;
 
-	it('is not there while its flag is off: Remotes stays where it was', async () => {
-		await flags(false, true);
-		expect(await status('/fleet')).toBe(404);
-		expect(await status('/fleet/remotes')).toBe(404);
-		expect(await status('/remotes')).toBe(200);
+	it('is not there while its flag is off, and nor are Remotes, Events or hosted second mates', async () => {
+		await flags(false);
+		for (const route of ['/fleet', '/fleet/remotes', '/fleet/events', '/remotes', '/events'])
+			expect(await status(route), route).toBe(404);
 	});
 
-	it('opens with its flag on, and /remotes goes to Fleet → Remotes, query and all', async () => {
-		await flags(true, true);
+	it('opens with its flag on, and the pages that moved go into it, query and all', async () => {
+		await flags(true);
 		expect(await status('/fleet')).toBe(200);
 		expect(await status('/fleet/remotes')).toBe(200);
 		const moved = await request(HOST, { path: '/remotes?from=menu' });
 		expect(moved.status).toBe(307);
 		expect(moved.headers.get('location')).toBe('/fleet/remotes?from=menu');
+		for (const [from, to] of [
+			['/events', '/fleet/events'],
+			['/settings/events', '/fleet/events'],
+			['/second-mates/add', '/fleet/mates#launch']
+		]) {
+			const res = await request(HOST, { path: from });
+			expect(res.status, from).toBe(307);
+			expect(res.headers.get('location'), from).toBe(to);
+		}
 		// The APIs it uses stay where they are.
 		expect(await status('/api/fleet/membership')).toBe(200);
 		expect(await status('/settings/fleet')).toBe(200);
-	});
-
-	it('keeps Fleet → Remotes behind remote access, which keeps its meaning', async () => {
-		await flags(true, false);
-		expect(await status('/fleet')).toBe(200);
-		expect(await status('/fleet/remotes')).toBe(404);
-		expect(await status('/remotes')).toBe(404);
 	});
 });
 

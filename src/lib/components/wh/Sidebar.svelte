@@ -72,8 +72,7 @@
 				: 'this computer';
 
 	let rail = $state(false);
-	let hostedSecondMates = $state(false);
-	// While Fleet is on, adding one is Fleet → Second mates' Launch.
+	// Adding one is Fleet → Second mates' Launch, there while Fleet is on.
 	let fleetArea = $state(false);
 	onMount(() => {
 		rail = document.documentElement.dataset.nav === 'rail';
@@ -82,7 +81,6 @@
 				response.ok ? ((await response.json()) as { enabled?: Record<string, unknown> }) : null
 			)
 			.then((view) => {
-				hostedSecondMates = view?.enabled?.['hosted-second-mates'] === true;
 				fleetArea = view?.enabled?.fleet === true;
 			})
 			.catch(() => {});
@@ -197,9 +195,9 @@
 		<section class="mt-6" aria-labelledby="menu-mates">
 			<div class="flex items-center justify-between px-3 pb-2">
 				<h2 id="menu-mates" class="mono-label">Second mates</h2>
-				{#if hostedSecondMates}
+				{#if fleetArea}
 					<a
-						href={fleetArea ? '/fleet/mates#launch' : '/second-mates/add'}
+						href="/fleet/mates#launch"
 						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 						aria-label="Add a second mate"
 						title="Add a second mate"

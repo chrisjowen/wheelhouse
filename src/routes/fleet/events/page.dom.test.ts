@@ -4,8 +4,8 @@ import type { EventsView } from '$lib/events';
 
 vi.mock('$app/state', () => ({
 	page: {
-		data: { sessionToken: 'test-session', features: { events: true, remotes: false } },
-		url: new URL('http://127.0.0.1:4310/settings/events')
+		data: { sessionToken: 'test-session', features: { fleet: true } },
+		url: new URL('http://127.0.0.1:4310/fleet/events')
 	}
 }));
 
@@ -42,8 +42,8 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe('Settings → Events', () => {
-	it('keeps the Feed, Rules and Sources reachable from the Settings row', () => {
+describe('Fleet → Events', () => {
+	it('keeps the Feed, Rules and Sources reachable', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(() => Promise.resolve({ ok: true, json: async () => view }))
@@ -51,9 +51,7 @@ describe('Settings → Events', () => {
 		app = mount(Page, { target: document.body, props: { data: { events: view } } as never });
 		flushSync();
 
-		expect(document.querySelector('a[href="/settings/events"]')?.getAttribute('aria-current')).toBe(
-			'page'
-		);
+		expect(document.querySelector('h1')?.textContent).toBe('Events');
 		expect(document.querySelector('nav[aria-label="Events pages"]')).toBeTruthy();
 		expect(document.body.textContent).toContain('Feed');
 		expect(document.body.textContent).toContain('Rules');

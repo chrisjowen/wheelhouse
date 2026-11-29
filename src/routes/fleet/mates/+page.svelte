@@ -83,16 +83,6 @@
 					>{plan}</span
 				>{/if}
 		</div>
-		{#if data.hostedSecondMates}
-			<AddSecondMateWizard embedded />
-		{:else}
-			<p
-				class="max-w-prose rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground"
-				data-testid="fleet-mates-launch-off"
-			>
-				Launching one here needs Hosted second mates on, in
-				<a class="underline" href="/settings/experimental">Settings → Experimental features</a>.
-			</p>
-		{/if}
+		<AddSecondMateWizard embedded />
 	</section>
 {/if}

@@ -18,10 +18,6 @@ describe('the main sections', () => {
 			'Plugins',
 			'Improvements'
 		]);
-		expect(mainSections('/', pages, 0, { remotes: true }).map((s) => s.label)).toContain('Remotes');
-		expect(mainSections('/', pages, 0, { remotes: true }).map((s) => s.label)).not.toContain(
-			'Events'
-		);
 		expect(mainSections('/', pages).at(-1)!.key).toBeNull();
 	});
 
@@ -48,21 +44,15 @@ describe('the main sections', () => {
 		expect(on('/events')).toEqual([]);
 		expect(on('/settings/events')).toEqual([]);
 		expect(on('/remotes')).toEqual([]);
-		expect(
-			mainSections('/remotes', [], 0, { remotes: true })
-				.filter((s) => s.on)
-				.map((s) => s.label)
-		).toEqual(['Remotes']);
 		expect(on('/plugins')).toEqual(['Plugins']);
 		for (const p of ['/headroom', '/time', '/decisions']) expect(on(p)).toEqual(['Logbook']);
 		// Settings, Plugins among them, sits behind the header's gear, not in the menu.
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('puts Fleet after Documents in place of Remotes while the fleet flag is on', () => {
-		const labels = (f: { remotes?: boolean; fleet?: boolean }) =>
-			mainSections('/', [], 0, f).map((s) => s.label);
-		expect(labels({ remotes: true, fleet: true })).toEqual([
+	it('puts Fleet after Documents while the fleet flag is on', () => {
+		const labels = (f: { fleet?: boolean }) => mainSections('/', [], 0, f).map((s) => s.label);
+		expect(labels({ fleet: true })).toEqual([
 			'Firstmate',
 			'Harbour',
 			'Decisions',
@@ -71,16 +61,16 @@ describe('the main sections', () => {
 			'Logbook',
 			'Plugins'
 		]);
-		expect(labels({ fleet: true })).toContain('Fleet');
-		// Off: the menu is as it was, Remotes on its own while remote access is on.
-		expect(labels({ remotes: true, fleet: false })).toContain('Remotes');
-		expect(labels({ remotes: true, fleet: false })).not.toContain('Fleet');
+		// Off: no Fleet, and no Remotes or Events on their own either.
+		expect(labels({ fleet: false })).not.toContain('Fleet');
+		expect(labels({ fleet: false })).not.toContain('Remotes');
 		const here = (p: string) =>
-			mainSections(p, [], 0, { remotes: true, fleet: true })
+			mainSections(p, [], 0, { fleet: true })
 				.filter((s) => s.on)
 				.map((s) => s.label);
 		expect(here('/fleet')).toEqual(['Fleet']);
 		expect(here('/fleet/remotes')).toEqual(['Fleet']);
+		expect(here('/fleet/events')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
 	});
 

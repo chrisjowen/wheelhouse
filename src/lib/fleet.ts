@@ -127,7 +127,7 @@ export interface FleetView {
 export interface FleetTab {
 	href: string;
 	label: string;
-	/** The fleet document's feature for it (FLEET_FEATURES), or null for the Overview. */
+	/** The fleet document's feature for it (FLEET_FEATURES), or null for a page of this ship's own. */
 	feature: string | null;
 	/** Switched off for this ship, with who and why; the tab stays, locked. */
 	off: FleetFeatureView | null;
@@ -144,24 +144,25 @@ export function switchedOff(view: FleetView | null, key: string): FleetFeatureVi
 }
 
 /**
- * The Fleet area's row: the Overview, then Remotes while remote access (the `remotes`
- * flag) is on, then Second mates (on demand, on cloud machines); each locked when the
- * fleet switched it off.
+ * The Fleet area's row: the Overview, Remotes, Second mates (on demand, on cloud machines),
+ * each locked when the fleet switched it off, and Events (this ship's own reminders and what
+ * reaches Firstmate).
  */
-export function fleetTabs(view: FleetView | null, flags: { remotes?: boolean }): FleetTab[] {
-	const tabs: FleetTab[] = [{ href: '/fleet', label: 'Overview', feature: null, off: null }];
-	if (flags.remotes)
-		tabs.push({
+export function fleetTabs(view: FleetView | null): FleetTab[] {
+	return [
+		{ href: '/fleet', label: 'Overview', feature: null, off: null },
+		{
 			href: '/fleet/remotes',
 			label: 'Remotes',
 			feature: 'remotes',
 			off: switchedOff(view, 'remotes')
-		});
-	tabs.push({
-		href: '/fleet/mates',
-		label: 'Second mates',
-		feature: 'cloud_second_mates',
-		off: switchedOff(view, 'cloud_second_mates')
-	});
-	return tabs;
+		},
+		{
+			href: '/fleet/mates',
+			label: 'Second mates',
+			feature: 'cloud_second_mates',
+			off: switchedOff(view, 'cloud_second_mates')
+		},
+		{ href: '/fleet/events', label: 'Events', feature: null, off: null }
+	];
 }

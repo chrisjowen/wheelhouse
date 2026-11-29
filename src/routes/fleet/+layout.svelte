@@ -4,17 +4,12 @@
 	import { fleetTabs, type FleetView } from '$lib/fleet';
 
 	/**
-	 * Fleet (behind the experimental `fleet` flag): everything beyond this computer, its
-	 * pages in a row at the top. A page the fleet switched off stays in the row, locked,
+	 * Fleet (behind the experimental `fleet` flag): everything beyond this computer, and
+	 * this ship's events, its pages in a row at the top. A page the fleet switched off stays in the row, locked,
 	 * and opens on why.
 	 */
 	let { data, children } = $props();
-	const tabs = $derived(
-		fleetTabs(
-			data.membership as FleetView | null,
-			(page.data.features as { remotes?: boolean } | undefined) ?? {}
-		)
-	);
+	const tabs = $derived(fleetTabs(data.membership as FleetView | null));
 </script>
 
 <main class="px-4 py-6 sm:px-6 lg:px-10">

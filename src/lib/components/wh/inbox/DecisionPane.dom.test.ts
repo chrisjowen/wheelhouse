@@ -328,11 +328,7 @@ describe('a decision talked through in Live', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('offers Live only when Live mode is on, and opens it on this decision', async () => {
-		await show(vi.fn(), calls);
-		expect(document.querySelector('[data-talk-live]')).toBeNull();
-		if (app) unmount(app);
-		state.page.data = { sessionToken: 'tok', features: { discussion: true } };
+	it('offers Live, and opens it on this decision', async () => {
 		const start = vi.spyOn(liveCall, 'start').mockResolvedValue(undefined);
 		await show(vi.fn(), calls);
 		document.querySelector<HTMLButtonElement>('[data-talk-live]')!.click();

@@ -33,108 +33,45 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('/api/features', () => {
-	it('reports feature defaults and persists changes without removing other flags', async () => {
-		const initial = await (await GET({} as never)).json();
-		expect(initial).toEqual({
-			saved: {
-				fleet: false,
-				events: false,
-				remotes: false,
-				'hosted-second-mates': false,
-				discussion: false,
-				lanes: false,
-				livereview: false,
-				soundings: false,
-				automaticProviderSwitching: true
-			},
-			enabled: {
-				fleet: false,
-				events: false,
-				remotes: false,
-				'hosted-second-mates': false,
-				discussion: false,
-				lanes: false,
-				livereview: false,
-				soundings: false,
-				automaticProviderSwitching: true
-			}
-		});
+	const OFF = { fleet: false, soundings: false, automaticProviderSwitching: true };
 
-		const first = await post({ feature: 'events', enabled: true });
+	it('reports feature defaults and persists changes without removing other flags', async () => {
+		expect(await (await GET({} as never)).json()).toEqual({ saved: OFF, enabled: OFF });
+
+		const first = await post({ feature: 'soundings', enabled: true });
 		expect(first.status).toBe(200);
 		const firstBody = await first.json();
-		expect(firstBody.saved).toEqual({
-			fleet: false,
-			events: true,
-			remotes: false,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
-		expect(firstBody.enabled).toEqual({
-			fleet: false,
-			events: true,
-			remotes: false,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
+		expect(firstBody.saved).toEqual({ ...OFF, soundings: true });
+		expect(firstBody.enabled).toEqual({ ...OFF, soundings: true });
 
-		const second = await post({ feature: 'remotes', enabled: true });
-		expect((await second.json()).saved).toEqual({
-			fleet: false,
-			events: true,
-			remotes: true,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
+		const second = await post({ feature: 'fleet', enabled: true });
+		expect((await second.json()).saved).toEqual({ ...OFF, fleet: true, soundings: true });
 	});
 
-	it('rejects unknown feature names and non-boolean values', async () => {
+	it('rejects unknown feature names, the flags now part of Wheelhouse or Fleet, and non-boolean values', async () => {
 		expect((await post({ feature: 'unknown', enabled: true })).status).toBe(400);
-		expect((await post({ feature: 'events', enabled: 'yes' })).status).toBe(400);
+		for (const feature of [
+			'events',
+			'remotes',
+			'hosted-second-mates',
+			'discussion',
+			'lanes',
+			'livereview'
+		])
+			expect((await post({ feature, enabled: true })).status, feature).toBe(400);
+		expect((await post({ feature: 'fleet', enabled: 'yes' })).status).toBe(400);
 	});
 
-	it('refuses to change remotes through the relay but still lets events change there', async () => {
+	it('refuses to change Fleet, which carries remote access, through the relay', async () => {
 		const relayed = { 'x-wheelhouse-remote': '1' };
-		const refused = await post({ feature: 'remotes', enabled: true }, relayed);
+		const refused = await post({ feature: 'fleet', enabled: true }, relayed);
 		expect(refused.status).toBe(403);
 		expect((await refused.json()).message).toBe(REMOTES_LOCAL_ONLY);
-		expect((await (await GET({} as never)).json()).saved).toEqual({
-			fleet: false,
-			events: false,
-			remotes: false,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
+		expect((await (await GET({} as never)).json()).saved).toEqual(OFF);
 
-		const events = await post({ feature: 'events', enabled: true }, relayed);
-		expect(events.status).toBe(200);
-		expect((await events.json()).saved).toEqual({
-			fleet: false,
-			events: true,
-			remotes: false,
-			'hosted-second-mates': false,
-			discussion: false,
-			lanes: false,
-			livereview: false,
-			soundings: false,
-			automaticProviderSwitching: true
-		});
+		const soundings = await post({ feature: 'soundings', enabled: true }, relayed);
+		expect(soundings.status).toBe(200);
+		expect((await soundings.json()).saved).toEqual({ ...OFF, soundings: true });
 	});
 
 	it('changes automatic switching immediately without requesting a restart', async () => {
@@ -143,16 +80,6 @@ describe('/api/features', () => {
 		expect(await response.json()).toMatchObject({
 			saved: { automaticProviderSwitching: false },
 			enabled: { automaticProviderSwitching: false },
-			restartRequired: false
-		});
-	});
-
-	it('turns chat lanes on without a restart: the page reads the flag on its next load', async () => {
-		const response = await post({ feature: 'lanes', enabled: true });
-		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({
-			saved: { lanes: true },
-			enabled: { lanes: true },
 			restartRequired: false
 		});
 	});

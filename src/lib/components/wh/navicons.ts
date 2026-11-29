@@ -6,7 +6,6 @@ import {
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
-	RadioTower,
 	Ship,
 	ShipWheel,
 	UsersRound
@@ -19,7 +18,6 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	harbour: Ship,
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
-	remotes: RadioTower,
 	fleet: ShipWheel,
 	logbook: BookOpen,
 	plugins: Blocks

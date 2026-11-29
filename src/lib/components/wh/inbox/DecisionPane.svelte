@@ -159,10 +159,7 @@
 		briefs.load(card.id, ownOptions, token);
 	});
 
-	// Live mode (the `discussion` feature): talk it through in Live mode, which opens over this page.
-	const liveOn = $derived(
-		(page.data.features as { discussion?: boolean } | undefined)?.discussion === true
-	);
+	// Talk it through in Live mode, which opens over this page.
 	function talkLive() {
 		// Started on this click, so the call may use the microphone and speak.
 		void liveCall.start(token, { decision: card.id, title: card.title });
@@ -296,17 +293,15 @@
 						>asked {ago(card.askedAt, now)}</span
 					>{/if}
 				<span class="ml-auto flex items-center gap-0.5">
-					{#if liveOn}
-						<button
-							type="button"
-							class="{quiet} font-medium text-sea"
-							disabled={!canAnswer}
-							onclick={talkLive}
-							title="Talk it through out loud with a discussion crew member, who has read it in full; what you settle fills in the answer here"
-							data-talk-live
-							><AudioLines class="size-3.5" aria-hidden="true" />Talk it through in Live</button
-						>
-					{/if}
+					<button
+						type="button"
+						class="{quiet} font-medium text-sea"
+						disabled={!canAnswer}
+						onclick={talkLive}
+						title="Talk it through out loud with a discussion crew member, who has read it in full; what you settle fills in the answer here"
+						data-talk-live
+						><AudioLines class="size-3.5" aria-hidden="true" />Talk it through in Live</button
+					>
 					{#if onLater}
 						<button type="button" class={quiet} onclick={onLater}
 							><Clock class="size-3.5" aria-hidden="true" />Later</button

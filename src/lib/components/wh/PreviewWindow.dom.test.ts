@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The page's data, as each test sets it: live review is the experimental `livereview` feature.
+// The page's data, as each test sets it.
 const state = vi.hoisted(() => ({ page: { data: {} as Record<string, unknown> } }));
 vi.mock('$app/state', () => state);
 
@@ -53,8 +53,7 @@ afterEach(() => {
 });
 
 describe('PreviewWindow', () => {
-	it('opens a task’s preview as the page itself, for review, in a new tab while the switch is on', () => {
-		state.page.data = { features: { livereview: true } };
+	it('opens a task’s preview as the page itself, for review, in a new tab', () => {
 		const onclose = vi.fn();
 		open({ onclose });
 		expect(window.open).toHaveBeenCalledWith(
@@ -69,20 +68,12 @@ describe('PreviewWindow', () => {
 	});
 
 	it('opens it in this tab when the browser blocks a new one', () => {
-		state.page.data = { features: { livereview: true } };
 		blocked = true;
 		open();
 		expect(assign).toHaveBeenCalledWith('/tasks/lumen-share-links/live?back=%2F%3Fthread%3Dlumen');
 	});
 
-	it('opens it full screen with the helper as before while the switch is off', () => {
-		open();
-		expect(assign).not.toHaveBeenCalled();
-		expect(document.querySelector('[data-preview-studio]')).not.toBeNull();
-	});
-
 	it('opens previews as before on a page that came through Wheelhouse Cloud, which cannot reach the review', () => {
-		state.page.data = { features: { livereview: true } };
 		addressRewrites.remote = { appPort: 4310, preview: 'https://p{port}.relay.example' };
 		try {
 			open();
@@ -95,7 +86,6 @@ describe('PreviewWindow', () => {
 	});
 
 	it('keeps landed work, review boards and previews no task reported as they were', () => {
-		state.page.data = { features: { livereview: true } };
 		for (const props of [{ talk: false }, { board: true }, { taskId: null }]) {
 			open(props);
 			expect(document.querySelector('[data-preview-studio]')).not.toBeNull();

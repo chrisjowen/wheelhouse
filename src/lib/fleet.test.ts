@@ -48,44 +48,42 @@ const remotesOff: FleetView = {
 };
 
 describe('the Fleet area’s row', () => {
-	it('lists the Overview, and Remotes while remote access is on', () => {
-		expect(fleetTabs(base, { remotes: true }).map((t) => t.label)).toEqual([
+	it('lists the Overview, Remotes, Second mates and Events', () => {
+		expect(fleetTabs(base).map((t) => t.label)).toEqual([
 			'Overview',
 			'Remotes',
-			'Second mates'
+			'Second mates',
+			'Events'
 		]);
-		expect(fleetTabs(base, {}).map((t) => t.label)).toEqual(['Overview', 'Second mates']);
-		expect(fleetTabs(null, { remotes: true }).map((t) => t.off)).toEqual([null, null, null]);
+		expect(fleetTabs(base).at(-1)!.href).toBe('/fleet/events');
+		expect(fleetTabs(null).map((t) => t.off)).toEqual([null, null, null, null]);
 	});
 
 	it('keeps a tab the fleet switched off, locked with who and why', () => {
-		const remotes = fleetTabs(remotesOff, { remotes: true })[1];
+		const remotes = fleetTabs(remotesOff)[1];
 		expect(remotes.href).toBe('/fleet/remotes');
 		expect(remotes.off?.reason).toBe('off_by_org');
 		expect(remotes.off?.why).toBe('Only from the office network for now.');
 	});
 
 	it('locks Second mates with the team’s reason when cloud second mates are off', () => {
-		const mates = fleetTabs(
-			{
-				...base,
-				features: [
-					{
-						key: 'cloud_second_mates',
-						label: 'Cloud second mates',
-						on: false,
-						reason: 'off_by_team',
-						note: 'Switched off for Payments squad by Dev Kapoor.',
-						why: 'Paused until the AWS budget review.'
-					}
-				]
-			},
-			{}
-		)[1];
+		const mates = fleetTabs({
+			...base,
+			features: [
+				{
+					key: 'cloud_second_mates',
+					label: 'Cloud second mates',
+					on: false,
+					reason: 'off_by_team',
+					note: 'Switched off for Payments squad by Dev Kapoor.',
+					why: 'Paused until the AWS budget review.'
+				}
+			]
+		})[2];
 		expect(mates.href).toBe('/fleet/mates');
 		expect(mates.feature).toBe('cloud_second_mates');
 		expect(mates.off?.reason).toBe('off_by_team');
-		expect(fleetTabs(base, {})[1].off).toBeNull();
+		expect(fleetTabs(base)[2].off).toBeNull();
 	});
 
 	it('says nothing is switched off without a fleet document to say so', () => {

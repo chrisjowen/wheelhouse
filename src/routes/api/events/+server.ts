@@ -56,7 +56,7 @@ function eventData(e: StreamEvent, remotesEnabled: boolean): string {
  */
 export const GET: RequestHandler = async ({ request }) => {
 	const runtime = await getRuntime();
-	const remotesEnabled = (await featureSettings()).remotes;
+	const remotesEnabled = (await featureSettings()).fleet;
 	const messages = await currentMessages();
 	const crew = await currentCrew();
 	const encoder = new TextEncoder();

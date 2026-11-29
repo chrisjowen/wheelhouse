@@ -1,6 +1,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(async () => {}) }));
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'token' },
@@ -28,7 +29,37 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('puts a refused Remotes change back to its saved value and shows why', async () => {
+	it('offers only Fleet, Soundings and automatic switching: the rest is part of Wheelhouse now', () => {
+		app = mount(Page, {
+			target: document.body,
+			props: {
+				data: {
+					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
+					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
+				}
+			} as never
+		});
+		expect(
+			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
+				i.getAttribute('aria-label')
+			)
+		).toEqual([
+			'Enable Fleet',
+			'Enable Soundings (health check)',
+			'Enable Automatic provider switching'
+		]);
+		for (const gone of [
+			'Remote access',
+			'Events and reminders',
+			'Hosted second mates',
+			'Chat lanes',
+			'Live review sessions',
+			'Live mode'
+		])
+			expect(checkbox(gone)).toBeNull();
+	});
+
+	it('puts a refused Fleet change back to its saved value and shows why', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => Response.json({ message: 'Only on this computer.' }, { status: 403 }))
@@ -37,30 +68,18 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: {
-						events: false,
-						remotes: true,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					},
-					enabled: {
-						events: false,
-						remotes: true,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					}
+					saved: { fleet: true, soundings: false, automaticProviderSwitching: true },
+					enabled: { fleet: true, soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
-		const remotes = checkbox('Remote access');
-		expect(remotes.checked).toBe(true);
+		const fleet = checkbox('Fleet');
+		expect(fleet.checked).toBe(true);
 
-		remotes.click();
+		fleet.click();
 		await settle();
 
-		expect(remotes.checked).toBe(true);
+		expect(fleet.checked).toBe(true);
 		expect(document.querySelector('[role="alert"]')?.textContent).toBe('Only on this computer.');
 	});
 
@@ -69,13 +88,7 @@ describe('Settings → Experimental features', () => {
 			'fetch',
 			vi.fn(async () =>
 				Response.json({
-					saved: {
-						events: true,
-						remotes: false,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					},
+					saved: { fleet: true, soundings: false, automaticProviderSwitching: true },
 					restartRequired: true
 				})
 			)
@@ -84,30 +97,20 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: {
-						events: false,
-						remotes: false,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					},
-					enabled: {
-						events: false,
-						remotes: false,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					}
+					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
+					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
-		const events = checkbox('Events and reminders');
+		const fleet = checkbox('Fleet');
 
-		events.click();
+		fleet.click();
 		await settle();
 
-		expect(events.checked).toBe(true);
-		expect(document.querySelector('[role="status"]')?.textContent).toContain('Saved.');
+		expect(fleet.checked).toBe(true);
+		expect(document.querySelector('[role="status"]')?.textContent).toContain(
+			'Fleet is in the menu, with Remotes, Second mates and Events'
+		);
 	});
 
 	it('changes automatic switching immediately without restarting Wheelhouse', async () => {
@@ -117,13 +120,7 @@ describe('Settings → Experimental features', () => {
 				enabled: false
 			});
 			return Response.json({
-				saved: {
-					events: false,
-					remotes: false,
-					'hosted-second-mates': false,
-					discussion: false,
-					automaticProviderSwitching: false
-				},
+				saved: { fleet: false, soundings: false, automaticProviderSwitching: false },
 				restartRequired: false
 			});
 		});
@@ -132,20 +129,8 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: {
-						events: false,
-						remotes: false,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					},
-					enabled: {
-						events: false,
-						remotes: false,
-						'hosted-second-mates': false,
-						discussion: false,
-						automaticProviderSwitching: true
-					}
+					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
+					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});

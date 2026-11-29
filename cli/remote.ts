@@ -299,7 +299,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	};
 	const cmd = new Command('remote')
 		.description(
-			'Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it on the Remotes page, or `remote run`).'
+			'Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it on Fleet → Remotes, or `remote run`).'
 		)
 		.option(
 			'--config-dir <dir>',
@@ -315,9 +315,9 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	const settingsFor = async (c: Command): Promise<CloudSettings | null> => {
 		const dir = c.optsWithGlobals().configDir as string | undefined;
 		const configDir = dir ? path.resolve(dir) : defaultConfigDir(deps.env);
-		if (!(await featureSettings(deps.env, configDir)).remotes) {
+		if (!(await featureSettings(deps.env, configDir)).fleet) {
 			fail(
-				'remote features are disabled. Enable Remotes in Settings → Experimental features or set WHEELHOUSE_ENABLE_FEATURES=remotes.'
+				'remote features are disabled. Enable Fleet in Settings → Experimental features or set WHEELHOUSE_ENABLE_FEATURES=fleet.'
 			);
 			return null;
 		}
@@ -385,7 +385,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			});
 			if (!paired.ok) return fail(paired.error);
 			deps.log(
-				'Start it on the Remotes page in Wheelhouse, which keeps the connection up while `wheelhouse open` runs; or run `wheelhouse remote run`.'
+				'Start it on Fleet → Remotes in Wheelhouse, which keeps the connection up while `wheelhouse open` runs; or run `wheelhouse remote run`.'
 			);
 		});
 
@@ -401,7 +401,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			deps.log('Wheelhouse Cloud');
 			deps.log(`  Turned:     ${v.enabled ? 'on' : 'off'}`);
 			deps.log(
-				`  Started:    ${v.started ? 'yes, on the Remotes page' : 'no (Start on the Remotes page in Wheelhouse, or wheelhouse remote run)'}`
+				`  Started:    ${v.started ? 'yes, on Fleet → Remotes' : 'no (Start on Fleet → Remotes in Wheelhouse, or wheelhouse remote run)'}`
 			);
 			deps.log(`  Gateway:    ${v.gateway}`);
 			deps.log(
@@ -537,7 +537,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	cmd
 		.command('run')
 		.description(
-			'Keep the connection up now, without starting it on the Remotes page, relaying to the Wheelhouse on --port; pairs first when this machine is not paired yet.'
+			'Keep the connection up now, without starting it on Fleet → Remotes, relaying to the Wheelhouse on --port; pairs first when this machine is not paired yet.'
 		)
 		.option('--port <n>', 'the port the local Wheelhouse listens on', parsePort, 4310)
 		.option(
@@ -573,7 +573,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 		const service = new CloudService({
 			settings,
 			version,
-			// Asked for here, explicitly: no need to start it on the Remotes page too.
+			// Asked for here, explicitly: no need to start it on Fleet → Remotes too.
 			startedOnly: false,
 			appPort: () => o.port,
 			previewPorts: localPreviewPorts(() => o.port),

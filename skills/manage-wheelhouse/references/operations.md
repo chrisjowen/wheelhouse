@@ -24,7 +24,7 @@ Commands:
   upgrade [options]  Upgrade Wheelhouse from its update source (the npm package, or a clone from
                      GitHub) and restart it.
   remote [options]   Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
-                     until you start it on the Remotes page, or `remote run`).
+                     until you start it on Fleet → Remotes, or `remote run`).
   skills [options]   The agent skills Wheelhouse installs for Firstmate and its crew: what is
                      installed, what changed, and settling local edits.
   status [options]   Show the running Wheelhouse: version, Firstmate, installed agent skills and
@@ -91,10 +91,9 @@ Options:
                             $WHEELHOUSE_PREVIEW_URL, else /_p/{port} with the preview proxy on, else
                             Gitpod's or Codespaces' own, detected)
   --no-browser              do not open the browser
-  --enable <features>       enable experimental features for this launch: fleet, events, remotes,
-                            hosted-second-mates, discussion, lanes, livereview, soundings
+  --enable <features>       enable experimental features for this launch: fleet, soundings
   --gateway <url>           register this Wheelhouse with a Gateway (default: the saved profile,
-                            else https://fleetyard.io; requires Remotes enabled)
+                            else https://fleetyard.io; requires Fleet enabled)
   --harness <name>          Firstmate tool: claude, codex, opencode, pi, grok (default: environment,
                             saved choice, or interactive picker; noninteractive fallback: claude)
   --no-skip-permissions     start Firstmate without --dangerously-skip-permissions, so Claude Code
@@ -309,7 +308,7 @@ Options:
 Usage: wheelhouse remote [options] [command]
 
 Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it on
-the Remotes page, or `remote run`).
+Fleet → Remotes, or `remote run`).
 
 Options:
   --config-dir <dir>  the Wheelhouse config directory (default: $WHEELHOUSE_CONFIG_DIR, else
@@ -327,7 +326,7 @@ Commands:
   on                  Turn Wheelhouse Cloud back on for this paired machine.
   off                 Turn Wheelhouse Cloud off: the connection closes and nothing is relayed, but
                       the pairing is kept.
-  run [options]       Keep the connection up now, without starting it on the Remotes page, relaying
+  run [options]       Keep the connection up now, without starting it on Fleet → Remotes, relaying
                       to the Wheelhouse on --port; pairs first when this machine is not paired yet.
   help [command]      display help for command
 ```
@@ -439,7 +438,7 @@ Options:
 ```text
 Usage: wheelhouse remote run [options]
 
-Keep the connection up now, without starting it on the Remotes page, relaying to the Wheelhouse on
+Keep the connection up now, without starting it on Fleet → Remotes, relaying to the Wheelhouse on
 --port; pairs first when this machine is not paired yet.
 
 Options:
@@ -1019,9 +1018,9 @@ Options:
 | `/api/wheelhouse/restart` | GET, POST | agent token (served by the `wheelhouse` watcher, not the app; `wheelhouse restart` calls it) |
 | `/_p/<port>/…` | any, and WebSockets | read: the preview on `127.0.0.1:<port>`, sandboxed, only while `--preview-proxy on` (`$WHEELHOUSE_PREVIEW_PROXY`), and only for a port Wheelhouse shows or `--preview-ports` names, never its own (served by the server's preview proxy, not the app) |
 | `/api/apps/[op]` | POST | captain only |
-| `/api/cloud` | GET | read (experimental: remotes) |
-| `/api/cloud` | POST | captain only (experimental: remotes) |
-| `/api/cloud/previews` | GET | read (experimental: remotes) |
+| `/api/cloud` | GET | read (experimental: fleet) |
+| `/api/cloud` | POST | captain only (experimental: fleet) |
+| `/api/cloud/previews` | GET | read (experimental: fleet) |
 | `/api/crew` | GET | read |
 | `/api/crew` | POST | page only |
 | `/api/crew/messages` | POST | page only |
@@ -1063,15 +1062,15 @@ Options:
 | `/api/insights` | GET | read |
 | `/api/library/doc` | GET | read |
 | `/api/library/promote` | POST | page only |
-| `/api/live` | POST | page only (experimental: discussion) |
-| `/api/live/[id]/end` | POST | page only (experimental: discussion) |
-| `/api/live/[id]/events` | GET | read (experimental: discussion) |
-| `/api/live/[id]/interrupt` | POST | page only (experimental: discussion) |
-| `/api/live/[id]/say` | POST | page only (experimental: discussion) |
-| `/api/live/image` | POST | page only (experimental: discussion) |
-| `/api/live/scouts` | GET | read (experimental: discussion) |
-| `/api/live/settings` | GET | read (experimental: discussion) |
-| `/api/live/settings` | POST | page only (experimental: discussion) |
+| `/api/live` | POST | page only |
+| `/api/live/[id]/end` | POST | page only |
+| `/api/live/[id]/events` | GET | read |
+| `/api/live/[id]/interrupt` | POST | page only |
+| `/api/live/[id]/say` | POST | page only |
+| `/api/live/image` | POST | page only |
+| `/api/live/scouts` | GET | read |
+| `/api/live/settings` | GET | read |
+| `/api/live/settings` | POST | page only |
 | `/api/material` | GET | read |
 | `/api/material` | POST | page only |
 | `/api/plugins` | GET | read |
@@ -1101,8 +1100,8 @@ Options:
 | `/api/projects/[id]/passage/test` | POST | captain only |
 | `/api/quota-keys` | GET | read |
 | `/api/quota-keys` | POST | page only |
-| `/api/second-mate-setup` | GET | read (experimental: hosted-second-mates) |
-| `/api/second-mate-setup` | POST | captain only (experimental: hosted-second-mates) |
+| `/api/second-mate-setup` | GET | read (experimental: fleet) |
+| `/api/second-mate-setup` | POST | captain only (experimental: fleet) |
 | `/api/second-mates/[id]/link` | GET | read |
 | `/api/second-mates/[id]/link` | POST | captain only |
 | `/api/second-mates/[id]/name` | GET | read |
@@ -1122,7 +1121,7 @@ Options:
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |
 | `/api/tasks/[id]/diff` | GET | read |
-| `/api/tasks/[id]/livereview` | POST | page only (experimental: livereview) |
+| `/api/tasks/[id]/livereview` | POST | page only |
 | `/api/tasks/[id]/output` | GET | read |
 | `/api/tasks/[id]/preview` | GET | read |
 | `/api/tasks/[id]/preview/helper` | POST | page only |
@@ -1132,8 +1131,8 @@ Options:
 | `/api/voice` | POST | page only |
 | `/api/voice/hear` | POST | page only |
 | `/api/voice/speak` | POST | page only |
-| `/api/wh-events` | GET | read (experimental: events) |
-| `/api/wh-events` | POST | page only (experimental: events) |
+| `/api/wh-events` | GET | read (experimental: fleet) |
+| `/api/wh-events` | POST | page only (experimental: fleet) |
 | `/api/wheelhouse/source` | POST | agent token |
 | `/api/wheelhouse/update` | GET | read |
 | `/api/wheelhouse/update` | POST | agent token |
@@ -1142,5 +1141,5 @@ Options:
 | `/projects` | GET | read |
 | `/r/[task]` | GET | read |
 | `/records/[project]/[task]/files/[...path]` | GET | read |
-| `/tasks/[id]/live` | GET | read (experimental: livereview) |
+| `/tasks/[id]/live` | GET | read |
 | `/tasks/[id]/review` | GET | read |

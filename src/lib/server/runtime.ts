@@ -285,7 +285,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	const passages = await createPassages(install, env);
 	const bell = new ShipsBell();
 	const flags = await featureSettings(env);
-	const events = flags.events
+	const events = flags.fleet
 		? await EventsService.open(defaultConfigDir(env), install.homeDir)
 		: null;
 	events?.start((reason) =>
@@ -297,10 +297,10 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			taskId: null,
 			projectId: null,
 			captain: true,
-			actions: [{ kind: 'open', label: 'Open Sources', href: '/settings/events', external: false }]
+			actions: [{ kind: 'open', label: 'Open Sources', href: '/fleet/events', external: false }]
 		})
 	);
-	const eventsConnection = flags.events
+	const eventsConnection = flags.fleet
 		? new EventsConnection(
 				install,
 				events?.store
@@ -563,7 +563,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	// projects and plugins.json edits made outside Wheelhouse; MaterialSync syncs only on a change.
 	collector.subscribe((e) => {
 		if (e.type !== 'fleet') return;
-		if (flags.remotes) {
+		if (flags.fleet) {
 			mateTasks.retain();
 			void mateTasks.refresh().catch(() => {});
 			mateLinks.refresh(e.data.secondMates);
@@ -1112,7 +1112,7 @@ export function withoutRemoteSecondMates(fleet: FleetView): FleetView {
 export async function currentFleet(): Promise<FleetView> {
 	const r = await getRuntime();
 	if (!r.configured) return unconfiguredFleet(r.error);
-	return (await featureSettings()).remotes
+	return (await featureSettings()).fleet
 		? r.collector.getFleet()
 		: withoutRemoteSecondMates(r.collector.getFleet());
 }
@@ -1525,7 +1525,7 @@ export async function currentInbox(): Promise<InboxView> {
 	const r = await getRuntime();
 	if (!r.configured) return unavailableInbox(r.error);
 	const inbox = await r.inbox.view();
-	return (await featureSettings()).remotes
+	return (await featureSettings()).fleet
 		? inbox
 		: { ...inbox, cards: inbox.cards.filter((card) => !card.secondMate) };
 }

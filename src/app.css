@@ -756,22 +756,6 @@
 	font-style: italic;
 }
 
-/* Reading one thread: what it shows, and the way back. */
-.thread-note {
-	display: flex;
-	max-width: 80ch;
-	flex-direction: column;
-	gap: 0.35rem;
-	border: 1px solid var(--hair);
-	border-radius: 0.5rem;
-	background: var(--card);
-	padding: 0.55rem 0.85rem;
-	font-size: var(--text-xs);
-	color: var(--muted-foreground);
-}
-.thread-note b {
-	color: var(--foreground);
-}
 /* Where a new Firstmate session starts, in the chat's history. */
 .session-divider {
 	display: flex;
@@ -795,7 +779,7 @@
 	font-size: var(--text-xs);
 	color: var(--muted-foreground);
 }
-/* A run of other threads' messages, folded to one line. */
+/* A run of routine progress, folded to one line. */
 .thread-fold {
 	display: flex;
 	max-width: 80ch;
@@ -812,14 +796,6 @@
 .thread-fold:hover {
 	border-color: var(--muted-foreground);
 	color: var(--foreground);
-}
-.thread-dim {
-	opacity: 0.45;
-	transition: opacity 150ms;
-}
-.thread-dim:hover,
-.thread-dim:focus-within {
-	opacity: 0.9;
 }
 /* A message's thread tag where its header does not carry it. */
 .msg-tagline {

@@ -62,7 +62,6 @@
 	import { chipLabel, parseRefs } from '$lib/chat/refs';
 	import {
 		cardTag,
-		foldRuns,
 		parseMarkers,
 		parseThread,
 		tagChat,
@@ -70,7 +69,6 @@
 		topicName,
 		UNSORTED,
 		UNSORTED_TAG,
-		type FoldRun,
 		type Tag,
 		type TaggedSection
 	} from '$lib/chat/topics';
@@ -212,11 +210,8 @@
 	const items = $derived(chat.items);
 	const lastItem = $derived(items[items.length - 1]);
 	const working = $derived(firstmateChat.working);
-	// Live mode (the `discussion` experimental feature): a call with a discussion crew member on a
-	// screen of its own (LiveView). All the chat shows of it is the Captain's briefing it sends.
-	const liveEnabled = $derived(
-		(page.data.features as { discussion?: boolean } | undefined)?.discussion === true
-	);
+	// Live mode: a call with a discussion crew member on a screen of its own (LiveView). All the
+	// chat shows of it is the Captain's briefing it sends.
 	const picker = $derived(session?.canSend ? session.picker : null);
 	const menu = $derived(session?.canSend ? session.menu : null);
 	const signIn = $derived(session?.canSend ? (session.signIn ?? null) : null);
@@ -394,25 +389,20 @@
 	let ownThread = $state<string | null>(null);
 	const current = $derived(onPickThread ? thread : ownThread);
 	const pickThread = (topic: string | null) => {
-		openRuns = {};
 		if (onPickThread) onPickThread(topic);
 		else ownThread = topic;
 	};
-	// Lanes (the experimental `lanes` feature): one per thread over the chat, each with its tasks.
-	const lanesOn = $derived((page.data.features as { lanes?: boolean } | undefined)?.lanes === true);
+	// Lanes: one per thread over the chat, each with its tasks.
 	$effect(() => {
-		if (!lanesOn) return;
 		chatSeen.load();
 		pins.load();
 	});
 	/** The task a lane is narrowed to ('-' for its messages about no task), kept with its lane. */
 	let taskFilter = $state<{ topic: string; task: string } | null>(null);
-	const currentTask = $derived(
-		lanesOn && taskFilter && taskFilter.topic === current ? taskFilter.task : null
-	);
-	/** A tag's name shows its thread, and with lanes on, its task. */
+	const currentTask = $derived(taskFilter && taskFilter.topic === current ? taskFilter.task : null);
+	/** A tag's name shows its thread, and its task. */
 	function showThread(topic: string, task: string | null) {
-		taskFilter = lanesOn && task ? { topic, task } : null;
+		taskFilter = task ? { topic, task } : null;
 		if (topic !== current) pickThread(topic);
 	}
 	/**
@@ -521,9 +511,6 @@
 	$effect(() => () => {
 		chatThreads.rows = [];
 	});
-	const inThread = $derived(
-		current ? entries.filter((e) => e.topics.includes(current)).length : entries.length
-	);
 	/** Whether a thread's message came in after the captain last read its lane, or its task. */
 	const isNew = (e: (typeof entries)[number], t: Tag) =>
 		!e.mine &&
@@ -531,7 +518,6 @@
 		Date.parse(e.at) > Math.max(chatSeen.after(t.topic), chatSeen.after(threadKey(t)));
 	/** The lanes: pinned projects first, then the rest by name, Unsorted last. */
 	const lanes = $derived.by((): Lane[] => {
-		if (!lanesOn) return [];
 		// Rebuilt on each run, never kept: a plain Map.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const unread = new Map<string, number>();
@@ -560,7 +546,7 @@
 	});
 	/** The tasks of the lane being read, newest first, then its messages about no task. */
 	const laneTasks = $derived.by((): LaneTask[] => {
-		if (!lanesOn || !current) return [];
+		if (!current) return [];
 		// Rebuilt on each run, never kept: a plain Map.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const found = new Map<string, LaneTask & { last: number }>();
@@ -579,9 +565,7 @@
 			.sort((a, b) => Number(a.task === '-') - Number(b.task === '-') || b.last - a.last)
 			.map(({ task, name, unread }) => ({ task, name, unread }));
 	});
-	const allUnread = $derived(
-		lanesOn ? entries.filter((e) => e.threads.some((t) => isNew(e, t))).length : 0
-	);
+	const allUnread = $derived(entries.filter((e) => e.threads.some((t) => isNew(e, t))).length);
 	/** A phone's sheet of lanes, opened from the lane named in the chat's bar. */
 	let lanesSheet = $state(false);
 	let swipeFrom: number | null = null;
@@ -608,7 +592,7 @@
 	}
 	// Reading a lane (or one of its tasks) reads what is in it so far.
 	$effect(() => {
-		if (!lanesOn || !current) return;
+		if (!current) return;
 		let latest = 0;
 		for (const e of entries)
 			if (
@@ -634,9 +618,6 @@
 		];
 		return topics.map((topic) => ({ topic, name: threadName(topic), hue: threadHue(topic) }));
 	});
-	const runs = $derived(
-		current && chatTags.fold && !lanesOn ? foldRuns(entries, current) : new Map<string, FoldRun>()
-	);
 	// Routine progress, folded a run at a time; a run opened stays open.
 	const progress = $derived(
 		progressRuns(
@@ -659,19 +640,13 @@
 		!opened.has(d.head.cardId) &&
 		!discussed.byCard.get(d.head.cardId)?.messages.length &&
 		!asking.get(d.head.cardId)?.length;
-	/** Runs of other threads opened in place, by their first entry's key. */
-	let openRuns = $state<Record<string, boolean>>({});
-	/** How an entry shows while a thread is read: in full, dimmed in an opened run, as its run's line, or not at all. */
-	function view(key: string): 'show' | 'dim' | 'line' | 'hide' {
+	/** How an entry shows while a thread is read: in full, or not at all. */
+	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!current || !topics) return 'show';
 		if (currentTask)
 			return threadsOf.get(key)?.includes(`${current}/${currentTask}`) ? 'show' : 'hide';
-		if (topics.includes(current)) return 'show';
-		const run = runs.get(key);
-		if (!run) return 'hide';
-		if (openRuns[run.first]) return 'dim';
-		return run.first === key ? 'line' : 'hide';
+		return topics.includes(current) ? 'show' : 'hide';
 	}
 	/** The thread a message ends in, for whether the next one needs its own tag. */
 	function lastTopic(it: Item): string | null {
@@ -964,13 +939,11 @@
 		return j;
 	}
 	function groupedWithPrevious(i: number): boolean {
-		// Messages in a decision's thread are not in the conversation, and a decision card, or a
-		// fold line for other threads, breaks a run.
+		// Messages in a decision's thread are not in the conversation, and a decision card breaks a run.
 		const j = previousShown(i);
 		// The first message drawn shows who sent it.
 		if (j >= 0 && j < drawnFrom) return false;
 		const v = view(items[i].id);
-		if (v !== 'show' && runs.get(items[i].id)?.first === items[i].id) return false;
 		if (j >= 0 && view(items[j].id) !== v) return false;
 		for (let k = j + 1; k <= i; k++)
 			if (
@@ -1135,11 +1108,7 @@
 		if (replyTo && replyTag && replyTag.topic !== UNSORTED)
 			return option(replyTag, 'from the message you’re replying to');
 		if (current && current !== UNSORTED)
-			return option(
-				{ topic: current, task: currentTask ?? undefined },
-				lanesOn ? 'the lane you’re reading' : null
-			);
-		if (!lanesOn) return null;
+			return option({ topic: current, task: currentTask ?? undefined }, 'the lane you’re reading');
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);
@@ -1418,19 +1387,15 @@
 {#snippet decisionEntry(d: Decision)}
 	{@const key = `d:${d.id}`}
 	{@const v = view(key)}
-	{#if v !== 'show' && runs.get(key)?.first === key}{@render foldLine(runs.get(key)!)}{/if}
-	{#if v === 'show' || v === 'dim'}<div class={v === 'dim' ? 'thread-dim' : 'contents'}>
-			{@render decisionRow(d)}
-		</div>{/if}
+	{#if v === 'show'}{@render decisionRow(d)}{/if}
 {/snippet}
 
 {#snippet batchEntry(b: ChatBatch)}
 	{@const key = `b:${b.id}`}
 	{@const v = view(key)}
-	{#if v !== 'show' && runs.get(key)?.first === key}{@render foldLine(runs.get(key)!)}{/if}
-	{#if v === 'show' || v === 'dim'}
+	{#if v === 'show'}
 		{@const task = tasks.find((t) => t.id === b.batch.taskId)}
-		<div class="flex flex-col gap-1 {v === 'dim' ? 'thread-dim' : ''}">
+		<div class="flex flex-col gap-1">
 			<div class="msg-tagline">{@render tagOf(batchTag(b), `batch:${b.id}`)}</div>
 			<FeedbackBatch
 				batch={b}
@@ -1449,30 +1414,6 @@
 		onMove={(topic) => chatTags.move(key, topic)}
 		onShow={showThread}
 	/>
-{/snippet}
-
-{#snippet foldLine(run: FoldRun)}
-	<button
-		class="thread-fold"
-		aria-expanded={!!openRuns[run.first]}
-		data-fold={run.first}
-		onclick={() => (openRuns = { ...openRuns, [run.first]: !openRuns[run.first] })}
-	>
-		<ChevronRight
-			class="size-3.5 shrink-0 transition-transform {openRuns[run.first] ? 'rotate-90' : ''}"
-			aria-hidden="true"
-		/>
-		<span class="shrink-0">{run.count} {run.count === 1 ? 'message' : 'messages'} about</span>
-		<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-			{#each run.topics as t (t)}<span class="inline-flex items-center gap-1"
-					><span class="thread-dot" data-hue={threadHue(t) ?? undefined} aria-hidden="true"
-					></span>{threadName(t)}</span
-				>{/each}
-		</span>
-		{#if run.from && run.to}<span class="tabular ml-auto shrink-0"
-				>{time(run.from)}{run.to !== run.from ? `–${time(run.to)}` : ''}</span
-			>{/if}
-	</button>
 {/snippet}
 
 {#snippet captainText(text: string, linked: boolean)}
@@ -1532,48 +1473,44 @@
 		>
 			<MenuButton />
 			<NotificationsBell />
-			{#if lanesOn}
-				<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
-				<button
-					type="button"
-					class="lane-title md:hidden"
-					aria-haspopup="dialog"
-					aria-label="Lane: {laneTitle.name}{laneTitle.task
-						? ` › ${laneTitle.task}`
-						: ''}. Choose a lane"
-					onclick={() => {
-						if (swiped) swiped = false;
-						else lanesSheet = true;
-					}}
-					onpointerdown={(e) => (swipeFrom = e.clientX)}
-					onpointerup={(e) => {
-						if (swipeFrom === null) return;
-						const dx = e.clientX - swipeFrom;
-						swipeFrom = null;
-						if (Math.abs(dx) > 48) {
-							swiped = true;
-							stepLane(dx < 0 ? 1 : -1);
-						}
-					}}
-					onpointercancel={() => (swipeFrom = null)}
-					><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
-					></span><span class="flex min-w-0 flex-col items-start leading-tight"
-						><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
-							class="max-w-full truncate text-xs font-normal text-muted-foreground"
-							>{laneTitle.task ?? laneTitle.sub}</span
-						></span
-					>{#if laneTitle.elsewhere}<span
-							class="lane-count"
-							aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
-						>{/if}<ChevronDown
-						class="size-4 shrink-0 text-muted-foreground"
-						aria-hidden="true"
-					/></button
-				>
-			{/if}
-			<span class="min-w-0 truncate text-[1.08rem] font-bold {lanesOn ? 'max-md:hidden' : ''}"
-				>Firstmate</span
+			<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
+			<button
+				type="button"
+				class="lane-title md:hidden"
+				aria-haspopup="dialog"
+				aria-label="Lane: {laneTitle.name}{laneTitle.task
+					? ` › ${laneTitle.task}`
+					: ''}. Choose a lane"
+				onclick={() => {
+					if (swiped) swiped = false;
+					else lanesSheet = true;
+				}}
+				onpointerdown={(e) => (swipeFrom = e.clientX)}
+				onpointerup={(e) => {
+					if (swipeFrom === null) return;
+					const dx = e.clientX - swipeFrom;
+					swipeFrom = null;
+					if (Math.abs(dx) > 48) {
+						swiped = true;
+						stepLane(dx < 0 ? 1 : -1);
+					}
+				}}
+				onpointercancel={() => (swipeFrom = null)}
+				><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
+				></span><span class="flex min-w-0 flex-col items-start leading-tight"
+					><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
+						class="max-w-full truncate text-xs font-normal text-muted-foreground"
+						>{laneTitle.task ?? laneTitle.sub}</span
+					></span
+				>{#if laneTitle.elsewhere}<span
+						class="lane-count"
+						aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
+					>{/if}<ChevronDown
+					class="size-4 shrink-0 text-muted-foreground"
+					aria-hidden="true"
+				/></button
 			>
+			<span class="min-w-0 truncate text-[1.08rem] font-bold max-md:hidden">Firstmate</span>
 			{#if chat.title}<span class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline"
 					>{chat.title}</span
 				>{/if}
@@ -1586,22 +1523,18 @@
 			>
 				<span class="size-2 rounded-full {status.dot}" aria-hidden="true"></span>{status.label}
 			</span>
-			{#if liveEnabled}
-				<button
-					class="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors max-md:h-11 {liveCall.on
-						? 'border-sea/60 bg-sea/10 text-sea'
-						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-					aria-pressed={liveCall.on}
-					aria-label={liveCall.on ? 'Back to Live mode' : 'Start Live mode'}
-					data-live-toggle
-					title="Live mode: talk things through with a discussion crew member while Firstmate keeps the watch"
-					onclick={() => (liveCall.on ? liveCall.stepIn() : void liveCall.start(token))}
-				>
-					<AudioLines class="size-4" aria-hidden="true" /><span
-						class={lanesOn ? 'max-md:sr-only' : ''}>Live</span
-					>
-				</button>
-			{/if}
+			<button
+				class="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors max-md:h-11 {liveCall.on
+					? 'border-sea/60 bg-sea/10 text-sea'
+					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+				aria-pressed={liveCall.on}
+				aria-label={liveCall.on ? 'Back to Live mode' : 'Start Live mode'}
+				data-live-toggle
+				title="Live mode: talk things through with a discussion crew member while Firstmate keeps the watch"
+				onclick={() => (liveCall.on ? liveCall.stepIn() : void liveCall.start(token))}
+			>
+				<AudioLines class="size-4" aria-hidden="true" /><span class="max-md:sr-only">Live</span>
+			</button>
 			<button
 				class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted max-md:size-11"
 				aria-label="Clear the chat"
@@ -1673,21 +1606,19 @@
 		/>
 	{/if}
 
-	{#if lanesOn}
-		<Lanes
-			bind:sheet={lanesSheet}
-			{lanes}
-			{current}
-			onPick={(topic) => {
-				taskFilter = null;
-				pickThread(topic);
-			}}
-			tasks={laneTasks}
-			{currentTask}
-			onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
-			{allUnread}
-		/>
-	{/if}
+	<Lanes
+		bind:sheet={lanesSheet}
+		{lanes}
+		{current}
+		onPick={(topic) => {
+			taskFilter = null;
+			pickThread(topic);
+		}}
+		tasks={laneTasks}
+		{currentTask}
+		onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
+		{allUnread}
+	/>
 
 	<div class="relative min-h-0 flex-1">
 		<div
@@ -1810,34 +1741,6 @@
 					</p>
 				{/if}
 
-				{#if current && !lanesOn}
-					<div class="thread-note" role="status" data-thread-note>
-						<p>
-							Showing the <b>{threadName(current)}</b> thread: {inThread} of {entries.length}
-							{entries.length === 1 ? 'message' : 'messages'}.{current !== UNSORTED
-								? ' What you send from here is sent in it.'
-								: ''}
-						</p>
-						<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-							<label class="flex cursor-pointer items-center gap-1.5">
-								<input
-									type="checkbox"
-									class="accent-sea"
-									checked={chatTags.fold}
-									onchange={(e) => {
-										openRuns = {};
-										chatTags.setFold(e.currentTarget.checked);
-									}}
-								/>Fold other threads to a line
-							</label>
-							<button
-								class="cursor-pointer font-medium text-sea hover:underline"
-								onclick={() => pickThread(null)}>Show all threads</button
-							>
-						</div>
-					</div>
-				{/if}
-
 				{#each drawn as item, di (item.id)}
 					{@const i = drawnFrom + di}
 					{@const grouped = groupedWithPrevious(i)}
@@ -1847,23 +1750,19 @@
 					{@const pr = progress.get(item.id)}
 					{#if discussed.hidden.has(item.id)}
 						<!-- In its decision's thread. -->
-					{:else if v !== 'show' && runs.get(item.id)?.first === item.id}
-						{@render foldLine(runs.get(item.id)!)}
 					{:else if pr?.first === item.id}
 						{@render progressLine(pr)}
 					{/if}
-					{#if discussed.hidden.has(item.id) || v === 'hide' || v === 'line' || (pr && !openProgress[pr.first])}
+					{#if discussed.hidden.has(item.id) || v === 'hide' || (pr && !openProgress[pr.first])}
 						<!-- In its decision's thread, another thread's, or folded routine progress. -->
 					{:else if item.kind === 'user'}
 						{@const reply = parseReply(item.text)}
 						{@const sent = parseAttachments(parseThread(reply.body).text)}
 						{@const tag = tagged.users.get(item.id) ?? UNSORTED_TAG}
 						{@const prevAt = previousShown(i)}
-						{@const brief = liveEnabled && !reply.to ? readBrief(sent.text) : null}
+						{@const brief = !reply.to ? readBrief(sent.text) : null}
 						<article
-							class="msg msg-captain {grouped ? 'msg-grouped' : ''} {v === 'dim'
-								? 'thread-dim'
-								: ''}"
+							class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
 							aria-label="You, {time(item.at)}"
 						>
 							{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<span
@@ -1921,12 +1820,9 @@
 						</div>
 					{:else if item.kind === 'output'}
 						<pre
-							class="no-scrollbar max-h-80 max-w-[80ch] overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap text-muted-foreground {v ===
-							'dim'
-								? 'thread-dim'
-								: ''}">{item.text}</pre>
+							class="no-scrollbar max-h-80 max-w-[80ch] overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{item.text}</pre>
 					{:else if item.kind === 'notice'}
-						<div class="flex flex-col items-start {v === 'dim' ? 'thread-dim' : ''}">
+						<div class="flex flex-col items-start">
 							<button
 								class="-ml-3 flex max-w-full cursor-pointer items-center gap-2 rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 								aria-expanded={!!openNotice[item.id]}
@@ -1953,14 +1849,12 @@
 						{@const prevAt = previousShown(i)}
 						{@const lay = layoutTurn(
 							item,
-							v === 'dim' || !current,
+							!current,
 							grouped,
 							prevAt >= 0 ? lastTopic(items[prevAt]) : null
 						)}
 						<article
-							class="msg msg-firstmate {grouped ? 'msg-grouped' : ''} {v === 'dim'
-								? 'thread-dim'
-								: ''}"
+							class="msg msg-firstmate {grouped ? 'msg-grouped' : ''}"
 							aria-label="Firstmate, {time(item.at)}"
 						>
 							{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<Avatar
@@ -2141,7 +2035,7 @@
 												<ChatPreview preview={pv} {now} />
 											{:else}
 												{@const ptag = previewTag(pv.task.id, pv.task.projectId)}
-												{#if v === 'dim' || !current || ptag.topic === current}
+												{#if !current || ptag.topic === current}
 													<div class="flex flex-col gap-1">
 														<div class="msg-tagline">
 															{@render tagOf(ptag, `preview:${pv.task.id}`)}
@@ -2192,7 +2086,7 @@
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
 					{@const sent = parseAttachments(parseThread(reply.body).text)}
-					{@const brief = liveEnabled && !reply.to ? readBrief(sent.text) : null}
+					{@const brief = !reply.to ? readBrief(sent.text) : null}
 					<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
 					<article
 						class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
@@ -2353,7 +2247,6 @@
 			reply={replyTo}
 			oncancelreply={() => (replyTo = null)}
 			thread={sendTarget}
-			inline={lanesOn}
 			threads={moveTo.filter((t) => t.topic !== UNSORTED)}
 			talkArea={chatArea}
 			onclear={clearView}

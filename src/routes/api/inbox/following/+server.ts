@@ -33,7 +33,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (
 		typeof fields.taskId === 'string' &&
 		fields.taskId.includes('@') &&
-		!(await featureSettings()).remotes
+		!(await featureSettings()).fleet
 	) {
 		return json({ message: 'Not found' }, { status: 404, headers });
 	}

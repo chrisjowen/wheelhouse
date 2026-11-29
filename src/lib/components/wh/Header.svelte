@@ -84,10 +84,7 @@
 		calls.bringForward(first.id);
 	}
 
-	// Live mode (the `discussion` feature): start a call, or go back to the one on.
-	const liveOn = $derived(
-		(page.data.features as { discussion?: boolean } | undefined)?.discussion === true
-	);
+	// Live mode: start a call, or go back to the one on.
 	const token = $derived((page.data.sessionToken as string | undefined) ?? '');
 	function openLive() {
 		if (liveCall.on) liveCall.stepIn();
@@ -252,23 +249,21 @@
 {/snippet}
 
 {#snippet liveButton()}
-	{#if liveOn}
-		<button
-			type="button"
-			class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors max-md:h-11 {liveCall.on
-				? 'border-sea/60 bg-sea/10 text-sea'
-				: 'text-foreground hover:border-gold/50'}"
-			title={liveCall.on
-				? 'Back to Live mode: your call is still on'
-				: 'Live mode: talk things through with a discussion crew member while Firstmate keeps the watch'}
-			onclick={openLive}
-			data-header-live={liveCall.on ? 'on' : 'off'}
-			><AudioLines class="size-4" aria-hidden="true" />{#if liveCall.on}<span
-					class="size-1.5 rounded-full bg-sea"
-					aria-hidden="true"
-				></span>Back to Live{:else}Live{/if}</button
-		>
-	{/if}
+	<button
+		type="button"
+		class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors max-md:h-11 {liveCall.on
+			? 'border-sea/60 bg-sea/10 text-sea'
+			: 'text-foreground hover:border-gold/50'}"
+		title={liveCall.on
+			? 'Back to Live mode: your call is still on'
+			: 'Live mode: talk things through with a discussion crew member while Firstmate keeps the watch'}
+		onclick={openLive}
+		data-header-live={liveCall.on ? 'on' : 'off'}
+		><AudioLines class="size-4" aria-hidden="true" />{#if liveCall.on}<span
+				class="size-1.5 rounded-full bg-sea"
+				aria-hidden="true"
+			></span>Back to Live{:else}Live{/if}</button
+	>
 {/snippet}
 
 {#snippet themeButton(cls: string)}

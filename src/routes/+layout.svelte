@@ -67,7 +67,7 @@
 				.filter((e) => e.slot === 'nav.page')
 				.map((e) => ({ href: navPageHref(e), label: e.title, icon: e.icon, badge: e.badge })),
 			currentCrew()?.discussions.length ?? 0,
-			(page.data.features as { remotes?: boolean; fleet?: boolean } | undefined) ?? {}
+			(page.data.features as { fleet?: boolean } | undefined) ?? {}
 		)
 	);
 	const indicators = $derived(fleetEntries.filter((e) => e.slot === 'header.indicator'));
@@ -105,17 +105,14 @@
 	// then throws.
 	let routed = $state(false);
 	afterNavigate(() => (routed = true));
-	const liveOn = $derived(
-		(page.data.features as { discussion?: boolean } | undefined)?.discussion === true
-	);
 	$effect(() => {
 		if (!routed || page.url.searchParams.get('live') !== '1') return;
 		const url = new URL(page.url);
 		url.searchParams.delete('live');
 		replaceState(url, page.state);
-		if (liveOn) untrack(() => void liveCall.start((page.data.sessionToken as string) ?? ''));
+		untrack(() => void liveCall.start((page.data.sessionToken as string) ?? ''));
 	});
-	const livemode = $derived(liveCall.shown && liveOn && !bare);
+	const livemode = $derived(liveCall.shown && !bare);
 
 	// Soundings (experimental): this page's trouble goes to the Health page, from when it is turned on.
 	$effect(() => {
@@ -205,10 +202,10 @@
 			</div>
 			<RemoteSessionNotice />
 			<Notices />
-			{#if (page.data.features as { events?: boolean } | undefined)?.events && (live.eventsPaused ?? page.data.eventsPaused)}<a
-					href="/settings/events"
+			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet && (live.eventsPaused ?? page.data.eventsPaused)}<a
+					href="/fleet/events"
 					class="block border-b bg-amber-100 px-6 py-2 text-sm text-amber-950"
-					>Events paused · Reminders are held until you resume them in Settings → Events.</a
+					>Events paused · Reminders are held until you resume them in Fleet → Events.</a
 				>{/if}
 			<div class="flex {fixed ? 'min-h-0 flex-1' : ''}">
 				<Sidebar {sections} {decisionsOpen} fill={fixed} />

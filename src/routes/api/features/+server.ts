@@ -38,7 +38,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			{ status: 400, headers: NO_STORE }
 		);
 	}
-	if (feature === 'remotes' && viaRelay(request)) {
+	// Fleet carries remote access: it is switched only on this machine, never through the gateway.
+	if (feature === 'fleet' && viaRelay(request)) {
 		return json({ message: REMOTES_LOCAL_ONLY }, { status: 403, headers: NO_STORE });
 	}
 	const saved = await readSavedFeatures(defaultConfigDir(process.env));
@@ -48,16 +49,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	} catch (error) {
 		return json({ message: (error as Error).message }, { status: 500, headers: NO_STORE });
 	}
-	// Lanes, live review and Fleet are drawn by the page, which reads the flags on each load: a
-	// reload is enough. Soundings looks at its flag every minute, and its page on each load.
+	// Soundings looks at its flag every minute, and its page on each load. Fleet starts and stops
+	// remote access and events, which a restart applies.
 	const restartRequired =
-		feature === 'automaticProviderSwitching' ||
-		feature === 'fleet' ||
-		feature === 'lanes' ||
-		feature === 'livereview' ||
-		feature === 'soundings'
-			? false
-			: restartSoon();
+		feature === 'automaticProviderSwitching' || feature === 'soundings' ? false : restartSoon();
 	if (restartRequired) process.send?.({ type: 'features-changed' });
 	return json({ saved, enabled: await featureSettings(), restartRequired }, { headers: NO_STORE });
 };

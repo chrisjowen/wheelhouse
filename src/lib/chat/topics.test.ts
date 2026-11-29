@@ -3,7 +3,6 @@ import { taskSummary } from '../../../tests/helpers/task-summary';
 import type { Item } from './fold';
 import {
 	cardTag,
-	foldRuns,
 	parseMarkers,
 	parseThread,
 	resolveTopic,
@@ -388,30 +387,5 @@ describe('threadRows', () => {
 			['security', 0, 0],
 			[UNSORTED, 1, 0]
 		]);
-	});
-});
-
-describe('foldRuns', () => {
-	it('gathers each run of entries outside the thread under its first', () => {
-		const e = (key: string, topics: string[], min: number) => ({ key, topics, at: iso(min) });
-		const runs = foldRuns(
-			[
-				e('a', ['orgcontrol'], 0),
-				e('b', ['docket-cloud'], 1),
-				e('c', [UNSORTED, 'docket-cloud'], 2),
-				e('d', ['orgcontrol', 'docket-cloud'], 3),
-				e('f', ['security'], 4)
-			],
-			'orgcontrol'
-		);
-		expect([...runs.keys()]).toEqual(['b', 'c', 'f']);
-		expect(runs.get('c')).toEqual({
-			first: 'b',
-			count: 2,
-			topics: ['docket-cloud', UNSORTED],
-			from: iso(1),
-			to: iso(2)
-		});
-		expect(runs.get('f')!.first).toBe('f');
 	});
 });

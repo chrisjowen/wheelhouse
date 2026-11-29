@@ -37,7 +37,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	}
 	const fields = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
 	if (
-		!(await featureSettings()).remotes &&
+		!(await featureSettings()).fleet &&
 		typeof fields.cardId === 'string' &&
 		(await runtime.inbox.view()).cards.some((card) => card.id === fields.cardId && card.secondMate)
 	) {

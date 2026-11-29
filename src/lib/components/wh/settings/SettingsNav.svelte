@@ -5,7 +5,6 @@
 	const pages = [
 		{ href: '/settings/fleet', label: 'Fleet' },
 		{ href: '/settings/firstmate', label: 'Firstmate' },
-		{ href: '/settings/events', label: 'Events' },
 		{ href: '/settings/plugins', label: 'Plugins' },
 		{ href: '/settings/material', label: 'Agent material' },
 		{ href: '/settings/chat', label: 'Chat history' },
@@ -15,12 +14,7 @@
 		{ href: '/settings/update', label: 'Update' },
 		{ href: '/settings/setup', label: 'Setup' },
 		{ href: '/settings/experimental', label: 'Experimental features' }
-	].filter((item) => {
-		const features = page.data.features as { events?: boolean; discussion?: boolean } | undefined;
-		if (item.href === '/settings/events') return features?.events;
-		if (item.href === '/settings/discussion') return features?.discussion;
-		return true;
-	});
+	];
 	const here = (href: string) =>
 		page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
 </script>

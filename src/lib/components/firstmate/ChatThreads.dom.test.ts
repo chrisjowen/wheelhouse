@@ -5,7 +5,7 @@ import { firstmateChat } from '$lib/client/chat.svelte';
 import type { Project, TaskSummary } from '$lib/types';
 import { taskSummary } from '../../../../tests/helpers/task-summary';
 
-// The page's data, as each test sets it: lanes are the experimental `lanes` feature.
+// The page's data, as each test sets it.
 const state = vi.hoisted(() => ({ page: { data: {} as Record<string, unknown> } }));
 vi.mock('$app/state', () => state);
 
@@ -129,14 +129,10 @@ describe('threads in the chat', () => {
 		expect(bubble('u1')!.textContent).toBe('Never retry a POST.');
 		expect(bubble('a1-t')!.textContent).not.toContain('project:');
 		expect(tags()).toEqual(['tidepool', 'tidepool', 'Unsorted', 'lumen', 'tidepool']);
-		expect(document.querySelector('[data-thread-note]')).toBeNull();
 	});
 
 	it('shows only the thread being read, a round-up only its part about it', () => {
 		open('tidepool');
-		expect(document.querySelector('[data-thread-note]')!.textContent!.replace(/\s+/g, ' ')).toMatch(
-			/tidepool thread: 3 of 4 messages/
-		);
 		expect(bubble('u2')).toBeNull();
 		const roundup = bubble('a2-t')!;
 		expect(roundup.textContent).toContain('Round-up:');
@@ -145,22 +141,6 @@ describe('threads in the chat', () => {
 		expect(
 			document.querySelector('[data-other-threads]')!.textContent!.replace(/\s+/g, ' ')
 		).toMatch(/1 part about other threads/);
-		[...document.querySelectorAll<HTMLButtonElement>('[data-thread-note] button')]
-			.find((b) => b.textContent === 'Show all threads')!
-			.click();
-		expect(pick).toHaveBeenCalledWith(null);
-	});
-
-	it('folds the other threads to a line that opens in place', () => {
-		open('lumen');
-		document.querySelector<HTMLInputElement>('[data-thread-note] input')!.click();
-		flushSync();
-		const fold = document.querySelector<HTMLButtonElement>('.thread-fold')!;
-		expect(fold.textContent).toMatch(/3 messages about/);
-		expect(bubble('u1')).toBeNull();
-		fold.click();
-		flushSync();
-		expect(bubble('u1')!.closest('.thread-dim')).not.toBeNull();
 	});
 
 	it('sends a message in the thread being read', async () => {
@@ -274,11 +254,7 @@ describe('threads in the chat', () => {
 		);
 	});
 
-	describe('with lanes on', () => {
-		beforeEach(() => {
-			state.page.data = { features: { lanes: true } };
-		});
-
+	describe('lanes', () => {
 		it('shows a lane per thread over the chat, and picks one from it or from ⌥ and a digit', () => {
 			open(null);
 			const lanes = [...document.querySelectorAll<HTMLButtonElement>('[data-lanes] .lane')];
