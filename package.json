@@ -44,6 +44,8 @@
 		"build": "vite build && npm run build:cli",
 		"build:cli": "esbuild cli/main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/cli.js && esbuild cli/vault/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/wh-vault.js && esbuild src/lib/server/soundings/probe-main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/soundings-probe.js && node cli/build-events.mjs",
 		"preview": "vite preview",
+		"preview:fleet": "node scripts/preview-fleet.mjs start",
+		"preview:fleet:stop": "node scripts/preview-fleet.mjs stop",
 		"prepare": "svelte-kit sync || echo ''",
 		"prepack": "npm run build && npm run gen:operations",
 		"gen:operations": "node scripts/gen-operations.mjs",
