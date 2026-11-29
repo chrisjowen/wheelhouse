@@ -241,14 +241,18 @@ describe('Soundings', () => {
 		const s = await t.service.saveSettings({
 			scanMinutes: 2,
 			restartsPerHour: -5,
+			longRunningMinutes: 120,
 			model: 'sonnet',
 			logDirs: ['~/svc/logs', '', 3]
 		});
 		expect(s.scanMinutes).toBe(2);
 		expect(s.restartsPerHour).toBe(30);
+		expect(s.longRunningMinutes).toBe(120);
 		expect(s.model).toBe('sonnet');
 		expect(s.logDirs).toEqual(['~/svc/logs']);
 		expect((await t.service.view()).settings.scanMinutes).toBe(2);
+		// Out of range, the Monitor's long-running line is back at an hour.
+		expect((await t.service.saveSettings({ longRunningMinutes: 0 })).longRunningMinutes).toBe(60);
 	});
 
 	it('says why a report could not be written', async () => {

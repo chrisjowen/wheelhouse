@@ -1,0 +1,25 @@
+    1     0 Ss    10-04:00:00   0.0   12000 /sbin/launchd
+  400     1 Ss     5-01:02:03   0.1    9000 tmux new-session -d -s main
+  501   400 Ss        05:00:10   0.0    5000 -zsh
+  502   501 S+        05:00:09  12.5  523456 claude
+  601   400 Ss        01:10:00   0.0    5000 -zsh
+  602   601 S+        01:09:59   3.2  400000 /Users/me/.local/bin/claude --dangerously-skip-permissions --settings {"env":{"ANTHROPIC_API_KEY":"sk-ant-api03-abcdefghijklmnopqrstuvwx"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"touch x"}]}]}} --resume 22222222-2222-4222-8222-222222222222
+  603   602 S         01:09:00   0.0   81920 node /Users/me/mcp/server.js --token abc123secret --port 8080
+  604   602 S         00:12:00   0.5   30000 npm test
+  605   604 R         00:11:59  88.0  250000 node --test tests/
+  606   602 S       2-03:00:00   0.0    1024 sleep 100000
+  607   602 S         00:00:30   0.0    2048 <img src=x onerror=alert(1)> --password hunter2
+  608   602 Z         00:00:10   0.0       0 (defunct)
+  701   400 Ss        00:10:00   0.0    5000 -zsh
+  801   400 Ss        02:00:00   0.0    5000 -zsh
+  901   400 Ss        00:30:00   0.0    5000 -zsh
+  902   901 S+        00:29:59   1.0  300000 claude --model opus
+  911   400 Ss        00:20:00   0.0    5000 -zsh
+  912   911 S+        00:19:59   0.2  200000 node /Users/me/.npm/_npx/node_modules/@anthropic-ai/claude-code/cli.js
+  951   400 Ss        00:05:00   0.0    5000 -zsh
+  952   951 S+        00:04:59   0.1  100000 /Users/me/.local/share/claude/versions/2.1.119
+ 1001     1 Ss        03:00:00   0.0    5000 /bin/zsh -l
+ 1002  1001 S+        02:59:59   0.0  150000 claude
+ 1003  1002 S         02:59:00   0.0    3000 ssh-agent -l
+ 1004  1002 S         02:58:00   0.0    9000 env API_KEY=topsecret GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123 python3 job.py
+this line is not ps output

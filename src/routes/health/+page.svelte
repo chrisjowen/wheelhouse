@@ -4,6 +4,7 @@
 	import { BellOff, Bell, RotateCw, ScrollText } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import InsightsNav from '$lib/components/wh/insights/InsightsNav.svelte';
+	import MonitorPanel from '$lib/components/wh/monitor/MonitorPanel.svelte';
 	import { sendToInbox } from '$lib/client/chat.svelte';
 	import { SESSION_HEADER } from '$lib/client/messages';
 	import { digest } from '$lib/bell';
@@ -101,6 +102,7 @@
 		{ key: 'diskFreePercent', label: 'Disk nearly full below', unit: '% free' },
 		{ key: 'logGb', label: 'Log file larger than', unit: 'GB', step: 0.1 },
 		{ key: 'devServerDays', label: 'Dev server running over', unit: 'days', step: 0.5 },
+		{ key: 'longRunningMinutes', label: 'Claude’s program long-running over', unit: 'minutes' },
 		{ key: 'wheelhouseMemoryMb', label: 'Wheelhouse memory above', unit: 'MB' },
 		{ key: 'eventLoopMs', label: 'Wheelhouse slow above', unit: 'ms delay' },
 		{ key: 'eventLoopMinutes', label: '… for', unit: 'minutes' },
@@ -207,8 +209,8 @@
 			<div>
 				<h1 class="text-2xl">Health</h1>
 				<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-					Soundings watches this computer and Wheelhouse itself. It only reports: anything it
-					suggests is a request to Firstmate that you send.
+					What is running now, then Soundings’ watch over this computer and Wheelhouse itself. It
+					only reports: anything it suggests is a request to Firstmate that you send.
 				</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
@@ -255,6 +257,9 @@
 		</p>
 		{#if view.problem}<p class="mt-2 text-sm text-danger" role="alert">{view.problem}</p>{/if}
 		{#if problem}<p class="mt-2 text-sm text-danger" role="alert">{problem}</p>{/if}
+
+		<!-- What is running now: Claude sessions, agents and the programs they started -->
+		<MonitorPanel longRunningMinutes={view.settings.longRunningMinutes} />
 
 		<!-- The latest report -->
 		<section class="mt-8" aria-labelledby="report-title">

@@ -1,0 +1,8 @@
+main|~|0|~|@1|~|1|~|1795867190|~|501|~|0|~|firstmate
+main|~|1|~|@2|~|1|~|1795867195|~|601|~|0|~|fm-wheelhouse-monitor-plugin
+main|~|2|~|@3|~|1|~|1795865600|~|701|~|1|~|fm-old-task
+main|~|3|~|@4|~|1|~|1795860000|~|801|~|0|~|fm-idle-task
+main|~|4|~|@5|~|2|~|1795866600|~|901|~|0|~|fm-two-panes
+we ird|~|0|~|@7|~|1|~|1795867100|~|951|~|0|~|fm-unsafe
+main|~|5|~|@8|~|1|~|1795866600|~|0|~|0|~|fm-|~|weird|~|name
+garbage line without separators

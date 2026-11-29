@@ -124,6 +124,7 @@ import { ROLE_WORDS } from '../plugins/words';
 import type { PullRequestTabs } from '../plugins/pullrequests';
 import type { InboxView } from '../inbox';
 import { CREW_SCHEMA, type CrewView } from '../crew';
+import { createMonitor, type MonitorService } from './monitor/service';
 import { builtProbe, SoundingsService } from './soundings/service';
 import {
 	currentVitals,
@@ -214,6 +215,8 @@ export type Runtime =
 			reservedPorts: () => number[];
 			/** Soundings: the health check of this computer and of Wheelhouse (experimental). */
 			soundings: SoundingsService;
+			/** The Monitor on the Health page: Claude sessions, agent windows and the programs they started. */
+			monitor: MonitorService;
 			/** Task records, prototypes and the library: the Documents page and its links. */
 			documents: DocumentsService;
 	  }
@@ -617,6 +620,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		seen,
 		reservedPorts,
 		soundings,
+		monitor: createMonitor(env),
 		documents
 	};
 }

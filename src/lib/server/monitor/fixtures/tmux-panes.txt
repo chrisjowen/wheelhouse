@@ -1,0 +1,7 @@
+main|~|0|~|@1|~|%1|~|501|~|0|~|firstmate
+main|~|1|~|@2|~|%2|~|601|~|0|~|fm-wheelhouse-monitor-plugin
+main|~|2|~|@3|~|%3|~|701|~|1|~|fm-old-task
+main|~|3|~|@4|~|%4|~|801|~|0|~|fm-idle-task
+main|~|4|~|@5|~|%5|~|901|~|0|~|fm-two-panes
+main|~|4|~|@5|~|%6|~|911|~|0|~|fm-two-panes
+we ird|~|0|~|@7|~|%7|~|951|~|0|~|fm-unsafe

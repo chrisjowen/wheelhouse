@@ -237,6 +237,8 @@ export interface SoundingsSettings {
 	logGb: number;
 	/** A dev server left listening longer than this (days). */
 	devServerDays: number;
+	/** The Monitor flags a program a Claude session started, running longer than this (minutes). */
+	longRunningMinutes: number;
 	/** Wheelhouse's own footprint, or its heap after collection, above this (MB). */
 	wheelhouseMemoryMb: number;
 	/** The event loop's p99 delay above this (ms) … */
@@ -262,6 +264,7 @@ export const DEFAULT_SOUNDINGS_SETTINGS: SoundingsSettings = {
 	diskFreePercent: 10,
 	logGb: 1,
 	devServerDays: 3,
+	longRunningMinutes: 60,
 	wheelhouseMemoryMb: 1500,
 	eventLoopMs: 200,
 	eventLoopMinutes: 5,
@@ -284,6 +287,7 @@ export const SETTING_RANGES: Record<
 	diskFreePercent: [1, 90],
 	logGb: [0.05, 1024],
 	devServerDays: [0.5, 365],
+	longRunningMinutes: [1, 525_600],
 	wheelhouseMemoryMb: [100, 65_536],
 	eventLoopMs: [20, 10_000],
 	eventLoopMinutes: [1, 120],

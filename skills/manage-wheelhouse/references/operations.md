@@ -1116,6 +1116,7 @@ Options:
 | `/api/soundings` | GET | read (experimental: soundings) |
 | `/api/soundings` | POST | page only (experimental: soundings) |
 | `/api/soundings/beacon` | POST | page only (experimental: soundings) |
+| `/api/soundings/monitor` | GET | read (experimental: soundings) |
 | `/api/soundings/settings` | POST | page only (experimental: soundings) |
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |

@@ -1,0 +1,159 @@
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MonitorSnapshot } from '$lib/monitor';
+import { fixtureSnapshot } from '$lib/server/monitor/testing';
+import MonitorPanel from './MonitorPanel.svelte';
+
+let app: ReturnType<typeof mount> | null = null;
+let fetchMock: ReturnType<typeof vi.fn>;
+
+const respond = (snapshot: MonitorSnapshot) =>
+	vi.fn(async () => new Response(JSON.stringify(snapshot), { status: 200 }));
+
+async function show(snapshot: MonitorSnapshot, props: { longRunningMinutes?: number } = {}) {
+	fetchMock = respond(snapshot);
+	vi.stubGlobal('fetch', fetchMock);
+	app = mount(MonitorPanel, { target: document.body, props });
+	await vi.waitFor(() => expect(document.querySelector('[data-session]')).not.toBeNull());
+	flushSync();
+}
+
+beforeEach(() => {
+	document.body.innerHTML = '';
+});
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	vi.unstubAllGlobals();
+});
+
+const text = () => document.body.textContent!.replace(/\s+/g, ' ');
+
+describe('the Monitor panel', () => {
+	it('asks the server for what is running and shows it in short rows', async () => {
+		await show(fixtureSnapshot());
+		expect(fetchMock).toHaveBeenCalledWith('/api/soundings/monitor');
+		expect(text()).toContain('5 sessions · 6 agents · 8 programs');
+		// Counted from when this page got it: the fixtures are from years back by the server's clock.
+		expect(text()).toContain('updated just now');
+		expect(document.querySelectorAll('[data-session]')).toHaveLength(5);
+		expect(document.querySelectorAll('[data-agent]')).toHaveLength(5);
+		// The agent window's own Claude, and its worker badge.
+		const row = document.querySelector('[data-session="602"]')!;
+		expect(row.textContent).toContain('~/git/wheelhouse-monitor');
+		expect(row.textContent).toContain('fm-wheelhouse-monitor-plugin');
+		expect(row.textContent).toContain('tmux main:1');
+		expect(document.querySelector('[data-session="1002"]')!.textContent).toContain('not in tmux');
+	});
+
+	it('lists at most five rows of a kind, with Show all for the rest', async () => {
+		await show(fixtureSnapshot());
+		const agents = document.querySelector('[data-agent]')!.closest('ul')!;
+		expect(agents.querySelectorAll('li')).toHaveLength(5);
+		const more = [...document.querySelectorAll('button')].find((b) =>
+			b.textContent!.includes('Show all 6')
+		)!;
+		more.click();
+		flushSync();
+		expect(agents.querySelectorAll('li')).toHaveLength(6);
+		expect(more.textContent).toContain('Show fewer');
+	});
+
+	it('keeps the programs folded, flags the long-running ones and caps each session', async () => {
+		await show(fixtureSnapshot(), { longRunningMinutes: 60 });
+		const programs = document.querySelector<HTMLDetailsElement>('[data-programs]')!;
+		expect(programs.open).toBe(false);
+		// 603 (one hour fifteen) and 606 (two days) are over an hour; 3 more elsewhere are not.
+		expect(programs.textContent!.match(/long-running/g)!.length).toBeGreaterThanOrEqual(2);
+		expect(text()).toMatch(/\d+ long-running/);
+		// Masked command lines are all it ever shows.
+		expect(programs.textContent).toContain('--token ***');
+		expect(programs.textContent).not.toContain('abc123secret');
+	});
+
+	it('moves the long-running line with the setting', async () => {
+		await show(fixtureSnapshot(), { longRunningMinutes: 525_600 });
+		expect(text()).not.toContain('long-running');
+	});
+
+	it('shows process text as text, never as HTML', async () => {
+		await show(fixtureSnapshot());
+		expect(document.querySelector('img')).toBeNull();
+		expect(document.querySelector('[data-programs]')!.textContent).toContain(
+			'<img src=x onerror=alert(1)>'
+		);
+	});
+
+	it('copies the join command and never runs anything', async () => {
+		await show(fixtureSnapshot());
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		const join = document.querySelector<HTMLButtonElement>('[data-session="602"] button')!;
+		join.click();
+		await tick();
+		flushSync();
+		expect(writeText).toHaveBeenCalledWith("tmux attach -t 'main:1'");
+		expect(join.textContent).toContain('Copied');
+		// A session outside tmux resumes from its folder.
+		const resume = document.querySelector<HTMLButtonElement>('[data-session="1002"] button')!;
+		resume.click();
+		await tick();
+		expect(writeText).toHaveBeenLastCalledWith(
+			"cd '/Users/me/it'\\''s here' && claude --resume 55555555-5555-4555-8555-555555555555"
+		);
+		// No other request than the snapshot's.
+		expect(fetchMock.mock.calls.every((c) => c[0] === '/api/soundings/monitor')).toBe(true);
+	});
+
+	it('shows the command to select when the clipboard is not available', async () => {
+		await show(fixtureSnapshot());
+		vi.stubGlobal('navigator', {});
+		document.querySelector<HTMLButtonElement>('[data-session="602"] button')!.click();
+		await tick();
+		flushSync();
+		expect(document.querySelector('[data-session="602"] code')!.textContent).toBe(
+			"tmux attach -t 'main:1'"
+		);
+	});
+
+	it('offers no Join for a window whose name a command cannot carry', async () => {
+		await show(fixtureSnapshot());
+		const unsafe = document.querySelector('[data-session="952"]')!;
+		expect(unsafe.querySelector('button')).toBeNull();
+		expect(unsafe.textContent).toContain('No join offered');
+	});
+
+	it('says what could not be read', async () => {
+		const snap = fixtureSnapshot();
+		snap.notes = [
+			{ level: 'warn', text: 'tmux is not installed.' },
+			{ level: 'info', text: 'tmux is not running.' }
+		];
+		await show(snap);
+		expect(text()).toContain('tmux is not installed.');
+		expect(text()).toContain('tmux is not running.');
+	});
+
+	it('keeps what it showed, and says so, when a refresh fails', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		try {
+			await show(fixtureSnapshot());
+			fetchMock.mockImplementation(async () => new Response('{}', { status: 503 }));
+			vi.advanceTimersByTime(3100);
+			await vi.waitFor(() => expect(text()).toContain('could not refresh'));
+			expect(document.querySelectorAll('[data-session]')).toHaveLength(5);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('has nothing to say yet before the first answer', () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => new Promise(() => {}))
+		);
+		app = mount(MonitorPanel, { target: document.body, props: {} });
+		flushSync();
+		expect(text()).toContain('Reading what is running');
+	});
+});

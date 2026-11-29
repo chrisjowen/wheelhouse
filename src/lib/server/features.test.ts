@@ -190,6 +190,10 @@ describe('feature settings', () => {
 		expect(featureForPath('/tasks/task@tokyo/doc')).toBe('fleet');
 		expect(featureForPath('/second-mates/add')).toBe('fleet');
 		expect(featureForPath('/api/second-mate-setup')).toBe('fleet');
+		// Soundings owns the Health page, and the Monitor at its top.
+		expect(featureForPath('/health')).toBe('soundings');
+		expect(featureForPath('/api/soundings')).toBe('soundings');
+		expect(featureForPath('/api/soundings/monitor')).toBe('soundings');
 		// Live mode and live review are part of Wheelhouse.
 		expect(featureForPath('/api/live')).toBeNull();
 		expect(featureForPath('/settings/discussion')).toBeNull();
