@@ -230,7 +230,7 @@ beforeAll(async () => {
 				WHEELHOUSE_NM_LOGS_DIR: path.join(fm.root, 'none'),
 				WHEELHOUSE_NO_USAGE: '1',
 				// Remotes is off by default; the Wheelhouse Cloud tests below need it on.
-				WHEELHOUSE_ENABLE_FEATURES: 'remotes',
+				WHEELHOUSE_ENABLE_FEATURES: 'fleet',
 				CLAUDE_CONFIG_DIR: path.join(stateDir, 'claude'),
 				// Any tmux call stays on a throwaway server, never the captain's or the crew's.
 				TMUX: '',
@@ -1223,7 +1223,7 @@ describe('wheelhouse open', () => {
 			expect(gw.connects).toHaveLength(0);
 			expect((await (await fetch(`${base}/api/cloud`)).json()).state).toBe('off');
 			// Start, as the Remotes page sends it.
-			const html = await (await fetch(`${base}/remotes`)).text();
+			const html = await (await fetch(`${base}/fleet/remotes`)).text();
 			const local = /sessionToken:"([A-Za-z0-9_-]+)"/.exec(html)?.[1] ?? '';
 			const started = await fetch(`${base}/api/cloud`, {
 				method: 'POST',
@@ -1251,9 +1251,9 @@ describe('wheelhouse open', () => {
 			token = /sessionToken:"([A-Za-z0-9_-]+)"/.exec(html)?.[1] ?? '';
 			expect(token).toHaveLength(43);
 			expect(html).toContain(`preview:"${RELAY.previewOrigin}"`);
-			// Remotes is managed only on this machine, never through the cloud: its pages say
+			// Fleet → Remotes is managed only on this machine, never through the cloud: its pages say
 			// the session is already remote, without the controls, and the rest refuses.
-			for (const p of ['/remotes', '/settings/gateway']) {
+			for (const p of ['/fleet/remotes', '/settings/gateway']) {
 				const page = await sock.request({ path: p });
 				expect(page.status).toBe(200);
 				expect(page.body.toString()).toContain('You are already connected remotely');
@@ -1389,7 +1389,7 @@ describe('wheelhouse open', () => {
 
 		it('says so in `wheelhouse remote status`', () => {
 			const r = spawnSync(process.execPath, [CLI, 'remote', '--config-dir', stateDir, 'status'], {
-				env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'remotes' },
+				env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'fleet' },
 				encoding: 'utf8'
 			});
 			expect(r.stdout).toMatch(/Connection: online since/);
@@ -1399,7 +1399,7 @@ describe('wheelhouse open', () => {
 
 		it('disconnects when turned off here', async () => {
 			const r = spawnSync(process.execPath, [CLI, 'remote', '--config-dir', stateDir, 'off'], {
-				env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'remotes' },
+				env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'fleet' },
 				encoding: 'utf8'
 			});
 			expect(r.stdout).toContain('Wheelhouse Cloud is turned off.');
@@ -1433,7 +1433,7 @@ describe('wheelhouse open', () => {
 			const run = spawn(
 				process.execPath,
 				[CLI, 'remote', '--config-dir', configDir, 'run', '--port', new URL(base).port],
-				{ env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'remotes' } }
+				{ env: { ...process.env, HOME: stateDir, WHEELHOUSE_ENABLE_FEATURES: 'fleet' } }
 			);
 			let runOutput = '';
 			run.stdout?.on('data', (d) => (runOutput += d));
