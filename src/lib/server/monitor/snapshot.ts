@@ -145,6 +145,8 @@ export interface SnapshotInput {
 	panes?: TmuxPane[] | null;
 	/** The home folder, shown as ~. */
 	home?: string;
+	/** Task ids Firstmate records as second mates (collect.ts reads them); a window `fm-<id>` of one is a second mate's. */
+	secondMates?: ReadonlySet<string>;
 }
 
 export function buildSnapshot({
@@ -153,7 +155,8 @@ export function buildSnapshot({
 	sessions,
 	windows = null,
 	panes = null,
-	home = ''
+	home = '',
+	secondMates = new Set<string>()
 }: SnapshotInput): MonitorSnapshot {
 	const notes: MonitorNote[] = [];
 	const { byPid, children } = processIndex(procs);
@@ -239,6 +242,7 @@ export function buildSnapshot({
 			rssKb: proc.rssKb,
 			tmux,
 			agentTask: agentTask || null,
+			secondMate: Boolean(agentTask) && secondMates.has(agentTask!),
 			join,
 			programs: [],
 			programCount: 0,
@@ -277,7 +281,7 @@ export function buildSnapshot({
 		});
 	}
 
-	// Agents: Firstmate worker windows (names starting fm-).
+	// Agents: Firstmate windows, workers and second mates alike (names starting fm-).
 	const claudeByPid = new Map(sessionRows.map((r) => [r.pid, r]));
 	const agentRows: MonitorAgent[] = [];
 	for (const w of windows ?? []) {
@@ -311,6 +315,7 @@ export function buildSnapshot({
 		const state = !alive ? 'dead' : claude.length ? 'running' : 'no-claude';
 		agentRows.push({
 			taskId: truncate(cleanText(w.name.slice(AGENT_PREFIX.length), 100), 80),
+			secondMate: secondMates.has(w.name.slice(AGENT_PREFIX.length)),
 			windowName: w.name,
 			session: w.session,
 			windowIndex: w.index,

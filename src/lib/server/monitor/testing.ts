@@ -91,6 +91,29 @@ export function fixtureSessions() {
 	});
 }
 
+/**
+ * The task ids the fixtures' Firstmate records as second mates: the window
+ * `fm-wheelhouse-monitor-plugin` (and the Claude in it, pid 602) is one; the
+ * other `fm-` windows are workers.
+ */
+export const FIXTURE_SECOND_MATES: ReadonlySet<string> = new Set(['wheelhouse-monitor-plugin']);
+
+/** A Firstmate task record (`state/<id>.meta`) of the given kind, as fm-spawn.sh writes it, in part. */
+export const metaOf = (id: string, kind: string): string =>
+	`window=wh-firstmate-a8242e93:fm-${id}\nendpoint_task_id=${id}\nharness=claude\nkind=${kind}\nmode=${kind}\n`;
+
+/** A Firstmate home on disk with `state/<id>.meta` for each record given; remove it with `cleanup`. */
+export async function firstmateHome(
+	metas: Record<string, string>
+): Promise<{ dir: string; cleanup: () => Promise<void> }> {
+	const dir = await mkdtemp(path.join(tmpdir(), 'wh-monitor-fm-'));
+	await mkdir(path.join(dir, 'state'));
+	for (const [name, text] of Object.entries(metas)) {
+		await writeFile(path.join(dir, 'state', name), text);
+	}
+	return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
+}
+
 export function fixtureSnapshot(over: Partial<SnapshotInput> = {}): MonitorSnapshot {
 	return buildSnapshot({
 		now: NOW,
@@ -99,6 +122,7 @@ export function fixtureSnapshot(over: Partial<SnapshotInput> = {}): MonitorSnaps
 		windows: parseTmuxWindows(fixture('tmux-windows.txt')).windows,
 		panes: parseTmuxPanes(fixture('tmux-panes.txt')).panes,
 		home: '/Users/me',
+		secondMates: FIXTURE_SECOND_MATES,
 		...over
 	});
 }

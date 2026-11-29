@@ -46,6 +46,38 @@ describe('the Monitor panel', () => {
 		expect(document.querySelector('[data-session="1002"]')!.textContent).toContain('not in tmux');
 	});
 
+	it('says when an agent window and its session are a second mate, and keeps their Join', async () => {
+		await show(fixtureSnapshot());
+		// The window sorts last of the six agents, behind Show all.
+		[...document.querySelectorAll('button')]
+			.find((b) => b.textContent!.includes('Show all 6'))!
+			.click();
+		flushSync();
+		const label = (el: Element) =>
+			[...el.querySelectorAll('span')].filter((s) => s.textContent === 'Second mate');
+		const session = document.querySelector('[data-session="602"]')!;
+		const agent = document.querySelector('[data-agent="wheelhouse-monitor-plugin"]')!;
+		// One chip on each row, beside the existing fm-<task> chip, with a title that says what it is.
+		expect(label(session)).toHaveLength(1);
+		expect(label(agent)).toHaveLength(1);
+		expect(session.textContent).toContain('fm-wheelhouse-monitor-plugin');
+		// The same chip shape as fm-<task>, in the brass second mates have elsewhere.
+		for (const chip of [label(session)[0], label(agent)[0]])
+			expect(chip.className).toMatch(/rounded-full border .*border-brass\/40 text-brass/);
+		expect(label(agent)[0].title).toMatch(/second mate/);
+		expect(
+			[...session.querySelectorAll('span')].find(
+				(s) => s.textContent === 'fm-wheelhouse-monitor-plugin'
+			)!.title
+		).toBe('Firstmate second mate');
+		expect(session.querySelector('button')!.textContent).toContain('Join');
+		expect(agent.querySelector('button')!.textContent).toContain('Join');
+		// A worker's rows carry no such chip.
+		for (const sel of ['[data-session="502"]', '[data-session="902"]', '[data-agent="idle-task"]'])
+			expect(label(document.querySelector(sel)!)).toHaveLength(0);
+		expect(document.querySelector('[data-session="902"]')!.textContent).toContain('fm-two-panes');
+	});
+
 	it('lists at most five rows of a kind, with Show all for the rest', async () => {
 		await show(fixtureSnapshot());
 		const agents = document.querySelector('[data-agent]')!.closest('ul')!;

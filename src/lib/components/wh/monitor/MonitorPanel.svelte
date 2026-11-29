@@ -7,6 +7,7 @@
 		argsOf,
 		cpuLabel,
 		isLongRunning,
+		SECOND_MATE_LABEL,
 		shortAge,
 		shortId,
 		utcMoment,
@@ -99,6 +100,9 @@
 		dead: 'bg-danger'
 	};
 	const chip = 'rounded-full border px-2 py-0.5 text-xs';
+	/** Second mates are brass elsewhere in Wheelhouse (their badge on a task card). */
+	const mateChip = `${chip} shrink-0 border-brass/40 text-brass`;
+	const mateTitle = 'Firstmate runs this window as a second mate, not as a worker';
 
 	const where = (s: MonitorSession) => s.cwdShort || s.cwd || 'no folder';
 	const sessionMeta = (s: MonitorSession) =>
@@ -151,9 +155,14 @@
 							<p class="flex min-w-0 items-baseline gap-2 text-sm">
 								<span class="min-w-0 truncate font-medium" title={s.cwd}>{where(s)}</span>
 								{#if s.agentTask}
-									<span class="{chip} shrink-0 border-sea/40 text-sea" title="Firstmate worker"
+									<span
+										class="{chip} shrink-0 border-sea/40 text-sea"
+										title={s.secondMate ? 'Firstmate second mate' : 'Firstmate worker'}
 										>fm-{s.agentTask}</span
 									>
+									{#if s.secondMate}
+										<span class={mateChip} title={mateTitle}>{SECOND_MATE_LABEL}</span>
+									{/if}
 								{/if}
 							</p>
 							<p
@@ -196,6 +205,9 @@
 						<div class="min-w-0 flex-1">
 							<p class="flex min-w-0 items-baseline gap-2 text-sm">
 								<span class="min-w-0 truncate font-medium" title={a.windowName}>{a.taskId}</span>
+								{#if a.secondMate}
+									<span class={mateChip} title={mateTitle}>{SECOND_MATE_LABEL}</span>
+								{/if}
 								<span class="shrink-0 text-xs text-muted-foreground"
 									>{AGENT_STATE[a.state].label}</span
 								>

@@ -20,6 +20,8 @@ export interface MonitorDeps {
 	/** Run a command (runBounded). */
 	run: (file: string, args: string[], opts: RunOptions) => Promise<RunResult>;
 	env: NodeJS.ProcessEnv;
+	/** Firstmate's operational home (its `state/` records say which agent windows are second mates). */
+	firstmateHome?: string | null;
 	now?: () => number;
 }
 
@@ -71,6 +73,7 @@ export class MonitorService {
 				}),
 			claudeDir: claudeConfigDir(this.d.env),
 			home,
+			firstmateHome: this.d.firstmateHome,
 			now: this.now
 		};
 		let value: MonitorSnapshot;
@@ -96,5 +99,5 @@ export class MonitorService {
 }
 
 /** The Monitor as the server runs it. */
-export const createMonitor = (env: NodeJS.ProcessEnv): MonitorService =>
-	new MonitorService({ run: runBounded, env });
+export const createMonitor = (env: NodeJS.ProcessEnv, firstmateHome: string): MonitorService =>
+	new MonitorService({ run: runBounded, env, firstmateHome });

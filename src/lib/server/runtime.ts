@@ -620,7 +620,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		seen,
 		reservedPorts,
 		soundings,
-		monitor: createMonitor(env),
+		monitor: createMonitor(env, install.homeDir),
 		documents
 	};
 }

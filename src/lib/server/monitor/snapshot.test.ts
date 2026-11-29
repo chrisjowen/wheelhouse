@@ -296,6 +296,7 @@ describe('agents', () => {
 		]);
 		const a = agents.find((x) => x.taskId === 'wheelhouse-monitor-plugin')!;
 		expect(a).toMatchObject({
+			secondMate: true,
 			state: 'running',
 			alive: true,
 			target: 'main:1',
@@ -343,6 +344,44 @@ describe('agents', () => {
 		expect(s.agents).toEqual([]);
 		expect(s.sessions.find((r) => r.pid === 502)?.tmux?.target).toBe('main:0.0');
 		expect(s.sessions.find((r) => r.pid === 952)?.join.kind).toBe('resume');
+	});
+});
+
+describe('second mates', () => {
+	it('are the fm- windows whose task Firstmate records as a second mate, and their own Claude session', () => {
+		const s = fixtureSnapshot();
+		expect(s.agents.filter((a) => a.secondMate).map((a) => a.taskId)).toEqual([
+			'wheelhouse-monitor-plugin'
+		]);
+		expect(s.sessions.filter((r) => r.secondMate).map((r) => r.pid)).toEqual([602]);
+		// A mate's window keeps its Join and its worker-style fields.
+		const mate = s.agents.find((a) => a.secondMate)!;
+		expect(mate.join).toEqual({ kind: 'tmux', target: 'main:1' });
+		expect(s.sessions.find((r) => r.pid === 602)!.join).toEqual({ kind: 'tmux', target: 'main:1' });
+		// The other worker sessions, in or out of tmux, are not.
+		expect(s.sessions.filter((r) => !r.secondMate).map((r) => r.pid)).toEqual([
+			502, 1002, 902, 952
+		]);
+	});
+
+	it('are none when Firstmate has no record (the default), however the window is named', () => {
+		const s = fixtureSnapshot({ secondMates: undefined });
+		expect(s.agents.some((a) => a.secondMate)).toBe(false);
+		expect(s.sessions.some((r) => r.secondMate)).toBe(false);
+	});
+
+	it('are matched by the whole task id, not a prefix of it, and never for a window outside fm-', () => {
+		const s = fixtureSnapshot({ secondMates: new Set(['wheelhouse', 'firstmate', 'two']) });
+		expect(s.agents.some((a) => a.secondMate)).toBe(false);
+		expect(s.sessions.some((r) => r.secondMate)).toBe(false);
+	});
+
+	it('mark a window with no Claude too (a second mate that is not running claude)', () => {
+		const s = fixtureSnapshot({ secondMates: new Set(['idle-task', 'old-task']) });
+		expect(s.agents.filter((a) => a.secondMate).map((a) => [a.taskId, a.state])).toEqual([
+			['idle-task', 'no-claude'],
+			['old-task', 'dead']
+		]);
 	});
 });
 

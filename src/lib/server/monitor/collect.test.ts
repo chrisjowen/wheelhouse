@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { collect, readSessions } from './collect';
-import { NOW, claudeFolder, failed, fakeRun, fixture, ok } from './testing';
+import { collect, readSecondMates, readSessions } from './collect';
+import { NOW, claudeFolder, failed, fakeRun, firstmateHome, fixture, metaOf, ok } from './testing';
 
 let folder: Awaited<ReturnType<typeof claudeFolder>>;
 beforeEach(async () => {
@@ -55,7 +55,93 @@ describe('readSessions', () => {
 	});
 });
 
+describe('readSecondMates', () => {
+	let home: Awaited<ReturnType<typeof firstmateHome>>;
+	afterEach(() => home?.cleanup());
+
+	it('finds the ids whose task record says kind=secondmate, and no other kind', async () => {
+		home = await firstmateHome({
+			'mate-a.meta': metaOf('mate-a', 'secondmate'),
+			'worker-b.meta': metaOf('worker-b', 'ship'),
+			'scout-c.meta': metaOf('scout-c', 'scout'),
+			'bare-d.meta': 'window=s:fm-bare-d\n'
+		});
+		const ids = ['mate-a', 'worker-b', 'scout-c', 'bare-d', 'no-record'];
+		expect([...(await readSecondMates(home.dir, ids))]).toEqual(['mate-a']);
+	});
+
+	it('reads kind as Firstmate does: the last kind= line wins, and only a line that starts with it counts', async () => {
+		home = await firstmateHome({
+			'a.meta': 'kind=secondmate\nkind=ship\n',
+			'b.meta': 'kind=ship\nkind=secondmate\n',
+			'c.meta': 'note=kind=secondmate\n kind=secondmate\nmode=secondmate\n'
+		});
+		expect([...(await readSecondMates(home.dir, ['a', 'b', 'c']))]).toEqual(['b']);
+	});
+
+	it('leaves out a record that is a link, too large, or not a file, and an id that is not a task id', async () => {
+		home = await firstmateHome({
+			'real.meta': metaOf('real', 'secondmate'),
+			'big.meta': `${metaOf('big', 'secondmate')}${'x'.repeat(70 * 1024)}`
+		});
+		await symlink(
+			path.join(home.dir, 'state', 'real.meta'),
+			path.join(home.dir, 'state', 'link.meta')
+		);
+		await mkdir(path.join(home.dir, 'state', 'dir.meta'));
+		const ids = ['real', 'big', 'link', 'dir', '../real', 'a/b', '', '-x y'];
+		expect([...(await readSecondMates(home.dir, ids))]).toEqual(['real']);
+	});
+
+	it('is empty with no home, a missing home or a home with no state folder, and never throws', async () => {
+		expect((await readSecondMates(null, ['a'])).size).toBe(0);
+		expect((await readSecondMates(undefined, ['a'])).size).toBe(0);
+		expect((await readSecondMates('/nonexistent/firstmate', ['a'])).size).toBe(0);
+		expect((await readSecondMates('/nonexistent/firstmate', [])).size).toBe(0);
+	});
+
+	it('opens a record once for an id asked about twice, and writes nothing', async () => {
+		home = await firstmateHome({ 'mate.meta': metaOf('mate', 'secondmate') });
+		const before = await readdir(path.join(home.dir, 'state'));
+		expect([...(await readSecondMates(home.dir, ['mate', 'mate']))]).toEqual(['mate']);
+		expect(await readdir(path.join(home.dir, 'state'))).toEqual(before);
+	});
+});
+
 describe('collect', () => {
+	it('marks the agent window and the Claude session of a second mate from Firstmate’s task record', async () => {
+		const home = await firstmateHome({
+			'wheelhouse-monitor-plugin.meta': metaOf('wheelhouse-monitor-plugin', 'secondmate'),
+			'two-panes.meta': metaOf('two-panes', 'ship')
+		});
+		try {
+			const s = await collect({ ...deps(fakeRun().run), firstmateHome: home.dir });
+			expect(s.agents.filter((a) => a.secondMate).map((a) => a.taskId)).toEqual([
+				'wheelhouse-monitor-plugin'
+			]);
+			expect(s.sessions.filter((r) => r.secondMate).map((r) => r.pid)).toEqual([602]);
+		} finally {
+			await home.cleanup();
+		}
+	});
+
+	it('marks no second mate when Wheelhouse has no Firstmate home, and still lists every window', async () => {
+		const s = await collect(deps(fakeRun().run));
+		expect(s.agents).toHaveLength(6);
+		expect(s.agents.some((a) => a.secondMate)).toBe(false);
+		expect(s.sessions.some((r) => r.secondMate)).toBe(false);
+	});
+
+	it('looks at the record of an fm- window only, never of another window', async () => {
+		const home = await firstmateHome({ 'firstmate.meta': metaOf('firstmate', 'secondmate') });
+		try {
+			const s = await collect({ ...deps(fakeRun().run), firstmateHome: home.dir });
+			expect(s.agents.some((a) => a.secondMate)).toBe(false);
+		} finally {
+			await home.cleanup();
+		}
+	});
+
 	it('builds the whole picture from ps, tmux and session files', async () => {
 		const { run } = fakeRun();
 		const s = await collect(deps(run));

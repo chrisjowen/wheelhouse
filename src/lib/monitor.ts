@@ -150,6 +150,8 @@ export interface MonitorSession {
 	tmux: SessionTmux | null;
 	/** The task id when it runs in a Firstmate worker window (`fm-<task>`). */
 	agentTask: string | null;
+	/** That window is a second mate's (see SECOND_MATE_LABEL); false for any other session. */
+	secondMate: boolean;
 	join: Join;
 	programs: MonitorProgram[];
 	/** Every program below the session, including those beyond the cap. */
@@ -159,9 +161,18 @@ export interface MonitorSession {
 
 export type AgentState = 'running' | 'no-claude' | 'dead';
 
-/** One Firstmate worker window (a tmux window named `fm-<task>`). */
+/**
+ * One Firstmate agent window (a tmux window named `fm-<task>`): a worker, or
+ * a second mate, which Firstmate runs in a window named the same way.
+ */
 export interface MonitorAgent {
 	taskId: string;
+	/**
+	 * The window is a second mate's: Firstmate's own record of the task
+	 * (`state/<task>.meta`) says `kind=secondmate`. False when it says anything
+	 * else or cannot be read.
+	 */
+	secondMate: boolean;
 	windowName: string;
 	session: string;
 	windowIndex: number;
@@ -207,6 +218,9 @@ export const AGENT_STATE: Record<AgentState, { label: string; tone: 'ok' | 'warn
 	'no-claude': { label: 'window alive, no claude', tone: 'warn' },
 	dead: { label: 'window dead', tone: 'fail' }
 };
+
+/** What the page calls an agent or session that is a second mate. */
+export const SECOND_MATE_LABEL = 'Second mate';
 
 /** 45s, 12m, 3h 05m, 2d 4h; a dash for no time. */
 export function shortAge(sec: number | null | undefined): string {

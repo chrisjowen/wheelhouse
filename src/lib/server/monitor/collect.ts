@@ -1,6 +1,8 @@
-import { open, readdir } from 'node:fs/promises';
+import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { MonitorNote, MonitorSnapshot } from '../../monitor';
+import { TASK_ID } from '../firstmate/adapter';
+import { metaGet } from '../firstmate/crew';
 import type { RunResult } from '../firstmate/exec';
 import {
 	PS_FORMAT,
@@ -29,6 +31,8 @@ import { buildSnapshot } from './snapshot';
 /** At most this many session files are looked at, each at most this many bytes. */
 const MAX_SESSION_FILES = 500;
 const MAX_SESSION_BYTES = 64 * 1024;
+/** A task's meta file is a few lines; one larger than this is not read. */
+const MAX_META_BYTES = 64 * 1024;
 const PS_TIMEOUT_MS = 2000;
 const TMUX_TIMEOUT_MS = 1500;
 /** Where tmux usually is when the server's PATH does not have it. */
@@ -45,6 +49,8 @@ export interface CollectDeps {
 	claudeDir: string;
 	/** The home folder, shown as ~. */
 	home: string;
+	/** Firstmate's operational home, whose `state/<task>.meta` says which agent windows are second mates. Null when Wheelhouse has none. */
+	firstmateHome?: string | null;
 	now?: () => number;
 }
 
@@ -90,6 +96,37 @@ export async function readSessions(dir: string): Promise<{
 	);
 	sessions.sort((a, b) => a.pid - b.pid);
 	return { sessions, unreadable, problem: null };
+}
+
+/**
+ * Which of these task ids Firstmate records as a second mate: its task record,
+ * `<home>/state/<id>.meta`, says `kind=secondmate` (written when it spawns the
+ * second mate). Only the records of the ids asked about are opened, each a
+ * plain file of at most 64 KiB and never through a link. A missing, unreadable
+ * or other record leaves the id out; nothing here throws.
+ */
+export async function readSecondMates(
+	firstmateHome: string | null | undefined,
+	ids: Iterable<string>
+): Promise<Set<string>> {
+	const found = new Set<string>();
+	if (!firstmateHome) return found;
+	const state = path.join(firstmateHome, 'state');
+	await Promise.all(
+		[...new Set(ids)]
+			.filter((id) => TASK_ID.test(id))
+			.map(async (id) => {
+				try {
+					const file = path.join(state, `${id}.meta`);
+					const st = await lstat(file);
+					if (!st.isFile() || st.size > MAX_META_BYTES) return;
+					if (metaGet(await readFile(file, 'utf8'), 'kind') === 'secondmate') found.add(id);
+				} catch {
+					// No record for this window: it is not shown as a second mate.
+				}
+			})
+	);
+	return found;
 }
 
 /** tmux's own "there is nothing to list" answers. */
@@ -209,7 +246,22 @@ export async function collect(deps: CollectDeps): Promise<MonitorSnapshot> {
 		});
 	}
 
-	const snapshot = buildSnapshot({ now, procs, sessions: files.sessions, windows, panes, home });
+	// A window named fm-<id> is a worker, or a second mate: Firstmate's record of <id> tells which.
+	const secondMates = await readSecondMates(
+		deps.firstmateHome,
+		[...(windows ?? []).map((w) => w.name), ...(panes ?? []).map((p) => p.windowName)]
+			.filter((name) => name.startsWith('fm-'))
+			.map((name) => name.slice('fm-'.length))
+	);
+	const snapshot = buildSnapshot({
+		now,
+		procs,
+		sessions: files.sessions,
+		windows,
+		panes,
+		home,
+		secondMates
+	});
 	snapshot.notes = [...notes, ...snapshot.notes];
 	return snapshot;
 }

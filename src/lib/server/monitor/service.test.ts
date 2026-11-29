@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunOptions, RunResult } from '../firstmate/exec';
 import { SNAPSHOT_TTL_MS, MonitorService, monitorEnv } from './service';
-import { NOW, claudeFolder, failed, fixture, ok } from './testing';
+import { NOW, claudeFolder, failed, firstmateHome, fixture, metaOf, ok } from './testing';
 
 let folder: Awaited<ReturnType<typeof claudeFolder>>;
 beforeEach(async () => {
@@ -10,7 +10,12 @@ beforeEach(async () => {
 afterEach(() => folder.cleanup());
 
 function service(
-	over: { run?: MonitorServiceRun; env?: NodeJS.ProcessEnv; clock?: { t: number } } = {}
+	over: {
+		run?: MonitorServiceRun;
+		env?: NodeJS.ProcessEnv;
+		clock?: { t: number };
+		firstmateHome?: string;
+	} = {}
 ) {
 	const calls: { file: string; args: string[]; opts: RunOptions }[] = [];
 	const clock = over.clock ?? { t: NOW };
@@ -32,6 +37,7 @@ function service(
 			TMUX_PANE: '%1',
 			...over.env
 		},
+		firstmateHome: over.firstmateHome,
 		now: () => clock.t
 	});
 	return { svc, calls, clock };
@@ -55,6 +61,23 @@ describe('MonitorService', () => {
 			expect(c.opts.env?.TMUX).toBeUndefined();
 			expect(c.opts.env?.TMUX_PANE).toBeUndefined();
 			expect(c.opts.env?.LC_ALL).toBe('C');
+		}
+	});
+
+	it('tells a second mate’s window from a worker’s by the Firstmate home it was given', async () => {
+		const home = await firstmateHome({
+			'wheelhouse-monitor-plugin.meta': metaOf('wheelhouse-monitor-plugin', 'secondmate')
+		});
+		try {
+			const s = await service({ firstmateHome: home.dir }).svc.snapshot();
+			expect(s.agents.filter((a) => a.secondMate).map((a) => a.taskId)).toEqual([
+				'wheelhouse-monitor-plugin'
+			]);
+			expect(s.sessions.filter((r) => r.secondMate).map((r) => r.pid)).toEqual([602]);
+			const without = await service().svc.snapshot();
+			expect(without.agents.some((a) => a.secondMate)).toBe(false);
+		} finally {
+			await home.cleanup();
 		}
 	});
 
