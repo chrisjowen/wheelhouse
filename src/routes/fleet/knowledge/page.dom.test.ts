@@ -1,38 +1,15 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { KnowledgeView } from '$lib/knowledge';
-
-vi.mock('$app/state', () => ({
-	page: {
-		data: { sessionToken: 'test-session', features: { fleet: true } },
-		url: new URL('http://127.0.0.1:4310/fleet/knowledge')
-	}
-}));
-vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PortalResult, PortalTeam } from '$lib/portal';
 
 const { default: Knowledge } = await import('./+page.svelte');
 
-/**
- * Fleet → Knowledge: each team's Docket with the MCP server Firstmate and its crews reach it
- * through and what they may do there, or why there is none. Never a token.
- */
-
-const view = (o: Partial<KnowledgeView> = {}): KnowledgeView => ({
-	state: 'connected',
-	gateway: 'https://fleetyard.io',
-	online: true,
-	teams: [],
-	withdrawn: [],
-	receivedAt: new Date().toISOString(),
-	registration: { at: new Date().toISOString(), servers: [], error: null },
-	...o
-});
-
+/** Fleet → Knowledge: teams with a dev portal, or a plain-language reason it could not load. */
 let app: ReturnType<typeof mount> | null = null;
-function open(knowledge: KnowledgeView) {
+function open(teams: PortalResult<PortalTeam[]> | null) {
 	app = mount(Knowledge, {
 		target: document.body,
-		props: { data: { knowledge, membership: null } } as never
+		props: { data: { teams } } as never
 	});
 	flushSync();
 }
@@ -43,73 +20,47 @@ afterEach(() => {
 });
 
 describe('Fleet → Knowledge', () => {
-	it('lists each team with its MCP server and what crews may do there', () => {
-		open(
-			view({
-				teams: [
-					{
-						slug: 'payments',
-						name: 'Payments squad',
-						role: 'owner',
-						scopes: ['knowledge:read', 'knowledge:write'],
-						server: 'docket-payments',
-						refreshAt: new Date(Date.now() + 1_800_000).toISOString(),
-						expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-						expired: false
-					}
-				]
-			})
-		);
-		const state = document.querySelector('[data-testid="knowledge-state"]')!;
-		expect(state.getAttribute('data-state')).toBe('connected');
-		expect(state.textContent).toContain('Connected');
-		expect(state.textContent).toContain('Online through fleetyard.io');
-		const team = document.querySelector('[data-testid="knowledge-team"]')!;
-		expect(team.textContent).toContain('Payments squad');
-		expect(team.textContent).toContain('docket-payments');
-		expect(team.querySelectorAll('[aria-label="Allowed"]')).toHaveLength(2);
-		expect(team.querySelectorAll('[aria-label="Not allowed"]')).toHaveLength(2);
-	});
-
-	it('says when the captain is in no team with Knowledge', () => {
-		open(view({ state: 'not-in-team' }));
-		expect(document.querySelector('[data-testid="knowledge-state"]')!.textContent).toContain(
-			'You are in no team with Knowledge'
-		);
-		expect(document.querySelector('[data-testid="knowledge-teams"]')).toBeNull();
-	});
-
-	it('says when access was taken away, and which teams', () => {
-		open(
-			view({
-				state: 'removed',
-				online: false,
-				withdrawn: [{ slug: 'payments', name: 'Payments squad', at: new Date().toISOString() }]
-			})
-		);
-		expect(document.querySelector('[data-testid="knowledge-state"]')!.textContent).toContain(
-			'Access removed'
-		);
-		expect(document.querySelector('[data-testid="knowledge-online"]')!.textContent).toContain(
-			'Not connected now'
-		);
-		expect(document.querySelector('[data-testid="knowledge-withdrawn"]')!.textContent).toContain(
-			'Payments squad'
-		);
-	});
-
-	it('shows trouble registering with Claude Code', () => {
-		open(
-			view({
-				registration: {
-					at: new Date().toISOString(),
-					servers: [],
-					error: 'Claude Code is not installed here'
+	it('lists the captain’s teams and links each dev portal', () => {
+		open({
+			ok: true,
+			value: [
+				{
+					slug: 'payments',
+					name: 'Payments squad',
+					access: 'member',
+					docket: 'ready',
+					portal: 'https://fleetyard.io/portal/payments'
+				},
+				{
+					slug: 'docs',
+					name: 'Documentation',
+					access: 'viewer',
+					docket: 'empty',
+					portal: null
 				}
-			})
+			]
+		});
+		expect(document.querySelector('h1')?.textContent).toContain('Your teams’ dev portals');
+		const list = document.querySelector('[data-testid="portal-teams"]')!;
+		expect(list.textContent).toContain('Payments squad');
+		expect(list.querySelector('a')?.getAttribute('href')).toBe('/fleet/knowledge/payments');
+		expect(list.textContent).toContain('Documentation');
+		expect(list.textContent).toContain('no dev portal yet');
+		expect(list.textContent).toContain('reading as a Viewer');
+	});
+
+	it('says when the captain has no team with a dev portal', () => {
+		open({ ok: true, value: [] });
+		expect(document.body.textContent).toContain(
+			'You’re in a fleet, but on no team with a dev portal yet.'
 		);
-		expect(
-			document.querySelector('[data-testid="knowledge-registration-error"]')!.textContent
-		).toContain('not installed');
+		expect(document.querySelector('[data-testid="portal-teams"]')).toBeNull();
+	});
+
+	it('shows a plain error when Fleetyard cannot return the teams', () => {
+		open({ ok: false, status: 503, message: 'The gateway could not answer.' });
+		const error = document.querySelector('[data-testid="portal-error"]');
+		expect(error?.getAttribute('role')).toBe('alert');
+		expect(error?.textContent).toContain('The gateway could not answer.');
 	});
 });

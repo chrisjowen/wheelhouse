@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GATEWAY } from './cloud';
-import { switchedOff, type FleetView } from './fleet';
+import { fleetKnowledgeCard, switchedOff, type FleetView } from './fleet';
 
 const base: FleetView = {
 	schema: 'wheelhouse-fleet.v1',
@@ -52,6 +52,35 @@ describe('what the fleet switched off', () => {
 		const off = switchedOff(remotesOff, 'remotes');
 		expect(off?.reason).toBe('off_by_org');
 		expect(off?.why).toBe('Only from the office network for now.');
+	});
+
+	it('shows the Knowledge card only when the fleet has the dev portal', () => {
+		const knowledge = (on: boolean, kind: 'company' | 'personal' = 'company'): FleetView => ({
+			...base,
+			fleet: { ...base.fleet!, kind },
+			features: [
+				...base.features,
+				{
+					key: 'knowledge',
+					label: 'Team knowledge and dev portal',
+					on,
+					reason: on ? null : 'off_by_org',
+					note: on ? null : 'Switched off for Larkspur Market by Tom Okafor.',
+					why: on ? null : 'Read it on Fleetyard for now.'
+				}
+			]
+		});
+		expect(fleetKnowledgeCard(knowledge(true))).toMatchObject({
+			href: '/fleet/knowledge',
+			label: 'Knowledge',
+			off: null
+		});
+		expect(fleetKnowledgeCard(knowledge(false))?.off?.why).toBe('Read it on Fleetyard for now.');
+		// A fleet of one shows the card only when the dev portal is enabled for it.
+		expect(fleetKnowledgeCard(knowledge(false, 'personal'))).toBeNull();
+		// No fleet document with it (not joined, or a gateway without it): no card.
+		expect(fleetKnowledgeCard(base)).toBeNull();
+		expect(fleetKnowledgeCard({ ...knowledge(true), state: 'unknown' })).toBeNull();
 	});
 
 	it('says nothing is switched off without a fleet document to say so', () => {

@@ -141,11 +141,13 @@ export interface FleetView {
 	viaRelay: boolean;
 }
 
-/**
- * A page in the Fleet area's row, and the
- * fleet feature that gates it, if any. A page whose stage has not shipped is not
- * listed at all.
- */
+/** A Knowledge card in Fleet's Overview, when the fleet offers the dev portal. */
+export interface FleetKnowledgeCard {
+	href: string;
+	label: string;
+	/** Switched off for this ship, with who and why; the card stays, locked. */
+	off: FleetFeatureView | null;
+}
 /**
  * A feature the fleet this ship is in has switched off, with why; null when it is on,
  * or when there is no fleet document to say (not joined, or not asked yet), as before
@@ -154,4 +156,20 @@ export interface FleetView {
 export function switchedOff(view: FleetView | null, key: string): FleetFeatureView | null {
 	if (view?.state !== 'joined') return null;
 	return view.features.find((f) => f.key === key && !f.on) ?? null;
+}
+
+/**
+ * Fleet's team Knowledge card: it is present when the fleet document has the dev portal
+ * (`knowledge`), in a company fleet or wherever it is on for this ship. A switched-off
+ * feature stays visible with the reason the fleet gave.
+ */
+export function fleetKnowledgeCard(view: FleetView | null): FleetKnowledgeCard | null {
+	const feature =
+		view?.state === 'joined' ? view.features.find((f) => f.key === 'knowledge') : undefined;
+	if (!feature || (!feature.on && view?.fleet?.kind !== 'company')) return null;
+	return {
+		href: '/fleet/knowledge',
+		label: 'Knowledge',
+		off: switchedOff(view, 'knowledge')
+	};
 }

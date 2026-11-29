@@ -12,6 +12,7 @@ vi.mock('$app/state', () => ({
 
 const { default: Overview } = await import('./+page.svelte');
 const { default: Remotes } = await import('./remotes/+page.svelte');
+const { default: Knowledge } = await import('./knowledge/+layout.svelte');
 
 const notJoined: FleetView = {
 	schema: 'wheelhouse-fleet.v1',
@@ -179,6 +180,60 @@ describe('Fleet → Overview', () => {
 		expect(card?.getAttribute('data-locked')).toBe('true');
 		expect(card?.textContent).toContain('Only from the office network until the audit.');
 		expect(card?.textContent).toContain('off_by_org');
+	});
+});
+
+describe('Fleet → Knowledge', () => {
+	const knowledge = (on: boolean): FleetView => ({
+		...company(true),
+		features: [
+			...company(true).features,
+			{
+				key: 'knowledge',
+				label: 'Team knowledge and dev portal',
+				on,
+				reason: on ? null : 'off_by_org',
+				note: on ? null : 'Switched off for Larkspur Market by Tom Okafor.',
+				why: on ? null : 'Read it on Fleetyard for now.'
+			}
+		]
+	});
+
+	it('puts the team’s Knowledge on the Overview, locked when the org switched it off', () => {
+		vi.stubGlobal('fetch', vi.fn());
+		app = mount(Overview, {
+			target: document.body,
+			props: { data: { membership: knowledge(true), relayGateway: null, remote: cloud() } } as never
+		});
+		flushSync();
+		expect(q('fleet-card-knowledge')?.getAttribute('href')).toBe('/fleet/knowledge');
+		unmount(app);
+		app = mount(Overview, {
+			target: document.body,
+			props: {
+				data: { membership: knowledge(false), relayGateway: null, remote: cloud() }
+			} as never
+		});
+		flushSync();
+		expect(q('fleet-card-knowledge')?.getAttribute('data-locked')).toBe('true');
+		expect(q('fleet-card-knowledge')?.textContent).toContain('Read it on Fleetyard for now.');
+	});
+
+	it('opens on why when the org switched it off', () => {
+		vi.stubGlobal('fetch', vi.fn());
+		app = mount(Knowledge, {
+			target: document.body,
+			props: {
+				data: {
+					membership: knowledge(false),
+					knowledgeOff: knowledge(false).features.at(-1),
+					filingOff: null
+				},
+				children: (() => {}) as never
+			} as never
+		});
+		flushSync();
+		expect(q('fleet-switched-off')?.textContent).toContain('“Read it on Fleetyard for now.”');
 	});
 });
 
