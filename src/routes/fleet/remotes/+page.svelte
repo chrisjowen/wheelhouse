@@ -19,7 +19,7 @@
 
 <svelte:head><title>Remotes · Fleet · Wheelhouse</title></svelte:head>
 
-<p class="mono-label mt-6">Fleet · Remotes</p>
+<p class="mono-label">Fleet · Remotes</p>
 <h1 class="mt-2 text-2xl">Reach this ship from <em class="text-gold">anywhere</em></h1>
 {#if off}
 	<SwitchedOff feature={off} fleet={membership?.fleet?.name ?? null} />

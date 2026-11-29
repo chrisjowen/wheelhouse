@@ -12,13 +12,13 @@
 	import FleetFacts from '$lib/components/wh/settings/FleetFacts.svelte';
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
 	import FleetPairing from '$lib/components/wh/settings/FleetPairing.svelte';
+	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
 
 	/**
-	 * Fleet → Overview: not in a fleet, how to join one (from Settings → Fleet, whose
-	 * gateways it joins through); in one, which fleet and the captain's place in it, this
-	 * ship's own pages (Remotes, Second mates), and what this ship may use, with why anything
-	 * is off. Only on this
-	 * machine, never through the gateway, as Settings → Fleet.
+	 * Fleet → Overview: not in a fleet, how to join one; in one, which fleet and the captain's
+	 * place in it, this ship's own pages (Remotes, Second mates), and what this ship may use,
+	 * with why anything is off. Below, the gateways (the one in use is the one every Fleet page
+	 * uses) and leaving. Only on this machine, never through the gateway, as Settings → Fleet.
 	 */
 	let { data } = $props();
 
@@ -93,10 +93,10 @@
 <svelte:head><title>Fleet · Wheelhouse</title></svelte:head>
 
 {#if !view}
-	<h1 class="mt-6 text-2xl">Fleet</h1>
+	<h1 class="text-2xl">Fleet</h1>
 	{#if data.relayGateway}<AlreadyRemote gateway={data.relayGateway} />{/if}
 {:else if view.state === 'not-joined'}
-	<p class="mono-label mt-6">Fleet</p>
+	<p class="mono-label">Fleet</p>
 	<h1 class="mt-2 text-[2.1rem] leading-tight">Beyond this <em class="text-gold">computer</em></h1>
 	<p class="mt-2 max-w-prose text-muted-foreground">
 		A fleet is how this ship reaches beyond this computer. Everyone has a fleet of their own on
@@ -137,9 +137,9 @@
 			<p class="mt-4 text-xs text-muted-foreground" data-testid="fleet-through">
 				Through <span class="font-medium text-foreground">{gatewayName}</span> · {host(
 					view.gateway
-				)}. Another gateway (your own, or one for testing) is set in
-				<a class="underline" href="/settings/fleet">Settings → Fleet</a>. Joining reaches nothing
-				from outside: remote access stays off until you start it.
+				)}. Another gateway (your own, or one for testing) is chosen under
+				<a class="underline" href="#gateways">Gateways</a> below. Every Fleet page uses the gateway set
+				here. Joining reaches nothing from outside: remote access stays off until you start it.
 			</p>
 			{@render problems()}
 		</section>
@@ -178,8 +178,9 @@
 			</ul>
 		</section>
 	</div>
+	<FleetPanel {view} admin onchange={(v) => (fresh = v)} />
 {:else}
-	<div class="mt-6 flex flex-wrap items-end justify-between gap-3">
+	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div class="min-w-0">
 			<p class="mono-label" data-testid="fleet-kicker">
 				{view.fleet
@@ -288,9 +289,7 @@
 		</section>
 	{/if}
 
-	<p class="mt-6 text-xs text-muted-foreground">
-		Gateways and leaving the fleet: <a class="underline" href="/settings/fleet">Settings → Fleet</a>
-	</p>
+	<FleetPanel {view} admin onchange={(v) => (fresh = v)} />
 {/if}
 
 {#snippet locked(

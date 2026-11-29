@@ -19,9 +19,18 @@
 	 * Remotes page. Only on this machine, never through the gateway.
 	 *
 	 * While the experimental `fleet` flag is on, joining and the fleet itself are
-	 * Fleet → Overview's (`admin`): this keeps the gateways, and leaving.
+	 * Fleet → Overview's, which shows this below them (`admin`): the gateways, and leaving.
 	 */
-	let { view: initial, admin = false }: { view: FleetView; admin?: boolean } = $props();
+	let {
+		view: initial,
+		admin = false,
+		onchange
+	}: {
+		view: FleetView;
+		admin?: boolean;
+		/** Told each new view after an action here, for a page that shows the fleet too. */
+		onchange?: (view: FleetView) => void;
+	} = $props();
 
 	let fresh = $state<FleetView | null>(null);
 	const view = $derived(fresh ?? initial);
@@ -61,7 +70,10 @@
 		error = '';
 		note = '';
 		const acted = await fleetAction(page.data.sessionToken as string, action, extra);
-		if (acted.view) fresh = acted.view;
+		if (acted.view) {
+			fresh = acted.view;
+			onchange?.(acted.view);
+		}
 		now = Date.now();
 		error = acted.error;
 		note = acted.note;

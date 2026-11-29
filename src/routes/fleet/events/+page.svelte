@@ -98,7 +98,7 @@
 </script>
 
 <svelte:head><title>Events · Fleet · Wheelhouse</title></svelte:head>
-<div class="mt-6 space-y-6">
+<div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div>
 			<p class="mono-label mb-2">Fleet · Events</p>

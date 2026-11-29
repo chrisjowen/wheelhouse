@@ -9,6 +9,7 @@
 	import { bell } from '$lib/client/bell.svelte';
 	import { theme, toggleTheme } from '$lib/client/theme.svelte';
 	import { homeLabel, inPlay } from '$lib/bridge';
+	import NavSub from './NavSub.svelte';
 	import Switch from './Switch.svelte';
 	import { sectionIcons } from './navicons';
 	import { Anchor, Bell, Gauge, MoreHorizontal, Puzzle, Settings, X } from '@lucide/svelte';
@@ -115,7 +116,7 @@
 					<a
 						href={s.href}
 						class="nav-item"
-						aria-current={s.on ? 'page' : undefined}
+						aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
 						aria-label={count
 							? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
 							: undefined}
@@ -148,6 +149,7 @@
 								aria-hidden="true">{count}</span
 							>{/if}
 					</a>
+					{#if s.children}<NavSub pages={s.children} label="{s.label} pages" />{/if}
 					{#if s.key === 'firstmate'}
 						<!-- On deck: what is waiting on the captain, beside the chat on a wide screen. -->
 						<a

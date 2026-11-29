@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NavSub from './NavSub.svelte';
 	import { onMount } from 'svelte';
 	import type { Section } from '$lib/nav';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -144,7 +145,7 @@
 							{...props}
 							href={s.href}
 							class="nav-item"
-							aria-current={s.on ? 'page' : undefined}
+							aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
 							aria-label={count
 								? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
 								: needsYou
@@ -190,6 +191,7 @@
 						: s.label
 				)}
 			</Tooltip.Root>
+			{#if s.children}<NavSub pages={s.children} label="{s.label} pages" />{/if}
 		{/each}
 
 		<section class="mt-6" aria-labelledby="menu-mates">

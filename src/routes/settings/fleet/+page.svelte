@@ -9,7 +9,7 @@
 	/**
 	 * Join a fleet through a gateway, see what this ship may use there, and leave. While the
 	 * experimental `fleet` flag is on, joining and the fleet itself are Fleet's: this keeps the
-	 * gateways, and leaving.
+	 * gateways, and leaving, which Fleet → Overview shows too.
 	 */
 	let { data } = $props();
 	const fleetArea = $derived(
@@ -34,8 +34,8 @@
 					>
 					in the menu shows {(data.view as FleetView | null)?.state === 'not-joined'
 						? 'how to join'
-						: 'which fleet you’re in, what this ship may use and why anything is off'}. Gateways and
-					leaving stay here.</span
+						: 'which fleet you’re in, what this ship may use and why anything is off'}, with the
+					gateway every Fleet page uses. Gateways and leaving are here too.</span
 				>
 			</p>
 		{:else}

@@ -184,7 +184,7 @@
 			onclick={() => act('approve')}
 			disabled={job?.kind === 'approve' && job.state === 'running'}
 			data-link-action="approve"
-			><KeyRound class="size-3.5" aria-hidden="true" />Approve on Fleetyard</button
+			><KeyRound class="size-3.5" aria-hidden="true" />Approve on the gateway</button
 		>
 	{:else if p.action === 'connect'}
 		<button
@@ -205,7 +205,7 @@
 			>
 		{:else}
 			<span class="text-xs text-muted-foreground"
-				>Update its trusted passkeys on Fleetyard’s Machines page.</span
+				>Update its trusted passkeys on the gateway’s Machines page.</span
 			>
 		{/if}
 	{/if}
@@ -240,13 +240,13 @@
 				{#if job.url}
 					<p>
 						{job.kind === 'connect'
-							? `On Fleetyard, type this code to connect ${here}:`
-							: `On Fleetyard, check that the code there matches ${here}’s, then approve it with your passkey:`}
+							? `On the gateway, type this code to connect ${here}:`
+							: `On the gateway, check that the code there matches ${here}’s, then approve it with your passkey:`}
 					</p>
 					{#if job.code}<p class="code-match mt-2" data-link-code>{job.code}</p>{/if}
 					<div class="mt-3 flex flex-wrap items-center gap-2">
 						<a class="btn-primary" href={job.url} target="_blank" rel="noreferrer"
-							><ExternalLink class="size-3.5" aria-hidden="true" />Open Fleetyard</a
+							><ExternalLink class="size-3.5" aria-hidden="true" />Open the gateway</a
 						>
 						<span class="text-xs text-muted-foreground"
 							>Wheelhouse carries on once you’re done there.</span
@@ -254,7 +254,7 @@
 					</div>
 				{:else}
 					<p class="flex items-center gap-2" aria-busy="true">
-						<LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />Asking Fleetyard…
+						<LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />Asking the gateway…
 					</p>
 				{/if}
 			{:else}
@@ -272,8 +272,7 @@
 			<span class="line"></span><span class="say"><b>{macWire.say}</b></span>
 		</div>
 		<div class="node hub">
-			<span class="box"><Sailboat class="size-5" aria-hidden="true" /></span><strong
-				>Fleetyard</strong
+			<span class="box"><Sailboat class="size-5" aria-hidden="true" /></span><strong>Gateway</strong
 			><span class="sub">carries the link</span>
 		</div>
 		<div class="wire" data-tone={machineWire.tone} data-wire="machine">
@@ -304,7 +303,7 @@
 				href={status.urls.machines}
 				target="_blank"
 				rel="noreferrer"
-				><ExternalLink class="size-3.5" aria-hidden="true" />{machine} on Fleetyard</a
+				><ExternalLink class="size-3.5" aria-hidden="true" />{machine} on the gateway</a
 			>
 		{/if}
 	</div>

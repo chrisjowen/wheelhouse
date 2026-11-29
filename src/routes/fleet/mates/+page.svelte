@@ -31,7 +31,7 @@
 
 <svelte:head><title>Second mates · Fleet · Wheelhouse</title></svelte:head>
 
-<p class="mono-label mt-6">Fleet · Second mates</p>
+<p class="mono-label">Fleet · Second mates</p>
 <h1 class="mt-2 text-2xl">Second mates on <em class="text-gold">demand</em></h1>
 <p class="mt-2 max-w-prose text-sm text-muted-foreground">
 	A Firstmate on a cloud machine of its own. It runs its own crew, keeps working while this computer

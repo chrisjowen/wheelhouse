@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { harbourHref, LOGBOOK_ROW, mainSections } from './nav';
+import { FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
 
 const on = (path: string, pages: { href: string; label: string }[] = []) =>
 	mainSections(path, pages)
@@ -72,6 +72,27 @@ describe('the main sections', () => {
 		expect(here('/fleet/remotes')).toEqual(['Fleet']);
 		expect(here('/fleet/events')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
+	});
+
+	it('lists Fleet’s own pages under it, each its own page, locked but the Overview until it has joined', () => {
+		const pages = (p: string, joined: boolean) =>
+			mainSections(p, [], 0, { fleet: true }, joined).find((s) => s.key === 'fleet')!.children!;
+		expect(pages('/fleet/mates', true)).toEqual([
+			{ href: '/fleet', label: 'Overview', on: false, locked: null },
+			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null },
+			{ href: '/fleet/mates', label: 'Second mates', on: true, locked: null },
+			{ href: '/fleet/events', label: 'Events', on: false, locked: null }
+		]);
+		const unjoined = pages('/fleet', false);
+		expect(unjoined[0].locked).toBeNull();
+		expect(unjoined.slice(1).map((p) => p.locked)).toEqual([
+			FLEET_LOCKED,
+			FLEET_LOCKED,
+			FLEET_LOCKED
+		]);
+		expect(FLEET_LOCKED).toContain('Fleet → Overview');
+		// No other section has pages under it.
+		expect(mainSections('/', [], 0, { fleet: true }).filter((s) => s.children)).toHaveLength(1);
 	});
 
 	it('opens Settings → Plugins from the Logbook’s row too', () => {

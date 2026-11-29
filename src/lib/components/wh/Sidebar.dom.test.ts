@@ -55,7 +55,7 @@ const session = (o: Partial<FirstmateSessionView> = {}): FirstmateSessionView =>
 
 const pages = [{ href: '/plugins/improve/proposals', label: 'Improvements' }];
 const links = () =>
-	[...document.querySelectorAll<HTMLAnchorElement>('aside nav a')].map((a) => ({
+	[...document.querySelectorAll<HTMLAnchorElement>('aside nav a.nav-item')].map((a) => ({
 		href: a.getAttribute('href'),
 		text: a.textContent?.replace(/\s+/g, ' ').trim(),
 		current: a.getAttribute('aria-current')
@@ -63,10 +63,15 @@ const links = () =>
 const collapse = () => document.querySelector<HTMLButtonElement>('aside button')!;
 
 let app: ReturnType<typeof mount> | null = null;
-const open = (path = '/', decisionsOpen = 0, features: { fleet?: boolean } = {}) => {
+const open = (
+	path = '/',
+	decisionsOpen = 0,
+	features: { fleet?: boolean } = {},
+	fleetJoined = false
+) => {
 	app = mount(Sidebar, {
 		target: document.body,
-		props: { sections: mainSections(path, pages, 0, features), decisionsOpen }
+		props: { sections: mainSections(path, pages, 0, features, fleetJoined), decisionsOpen }
 	});
 	flushSync();
 };
@@ -86,6 +91,36 @@ afterEach(() => {
 });
 
 describe('the left-hand menu', () => {
+	it('lists Fleet’s pages under it, the one open marked, locked until this ship has joined', () => {
+		open('/fleet/events', 0, { fleet: true }, true);
+		const sub = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a')];
+		expect(sub.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+			['Overview', '/fleet'],
+			['Remotes', '/fleet/remotes'],
+			['Second mates', '/fleet/mates'],
+			['Events', '/fleet/events']
+		]);
+		expect(
+			sub.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent?.trim())
+		).toEqual(['Events']);
+		// Fleet itself shows where you are, without claiming the page.
+		expect(
+			document.querySelector('aside nav a[href="/fleet"].nav-item')!.getAttribute('aria-current')
+		).toBe('true');
+		unmount(app!);
+		app = null;
+		open('/fleet', 0, { fleet: true }, false);
+		const locked = [
+			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
+		];
+		expect(locked.map((a) => a.textContent?.trim())).toEqual(['Remotes', 'Second mates', 'Events']);
+		for (const a of locked) {
+			expect(a.getAttribute('href')).toBe('/fleet');
+			expect(a.getAttribute('aria-disabled')).toBe('true');
+			expect(a.title).toContain('Fleet → Overview');
+		}
+	});
+
 	it('leaves experimental Fleet out by default, and never lists Remotes or Events as a main section', () => {
 		open('/tasks/t1');
 		expect(links().map((l) => l.text)).toEqual([

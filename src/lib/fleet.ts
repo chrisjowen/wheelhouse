@@ -124,15 +124,6 @@ export interface FleetView {
  * fleet feature that gates it, if any. A page whose stage has not shipped is not
  * listed at all.
  */
-export interface FleetTab {
-	href: string;
-	label: string;
-	/** The fleet document's feature for it (FLEET_FEATURES), or null for a page of this ship's own. */
-	feature: string | null;
-	/** Switched off for this ship, with who and why; the tab stays, locked. */
-	off: FleetFeatureView | null;
-}
-
 /**
  * A feature the fleet this ship is in has switched off, with why; null when it is on,
  * or when there is no fleet document to say (not joined, or not asked yet), as before
@@ -141,28 +132,4 @@ export interface FleetTab {
 export function switchedOff(view: FleetView | null, key: string): FleetFeatureView | null {
 	if (view?.state !== 'joined') return null;
 	return view.features.find((f) => f.key === key && !f.on) ?? null;
-}
-
-/**
- * The Fleet area's row: the Overview, Remotes, Second mates (on demand, on cloud machines),
- * each locked when the fleet switched it off, and Events (this ship's own reminders and what
- * reaches Firstmate).
- */
-export function fleetTabs(view: FleetView | null): FleetTab[] {
-	return [
-		{ href: '/fleet', label: 'Overview', feature: null, off: null },
-		{
-			href: '/fleet/remotes',
-			label: 'Remotes',
-			feature: 'remotes',
-			off: switchedOff(view, 'remotes')
-		},
-		{
-			href: '/fleet/mates',
-			label: 'Second mates',
-			feature: 'cloud_second_mates',
-			off: switchedOff(view, 'cloud_second_mates')
-		},
-		{ href: '/fleet/events', label: 'Events', feature: null, off: null }
-	];
 }

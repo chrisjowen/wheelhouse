@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GATEWAY } from './cloud';
-import { fleetTabs, switchedOff, type FleetView } from './fleet';
+import { switchedOff, type FleetView } from './fleet';
 
 const base: FleetView = {
 	schema: 'wheelhouse-fleet.v1',
@@ -47,47 +47,14 @@ const remotesOff: FleetView = {
 	]
 };
 
-describe('the Fleet area’s row', () => {
-	it('lists the Overview, Remotes, Second mates and Events', () => {
-		expect(fleetTabs(base).map((t) => t.label)).toEqual([
-			'Overview',
-			'Remotes',
-			'Second mates',
-			'Events'
-		]);
-		expect(fleetTabs(base).at(-1)!.href).toBe('/fleet/events');
-		expect(fleetTabs(null).map((t) => t.off)).toEqual([null, null, null, null]);
-	});
-
-	it('keeps a tab the fleet switched off, locked with who and why', () => {
-		const remotes = fleetTabs(remotesOff)[1];
-		expect(remotes.href).toBe('/fleet/remotes');
-		expect(remotes.off?.reason).toBe('off_by_org');
-		expect(remotes.off?.why).toBe('Only from the office network for now.');
-	});
-
-	it('locks Second mates with the team’s reason when cloud second mates are off', () => {
-		const mates = fleetTabs({
-			...base,
-			features: [
-				{
-					key: 'cloud_second_mates',
-					label: 'Cloud second mates',
-					on: false,
-					reason: 'off_by_team',
-					note: 'Switched off for Payments squad by Dev Kapoor.',
-					why: 'Paused until the AWS budget review.'
-				}
-			]
-		})[2];
-		expect(mates.href).toBe('/fleet/mates');
-		expect(mates.feature).toBe('cloud_second_mates');
-		expect(mates.off?.reason).toBe('off_by_team');
-		expect(fleetTabs(base)[2].off).toBeNull();
+describe('what the fleet switched off', () => {
+	it('says what is switched off, with who and why', () => {
+		const off = switchedOff(remotesOff, 'remotes');
+		expect(off?.reason).toBe('off_by_org');
+		expect(off?.why).toBe('Only from the office network for now.');
 	});
 
 	it('says nothing is switched off without a fleet document to say so', () => {
-		expect(switchedOff(remotesOff, 'remotes')?.reason).toBe('off_by_org');
 		expect(switchedOff(base, 'remotes')).toBeNull();
 		expect(switchedOff({ ...remotesOff, state: 'unknown' }, 'remotes')).toBeNull();
 		expect(switchedOff(null, 'remotes')).toBeNull();

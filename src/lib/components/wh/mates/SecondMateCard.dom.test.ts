@@ -164,12 +164,10 @@ describe('a second mate on the Second mates page', () => {
 		app = mount(SecondMateCard, { target: document.body, props: { mate: fy, now: Date.now() } });
 		flushSync();
 		const text = () => document.body.textContent!.replace(/\s+/g, ' ');
-		expect(text()).toContain('Remote, via Fleetyard · mate-demo');
+		expect(text()).toContain('Remote, via the gateway · mate-demo');
 		expect(text()).toContain('Can’t reach');
 		expect(text()).toContain('mate-demo is stopped. So fleetyard-demo-mate can’t work.');
-		expect(text()).toContain(
-			'mate-demo, a Fleetyard machine. Its own Firstmate there is separate.'
-		);
+		expect(text()).toContain('mate-demo, a remote machine. Its own Firstmate there is separate.');
 		expect(text()).toContain('This Mac');
 		expect(text()).toContain('Stopped');
 		expect(text()).not.toMatch(/ssh|fy-mate-demo/i);

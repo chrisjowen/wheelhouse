@@ -88,7 +88,7 @@ describe('the Add second mate wizard on Fleetyard', () => {
 		app = mount(Wizard, { target: document.body });
 		await settle();
 
-		expect(document.body.textContent).toContain('New Fleetyard machine');
+		expect(document.body.textContent).toContain('Remote machine');
 		button('Continue').click();
 		flushSync();
 		// Paired already: straight to the details, no sign-in step and no machine list.
@@ -104,12 +104,12 @@ describe('the Add second mate wizard on Fleetyard', () => {
 		flushSync();
 		button('Review launch').click();
 		flushSync();
-		expect(document.body.textContent).toContain('New medium Fleetyard machine');
+		expect(document.body.textContent).toContain('New medium remote machine');
 
 		button('Launch second mate').click();
 		await settle();
 		const approve = [...document.querySelectorAll('a')].find((a) =>
-			a.textContent?.includes('Approve on Fleetyard')
+			a.textContent?.includes('Approve on the gateway')
 		);
 		expect(approve?.getAttribute('href')).toBe(`${GATEWAY}/mates/launch/l1`);
 		expect(document.body.textContent).toContain('7A4J RXYL');
@@ -117,7 +117,7 @@ describe('the Add second mate wizard on Fleetyard', () => {
 		phase = 'provisioning';
 		document.dispatchEvent(new Event('visibilitychange'));
 		await settle();
-		expect(document.body.textContent).toContain('Fleetyard is building the machine');
+		expect(document.body.textContent).toContain('The gateway is building the machine');
 
 		phase = 'seed';
 		document.dispatchEvent(new Event('visibilitychange'));

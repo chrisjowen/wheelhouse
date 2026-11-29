@@ -25,7 +25,7 @@
 	let { embedded = false }: { embedded?: boolean } = $props();
 
 	const FLEETYARD_SIGN_IN_COPY =
-		'Fleetyard opens its own sign-in page. Sign in with GitHub, then approve this Wheelhouse computer with your passkey. Wheelhouse never asks you to paste a key or token.';
+		'The gateway opens its own sign-in page. Sign in with GitHub, then approve this Wheelhouse computer with your passkey. Wheelhouse never asks you to paste a key or token.';
 	const fleet = $derived(currentFleet());
 	const projects = $derived(fleet?.projects ?? []);
 	const runtimes = SECOND_MATE_RUNTIMES;
@@ -72,7 +72,7 @@
 
 	/** Fleetyard's launch phases while the machine comes up, in words. */
 	const PHASE_TEXT: Record<string, string> = {
-		provisioning: 'Fleetyard is building the machine',
+		provisioning: 'The gateway is building the machine',
 		connecting: 'its connector is coming online',
 		link: 'adding this computer to its SSH list',
 		seed: 'ready for Firstmate',
@@ -185,7 +185,7 @@
 			if (gatewayPaired && pairTimer) {
 				clearInterval(pairTimer);
 				pairTimer = null;
-				notice = 'This computer is paired with Fleetyard.';
+				notice = 'This computer is paired with the gateway.';
 			}
 		} catch (e) {
 			error = (e as Error).message;
@@ -220,7 +220,7 @@
 			await refresh();
 			if (!gatewayPaired) {
 				pairTimer ??= setInterval(() => void refresh(), 3000);
-				notice = 'Waiting for you to approve the pairing in Fleetyard.';
+				notice = 'Waiting for you to approve the pairing on the gateway.';
 			}
 		} catch (e) {
 			error = (e as Error).message;
@@ -326,7 +326,7 @@
 		) {
 			error = 'Test the SSH connection and verify the host identity before continuing.';
 		} else if (step === 1 && branch === 'gateway' && !gatewayPaired) {
-			error = 'Sign in to Fleetyard and approve this computer with your passkey first.';
+			error = 'Sign in to the gateway and approve this computer with your passkey first.';
 		} else if (step === 1) step = 2;
 		else if (step === 2 && (!mateName() || !charter.trim())) {
 			error = 'Give the second mate a name and a focus.';
@@ -402,12 +402,12 @@
 			if (launch.phase === 'expired')
 				return launchAgain('The passkey approval expired before it was confirmed. Launch again.');
 			if (launch.phase === 'gone')
-				return launchAgain('That machine was deleted on Fleetyard. Launch again for a new one.');
+				return launchAgain('That machine was deleted on the gateway. Launch again for a new one.');
 			if (launch.state === 'failed' || launch.phase === 'failed')
-				throw new Error(launch.message ?? 'Fleetyard could not launch the machine.');
+				throw new Error(launch.message ?? 'The gateway could not launch the machine.');
 			if (launch.phase === 'stopped')
 				throw new Error(
-					`${machine?.name ?? 'The machine'} is stopped on Fleetyard. Start it there, then try again.`
+					`${machine?.name ?? 'The machine'} is stopped on the gateway. Start it there, then try again.`
 				);
 			if (launch.phase === 'approve') {
 				progress = 'approve';
@@ -419,7 +419,7 @@
 			}
 			stopProgress();
 			progress = 'handing';
-			launchReceipt = `${machine?.name ?? name} is up on Fleetyard. ${message.error ? `Firstmate could not be asked to start it (${message.error}); ask Firstmate in chat to seed and connect it.` : 'Firstmate has been asked to seed the second mate there, start it and connect it.'} No login or vault values were sent to Fleetyard.`;
+			launchReceipt = `${machine?.name ?? name} is up on the gateway. ${message.error ? `Firstmate could not be asked to start it (${message.error}); ask Firstmate in chat to seed and connect it.` : 'Firstmate has been asked to seed the second mate there, start it and connect it.'} No login or vault values were sent to the gateway.`;
 			completed = true;
 		} catch (e) {
 			stopProgress();
@@ -562,14 +562,14 @@
 			class="surface flex items-center gap-3 p-5 text-sm text-muted-foreground"
 			aria-busy="true"
 		>
-			<LoaderCircle class="size-4 animate-spin" /> Reading Wheelhouse and Fleetyard setup…
+			<LoaderCircle class="size-4 animate-spin" /> Reading Wheelhouse and gateway setup…
 		</section>
 	{:else if step === 0}
 		<section class="surface p-5 sm:p-7">
 			<p class="mono-label">Step 1 · Connect</p>
 			<h2 class="mt-1 text-xl">Where should it run?</h2>
 			<p class="mt-1 text-sm text-muted-foreground">
-				A new cloud machine of its own on Fleetyard, or one of your own hosts over SSH.
+				A new remote machine of its own through your gateway, or one of your own hosts over SSH.
 			</p>
 			<div class="mt-5 grid gap-3 sm:grid-cols-2">
 				<button
@@ -580,7 +580,7 @@
 					onclick={() => (branch = 'gateway')}
 					aria-pressed={branch === 'gateway'}
 				>
-					<span class="font-semibold">New Fleetyard machine</span><span
+					<span class="font-semibold">Remote machine</span><span
 						class="mt-1 block text-sm text-muted-foreground"
 						>Wheelhouse launches a machine just for this second mate. You confirm with your passkey.</span
 					><span class="mt-2 block font-mono text-xs text-muted-foreground"
@@ -701,8 +701,8 @@
 		</section>
 	{:else if step === 1}
 		<section class="surface p-5 sm:p-7">
-			<p class="mono-label">Step 1 · Fleetyard sign-in</p>
-			<h2 class="mt-1 text-xl">Pair this computer with Fleetyard</h2>
+			<p class="mono-label">Step 1 · Gateway sign-in</p>
+			<h2 class="mt-1 text-xl">Pair this computer with the gateway</h2>
 			<p class="mt-1 text-sm text-muted-foreground">{FLEETYARD_SIGN_IN_COPY}</p>
 			{#if data.deviceError}<p class="mt-3 text-sm text-destructive" role="alert">
 					{data.deviceError}
@@ -712,7 +712,7 @@
 					{#if data.cloud.pairing?.userCode}
 						<p class="font-semibold">Approve this computer</p>
 						<p class="mt-1 text-sm text-muted-foreground">
-							Open Fleetyard, sign in with GitHub, type this pairing code and confirm the device
+							Open the gateway, sign in with GitHub, type this pairing code and confirm the device
 							fingerprint with your passkey. Then come back here.
 						</p>
 						<div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -723,7 +723,7 @@
 							</div>
 							<div class="rounded-md border bg-background p-3">
 								<span class="block text-xs text-muted-foreground"
-									>Device fingerprint · verify on Fleetyard</span
+									>Device fingerprint · verify on the gateway</span
 								><strong class="font-mono text-sm">{data.cloud.pairing.fingerprint}</strong>
 							</div>
 						</div>
@@ -731,15 +731,15 @@
 							class="mt-3 inline-flex items-center gap-1 text-sm text-primary underline"
 							href={data.cloud.pairing.verificationUri}
 							target="_blank"
-							rel="noopener noreferrer">Open Fleetyard sign-in <ExternalLink class="size-3.5" /></a
+							rel="noopener noreferrer">Open gateway sign-in <ExternalLink class="size-3.5" /></a
 						>
 						{#if data.cloud.pairing.error}<p class="mt-2 text-sm text-destructive">
 								{data.cloud.pairing.error}
 							</p>{/if}
 					{:else}
 						<p class="text-sm">
-							Connect this Wheelhouse computer to Fleetyard once. You will approve it in the browser
-							with a passkey.
+							Connect this Wheelhouse computer to the gateway once. You will approve it in the
+							browser with a passkey.
 						</p>
 						<button
 							class="mt-3 inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm text-primary-foreground"
@@ -747,13 +747,13 @@
 							disabled={busy}
 							>{#if busy}<LoaderCircle class="size-4 animate-spin" />{:else}<ExternalLink
 									class="size-4"
-								/>{/if} Start Fleetyard sign-in</button
+								/>{/if} Start gateway sign-in</button
 						>
 					{/if}
 				</div>
 			{:else}
 				<div class="mt-5 rounded-lg border bg-sea/5 p-3 text-sm">
-					<strong>{data.cloud.device?.gateway}</strong> · This computer is paired with Fleetyard.
+					<strong>{data.cloud.device?.gateway}</strong> · This computer is paired with the gateway.
 				</div>
 			{/if}
 			<div class="mt-6 flex justify-between">
@@ -842,8 +842,8 @@
 			<p class="mono-label">Step 3 · Machine</p>
 			<h2 class="mt-1 text-xl">A new machine for {mateName() || 'this second mate'}</h2>
 			<p class="mt-1 text-sm text-muted-foreground">
-				Fleetyard launches a machine just for this second mate; nothing else runs on it. It stops by
-				itself when idle.
+				The gateway launches a machine just for this second mate; nothing else runs on it. It stops
+				by itself when idle.
 			</p>
 			<fieldset class="mt-5">
 				<legend class="text-sm font-semibold">Size</legend>
@@ -906,7 +906,7 @@
 						>{/each}
 				</select>
 				<span class="text-xs font-normal text-muted-foreground"
-					>Your passkey approval on Fleetyard links this key to the new machine. Its private key
+					>Your passkey approval on the gateway links this key to the new machine. Its private key
 					never leaves this computer.</span
 				>
 				{#if !data.sshKeys.length}<span class="text-xs font-normal text-warning"
@@ -988,7 +988,7 @@
 			<p class="mt-1 text-sm text-muted-foreground">
 				{progress === 'idle'
 					? 'Review the choices. Nothing starts until you launch.'
-					: 'Wheelhouse is setting it up on Fleetyard.'}
+					: 'Wheelhouse is setting it up through the gateway.'}
 			</p>
 			<dl class="mt-5 divide-y rounded-lg border px-4">
 				<div class="grid grid-cols-[9rem_1fr] gap-3 py-3 text-sm">
@@ -996,7 +996,7 @@
 					<dd class="m-0">
 						{branch === 'ssh'
 							? `${user || 'user'}@${host || 'host'}`
-							: `New ${selectedSize.label.toLowerCase()} Fleetyard machine · ${selectedSize.vcpu} vCPU, ${selectedSize.memoryGb} GB · ${selectedRegion.label} (${selectedRegion.where})`}
+							: `New ${selectedSize.label.toLowerCase()} remote machine · ${selectedSize.vcpu} vCPU, ${selectedSize.memoryGb} GB · ${selectedRegion.label} (${selectedRegion.where})`}
 					</dd>
 				</div>
 				<div class="grid grid-cols-[9rem_1fr] gap-3 py-3 text-sm">
@@ -1035,8 +1035,8 @@
 			{#if branch === 'gateway'}<p
 					class="mt-4 rounded-md bg-muted/40 p-3 text-sm text-muted-foreground"
 				>
-					Fleetyard launches the machine once you confirm with your passkey, then receives the
-					signed runtime and project choices. Logins and vault items are not sent to Fleetyard.
+					The gateway launches the machine once you confirm with your passkey, then receives the
+					signed runtime and project choices. Logins and vault items are not sent to the gateway.
 				</p>{/if}
 			{#if branch === 'ssh'}<p
 					class="mt-4 rounded-md bg-muted/40 p-3 text-sm text-muted-foreground"
@@ -1050,7 +1050,7 @@
 					aria-label="Launch progress"
 					aria-live="polite"
 				>
-					{#each ['Ask Fleetyard for a new machine', 'Approve it with your passkey', 'Machine comes up', 'Firstmate seeds, starts and connects the second mate'] as label, i (i)}
+					{#each ['Ask the gateway for a new machine', 'Approve it with your passkey', 'Machine comes up', 'Firstmate seeds, starts and connects the second mate'] as label, i (i)}
 						{@const stage = PROGRESS_STAGE[progress]}
 						<li class="flex items-start gap-3 border-b py-3 text-sm last:border-b-0">
 							<span
@@ -1071,7 +1071,7 @@
 								</p>
 								{#if i === 1 && progress === 'approve'}
 									<p class="mt-1 text-muted-foreground">
-										Fleetyard opens in a new tab. Check it shows this computer's SSH code{sshCode
+										The gateway opens in a new tab. Check it shows this computer's SSH code{sshCode
 											? ` ${sshCode}`
 											: ''}, confirm the launch with your passkey, then come back here; this page
 										carries on by itself.
@@ -1081,7 +1081,7 @@
 											href={approvalUrl}
 											target="_blank"
 											rel="noopener noreferrer"
-											>Approve on Fleetyard <ExternalLink class="size-3.5" /></a
+											>Approve on the gateway <ExternalLink class="size-3.5" /></a
 										>{/if}
 								{:else if i === 2 && progress === 'starting'}
 									<p class="mt-1 text-muted-foreground">

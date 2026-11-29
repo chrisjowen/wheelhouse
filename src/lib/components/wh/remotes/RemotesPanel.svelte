@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { SESSION_HEADER } from '$lib/client/messages';
 	import { poll } from '$lib/console';
-	import { DEFAULT_GATEWAY, type CloudState, type CloudView } from '$lib/cloud';
+	import type { CloudState, CloudView } from '$lib/cloud';
 	import { ago } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
 
@@ -11,7 +11,7 @@
 	 * shows it: whether it is started and connected, Start and
 	 * Stop, the pairing Start runs when this machine is not paired yet (a code
 	 * to type on the gateway's own pair page and this machine's fingerprint to
-	 * pick there), the gateway (the default, or one the captain hosts), the
+	 * pick there), the gateway (set once, in Fleet → Overview), the
 	 * passkeys this machine trusts to sign each session, with their
 	 * fingerprints, and any change of them the gateway
 	 * asked for, to approve or reject here, the relay sessions, and revoking
@@ -28,7 +28,6 @@
 	let note = $state('');
 	let busy = $state<string | null>(null);
 	let confirming = $state(false);
-	let gatewayDraft = $state<string | null>(null);
 	let now = $state(Date.now());
 
 	const STATE: Record<CloudState, { dot: string; label: string }> = {
@@ -80,7 +79,6 @@
 			}
 			if (body?.view) fresh = body.view;
 			note = body?.note ?? '';
-			if (action === 'gateway') gatewayDraft = null;
 		} catch {
 			error = 'Wheelhouse could not be reached. Try again.';
 		} finally {
@@ -194,43 +192,11 @@
 		<div class="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
 			<p class="text-sm font-medium">Gateway</p>
 			<div class="min-w-0 text-sm">
-				{#if view.device || pairing}
-					<p class="break-all" data-testid="gateway">{view.gateway}</p>
-					{#if view.device}
-						<p class="mt-1 text-xs text-muted-foreground">
-							This machine is paired there. Revoke it to use another gateway.
-						</p>
-					{/if}
-				{:else}
-					<form
-						class="flex flex-wrap items-center gap-2"
-						onsubmit={(e) => {
-							e.preventDefault();
-							void act('gateway', { gateway: gatewayDraft ?? view.gateway });
-						}}
-					>
-						<input
-							type="url"
-							class="min-w-0 flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
-							placeholder={DEFAULT_GATEWAY}
-							aria-label="Gateway URL"
-							value={gatewayDraft ?? view.gateway}
-							oninput={(e) => (gatewayDraft = (e.currentTarget as HTMLInputElement).value)}
-						/>
-						<Button
-							type="submit"
-							variant="outline"
-							size="sm"
-							disabled={busy !== null || gatewayDraft === null}>Save</Button
-						>
-					</form>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{view.gateway === DEFAULT_GATEWAY
-							? 'The default gateway.'
-							: `Your own gateway (the default is ${DEFAULT_GATEWAY}; clear the field to go back to it).`}
-						Anyone can host a gateway: point this at yours.
-					</p>
-				{/if}
+				<p class="break-all" data-testid="gateway">{view.gateway}</p>
+				<p class="mt-1 text-xs text-muted-foreground" data-testid="gateway-from-overview">
+					{view.device ? 'This machine is paired there. ' : ''}The gateway is set once, in
+					<a class="underline" href="/fleet">Fleet → Overview</a>, for every Fleet page.
+				</p>
 			</div>
 		</div>
 

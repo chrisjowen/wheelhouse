@@ -119,7 +119,7 @@
 				<span
 					class="inline-flex items-center gap-1 rounded-sm bg-brass/10 px-1.5 font-medium text-brass"
 					data-via-fleetyard
-					><Sailboat class="size-3.5" aria-hidden="true" />via Fleetyard · {mate.link.status
+					><Sailboat class="size-3.5" aria-hidden="true" />via the gateway · {mate.link.status
 						?.machine ?? mate.link.machine}</span
 				>
 			{:else}
@@ -147,8 +147,8 @@
 		{#if mate.link}
 			<dt class="text-muted-foreground">Runs on</dt>
 			<dd>
-				{mate.link.status?.machine ?? mate.link.machine}, a Fleetyard machine. Its own Firstmate
-				there is separate.
+				{mate.link.status?.machine ?? mate.link.machine}, a remote machine. Its own Firstmate there
+				is separate.
 			</dd>
 		{/if}
 		<dt class="text-muted-foreground">Host load</dt>

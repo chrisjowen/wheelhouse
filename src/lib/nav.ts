@@ -3,10 +3,11 @@
  * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
  * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
  * (every task's report, the prototypes and the library), Fleet while the experimental `fleet`
- * flag is on (everything beyond this computer: Remotes, Second mates, Events), the Logbook and Plugins
+ * flag is on (everything beyond this computer, with its own pages under it: Overview, Remotes,
+ * Second mates, Events), the Logbook and Plugins
  * (finding plugins in the registries to install), then each plugin's own page (a
- * nav.page entry). Each section's own pages sit
- * in a row at its top, so the menu lists only the sections.
+ * nav.page entry). Each section's own pages sit in a row at its top, so the menu lists only
+ * the sections, but for Fleet, whose pages are listed under it.
  */
 
 export type SectionKey =
@@ -23,6 +24,44 @@ export interface Section {
 	icon?: string;
 	/** A plugin page's own count to show beside it (its contribution's badge), if any. */
 	badge?: number | null;
+	/** Its own pages, listed under it in the menu (Fleet's). */
+	children?: SubSection[];
+}
+
+/** One of a section's own pages in the menu. */
+export interface SubSection {
+	href: string;
+	label: string;
+	/** The page you are on. */
+	on: boolean;
+	/** Why it cannot open yet, pointing where to go first; null when it can. */
+	locked: string | null;
+}
+
+/**
+ * Fleet's own pages, each one its own page under Fleet in the menu: the Overview, where this
+ * ship joins a fleet through its gateway, then the pages that reach through that gateway,
+ * locked until it has joined.
+ */
+export const FLEET_PAGES = [
+	{ href: '/fleet', label: 'Overview', needsGateway: false },
+	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: true },
+	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true },
+	{ href: '/fleet/events', label: 'Events', needsGateway: true }
+] as const;
+
+/** What a Fleet page says, in the menu and on the page, before this ship has joined a fleet. */
+export const FLEET_LOCKED =
+	'Join a fleet in Fleet → Overview first: it sets the gateway every Fleet page uses.';
+
+/** Fleet's pages for the menu: locked, but for the Overview, until this ship has a gateway. */
+export function fleetPages(pathname: string, joined: boolean): SubSection[] {
+	return FLEET_PAGES.map((p) => ({
+		href: p.href,
+		label: p.label,
+		on: pathname === p.href,
+		locked: p.needsGateway && !joined ? FLEET_LOCKED : null
+	}));
 }
 
 /**
@@ -47,7 +86,9 @@ export function mainSections(
 	pluginPages: { href: string; label: string; icon?: string; badge?: number | null }[] = [],
 	/** How many crew discussions are open. */
 	discussions = 0,
-	features: { fleet?: boolean } = {}
+	features: { fleet?: boolean } = {},
+	/** This ship has joined a fleet through a gateway, which Fleet's other pages reach through. */
+	fleetJoined = false
 ): Section[] {
 	const under = (p: string) => pathname.startsWith(`${p}/`);
 	const built: Section[] = [
@@ -75,14 +116,16 @@ export function mainSections(
 			on:
 				pathname === '/documents' || under('/records') || under('/library') || under('/prototypes')
 		},
-		// Fleet gathers Remotes, Events and the rest of what reaches beyond this computer.
+		// Fleet gathers Remotes, Events and the rest of what reaches beyond this computer, each
+		// its own page in the menu under it.
 		...(features.fleet
 			? [
 					{
 						href: '/fleet',
 						label: 'Fleet',
 						key: 'fleet' as const,
-						on: pathname === '/fleet' || under('/fleet')
+						on: pathname === '/fleet' || under('/fleet'),
+						children: fleetPages(pathname, fleetJoined)
 					}
 				]
 			: []),

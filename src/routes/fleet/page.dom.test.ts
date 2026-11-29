@@ -161,9 +161,9 @@ describe('Fleet → Overview', () => {
 		expect(features).toContain('Reach this ship from anywhere');
 		expect(features).toContain('We use Slack for team chat for now.');
 		expect(q('fleet-not-in-plan')?.textContent).toContain('Single sign-on');
-		// Gateways and Leave stay in Settings → Fleet.
-		expect(q('fleet-leave')).toBeNull();
-		expect(document.querySelector('a[href="/settings/fleet"]')).not.toBeNull();
+		// The gateways, which every Fleet page uses, and Leave are here too.
+		expect(q('fleet-gateways')).not.toBeNull();
+		expect(q('fleet-leave')).not.toBeNull();
 	});
 
 	it('marks the Remotes card locked with the org’s reason when remote access is switched off', () => {

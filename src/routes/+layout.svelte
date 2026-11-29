@@ -67,7 +67,8 @@
 				.filter((e) => e.slot === 'nav.page')
 				.map((e) => ({ href: navPageHref(e), label: e.title, icon: e.icon, badge: e.badge })),
 			currentCrew()?.discussions.length ?? 0,
-			(page.data.features as { fleet?: boolean } | undefined) ?? {}
+			(page.data.features as { fleet?: boolean } | undefined) ?? {},
+			page.data.fleetJoined === true
 		)
 	);
 	const indicators = $derived(fleetEntries.filter((e) => e.slot === 'header.indicator'));

@@ -1,36 +1,44 @@
 <script lang="ts">
 	import { Lock } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import { fleetTabs, type FleetView } from '$lib/fleet';
+	import type { FleetView } from '$lib/fleet';
+	import { FLEET_PAGES } from '$lib/nav';
 
 	/**
-	 * Fleet (behind the experimental `fleet` flag): everything beyond this computer, and
-	 * this ship's events, its pages in a row at the top. A page the fleet switched off stays in the row, locked,
-	 * and opens on why.
+	 * Fleet (behind the experimental `fleet` flag): everything beyond this computer, and this
+	 * ship's events, each its own page under Fleet in the menu. The Overview joins a fleet
+	 * through a gateway, which every other Fleet page uses; until this ship has joined, those
+	 * pages say so and point back to the Overview.
 	 */
 	let { data, children } = $props();
-	const tabs = $derived(fleetTabs(data.membership as FleetView | null));
+	const membership = $derived(data.membership as FleetView | null);
+	const here = $derived(FLEET_PAGES.find((p) => p.href === page.url.pathname) ?? null);
+	const locked = $derived(!!here?.needsGateway && membership?.state === 'not-joined');
 </script>
+
+<svelte:head
+	>{#if locked && here}<title>{here.label} · Fleet · Wheelhouse</title>{/if}</svelte:head
+>
 
 <main class="px-4 py-6 sm:px-6 lg:px-10">
 	<div class="surface px-5 py-6 sm:px-8 sm:py-8">
-		<nav
-			class="-ml-2.5 no-scrollbar flex gap-1 overflow-x-auto border-b border-hair"
-			aria-label="Fleet"
-		>
-			{#each tabs as t (t.href)}
-				<a
-					href={t.href}
-					aria-current={page.url.pathname === t.href ? 'page' : undefined}
-					class="nav-tab -mb-px inline-flex shrink-0 items-center gap-1.5 {t.off
-						? 'opacity-60'
-						: ''}"
-					title={t.off?.note ?? undefined}
-					data-locked={t.off ? 'true' : undefined}
-					>{t.label}{#if t.off}<Lock class="size-3.5" aria-label="Switched off" />{/if}</a
+		{#if locked && here}
+			<p class="mono-label">Fleet · {here.label}</p>
+			<h1 class="mt-2 text-2xl">{here.label}</h1>
+			<p
+				class="mt-4 flex max-w-prose items-start gap-2.5 rounded-md border bg-muted/40 px-3.5 py-3 text-sm"
+				data-testid="fleet-locked"
+			>
+				<Lock class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+				<span
+					>This ship has not joined a fleet yet. Join one in <a
+						class="font-medium underline"
+						href="/fleet">Fleet → Overview</a
+					>: it sets the gateway {here.label} and every other Fleet page use.</span
 				>
-			{/each}
-		</nav>
-		{@render children()}
+			</p>
+		{:else}
+			{@render children()}
+		{/if}
 	</div>
 </main>

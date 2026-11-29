@@ -374,6 +374,16 @@
 	.nav-item[aria-current] {
 		@apply border-teal/55 bg-teal/7 text-foreground;
 	}
+	/* A section's own pages, under it in the menu: a hairline rule down their left. */
+	.nav-sub {
+		@apply mt-0.5 mb-1 ml-[1.35rem] flex flex-col gap-0.5 border-l border-hair pl-2.5;
+	}
+	.nav-subitem {
+		@apply flex min-h-8 items-center gap-2 rounded-md px-2.5 py-1 text-[0.92rem] whitespace-nowrap text-foreground/75 transition-colors outline-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring;
+	}
+	.nav-subitem[aria-current='page'] {
+		@apply bg-teal/7 font-medium text-foreground;
+	}
 	/* A project's two-letter monogram, tinted by one of a few quiet hues (below). */
 	.project-tile {
 		@apply flex h-[1.15rem] w-[1.45rem] items-center justify-center rounded-[0.3rem] border border-hair bg-card font-sans text-[0.6rem] leading-none font-semibold tracking-[0.02em] text-foreground;
@@ -822,7 +832,8 @@
 [data-nav='rail'] .sidebar {
 	width: 4rem;
 }
-[data-nav='rail'] .sidebar .nav-label {
+[data-nav='rail'] .sidebar .nav-label,
+[data-nav='rail'] .sidebar .nav-sub {
 	display: none;
 }
 [data-nav='rail'] .sidebar .nav-dot {
