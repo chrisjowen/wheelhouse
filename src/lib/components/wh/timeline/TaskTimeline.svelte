@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { tick, type Snippet } from 'svelte';
 	import {
 		Bot,
@@ -82,7 +83,9 @@
 	);
 	const t = $derived(tone(task));
 	/** Who gave the worker its instructions: Firstmate, or the second mate that owns the task. */
-	const boss = $derived(task.secondMate ? `Second mate ${task.secondMate.id}` : 'Firstmate');
+	const boss = $derived(
+		task.secondMate ? `Second mate ${mateName(task.secondMate.id)}` : 'Firstmate'
+	);
 	const keep = (i: TimelineItem) => strand === 'all' || strandOf(i) === strand;
 	const lastSection = $derived(tl.sections.findLast((s) => s.step.state !== 'skipped'));
 

@@ -5,6 +5,7 @@
 	import { roll } from '$lib/motion';
 	import { currentFleet } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
+	import { mateName, mateNameTitle } from '$lib/client/matenames.svelte';
 	import { currentCrew } from '$lib/client/live.svelte';
 	import { hueOf, initials, inPlay } from '$lib/bridge';
 	import { PanelLeftClose, PanelLeftOpen, Plus, Puzzle } from '@lucide/svelte';
@@ -218,7 +219,7 @@
 											{...props}
 											href="/second-mates#mate-{encodeURIComponent(m.id)}"
 											class="nav-item min-h-13 gap-3 text-[0.95rem] leading-tight"
-											aria-label="{m.id}, {m.link
+											aria-label="{mateNameTitle(m.id)}, {m.link
 												? `on ${m.link.status?.machine ?? m.link.machine}, through Fleetyard`
 												: m.where === 'remote'
 													? `on ${m.host ?? 'another host'}`
@@ -226,10 +227,12 @@
 											data-mate={m.id}
 										>
 											<span class="mate-avatar" data-hue={hueOf(m.id)} aria-hidden="true"
-												>{initials(m.id)}</span
+												>{initials(mateName(m.id))}</span
 											>
 											<span class="nav-label min-w-0 flex-1" aria-hidden="true">
-												<span class="block truncate text-foreground">{m.id}</span>
+												<span class="block truncate text-foreground" title={mateNameTitle(m.id)}
+													>{mateName(m.id)}</span
+												>
 												<span class="block truncate text-xs text-muted-foreground"
 													>{mateWhere(m)}</span
 												>
@@ -244,7 +247,7 @@
 										</a>
 									{/snippet}
 								</Tooltip.Trigger>
-								{@render tip(`${m.id} · ${mateDot(m)}`)}
+								{@render tip(`${mateNameTitle(m.id)} · ${mateDot(m)}`)}
 							</Tooltip.Root>
 						</li>
 					{/each}

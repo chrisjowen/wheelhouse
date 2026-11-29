@@ -1105,6 +1105,9 @@ Options:
 | `/api/second-mate-setup` | POST | captain only (experimental: hosted-second-mates) |
 | `/api/second-mates/[id]/link` | GET | read |
 | `/api/second-mates/[id]/link` | POST | captain only |
+| `/api/second-mates/[id]/name` | GET | read |
+| `/api/second-mates/[id]/name` | PUT | page only |
+| `/api/second-mates/[id]/name` | DELETE | page only |
 | `/api/second-mates/[id]/peek` | GET | read |
 | `/api/services` | GET | read |
 | `/api/services` | POST | agent token |

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName, mateNameTitle } from '$lib/client/matenames.svelte';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -253,7 +254,10 @@
 								class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-accent/50"
 								data-second-mate={m.id}
 							>
-								<span class="min-w-0 truncate font-display text-[1.15rem] sm:w-56">{m.id}</span>
+								<span
+									class="min-w-0 truncate font-display text-[1.15rem] sm:w-56"
+									title={mateNameTitle(m.id)}>{mateName(m.id)}</span
+								>
 								<MateHealthPill health={m.health} />
 								<span class="min-w-0 flex-1 text-sm text-muted-foreground max-sm:basis-full">
 									{m.stateLabel}: {m.inFlight.length} in flight, {m.queued.length} queued{m.captainDecisions

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	/**
 	 * Documents: every task's report, sealed by its permanent link and listed by
 	 * title (never the task id), with the prototypes tasks left behind; and the
@@ -214,8 +215,8 @@
 				{#if r.mate}<button
 						type="button"
 						class="relative z-10 cursor-pointer rounded bg-working/10 px-1 text-working hover:underline"
-						title="A second mate's record, gathered by this home"
-						onclick={() => toggle({ k: 'mate', v: r.mate! })}>@{r.mate}</button
+						title="Second mate {r.mate}'s record, gathered by this home"
+						onclick={() => toggle({ k: 'mate', v: r.mate! })}>@{mateName(r.mate)}</button
 					>{/if}
 				<span>· {r.kind === 'ship' ? 'ship summary' : 'report'}</span>
 				{@render tags(r.tags)}
@@ -247,7 +248,9 @@
 			>
 				<span class="text-sea">{shelfName(p.project)}</span>
 				<span class="font-mono">{p.slug}</span>
-				{#if p.mate}<span class="rounded bg-working/10 px-1 text-working">@{p.mate}</span>{/if}
+				{#if p.mate}<span class="rounded bg-working/10 px-1 text-working" title={p.mate}
+						>@{mateName(p.mate)}</span
+					>{/if}
 				<button
 					type="button"
 					class="relative z-10 cursor-pointer hover:underline"

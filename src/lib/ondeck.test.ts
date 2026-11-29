@@ -103,6 +103,20 @@ describe('crews', () => {
 		]);
 	});
 
+	it('goes by the display name the captain gave a second mate, in full and short', () => {
+		const crews = crewsOf(
+			[mate('hostinger-mate', 'hostinger'), mate('aws-mate', 'aws')],
+			[{ crew: 'gone-mate' }],
+			{ 'hostinger-mate': 'Hostinger box', 'gone-mate': 'Old box' }
+		);
+		expect(crews.map((c) => [c.id, c.label, c.short])).toEqual([
+			[OWN_CREW, 'Firstmate', 'Firstmate'],
+			['hostinger-mate', 'Hostinger box', 'Hostinger box'],
+			['aws-mate', 'aws-mate', 'aws'],
+			['gone-mate', 'Old box', 'Old box']
+		]);
+	});
+
 	it('gives a crew the lines name but the fleet does not a group of its own', () => {
 		const crews = crewsOf(
 			[mate('tokyo', 'box')],

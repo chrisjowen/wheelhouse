@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MateName from '$lib/components/wh/mates/MateName.svelte';
 	import {
 		ChevronRight,
 		LockKeyhole,
@@ -200,7 +201,9 @@
 											class="grid gap-2 px-4 py-4 sm:grid-cols-[minmax(10rem,.8fr)_minmax(0,1.2fr)]"
 										>
 											<div>
-												<h3 class="font-semibold">{mate.id}</h3>
+												<div class="flex flex-wrap items-center gap-2">
+													<MateName id={mate.id} compact />
+												</div>
 												<p class="mt-1 text-sm text-muted-foreground">
 													{mate.remote ? 'Remote second mate' : 'Local second mate'}
 												</p>

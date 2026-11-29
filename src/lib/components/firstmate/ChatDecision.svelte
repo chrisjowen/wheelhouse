@@ -21,6 +21,7 @@
 	import { markdown } from '$lib/chat/markdown';
 	import { pendingLabel, type Pending } from '$lib/chat/outbox';
 	import { inbox } from '$lib/client/inbox.svelte';
+	import { withMateNames } from '$lib/client/matenames.svelte';
 	import { pullRequests } from '$lib/client/pullrequests';
 	import { answerWith } from '$lib/client/agree';
 	import {
@@ -302,7 +303,7 @@
 					<LinkedText text={cardContext(card) ?? ''} />
 				</p>
 			{/if}
-			<p class="mt-0.5 text-xs text-muted-foreground">{head.taskTitle}</p>
+			<p class="mt-0.5 text-xs text-muted-foreground">{withMateNames(head.taskTitle)}</p>
 			{#if card.kind !== 'merge'}<DecisionRecords {card} /><DecisionLinks {card} />{/if}
 			{#if card.kind === 'merge'}
 				<MergeEvidence {card} compact={variant === 'rail'}>
@@ -453,7 +454,7 @@
 			<a
 				href={cardTaskHref(head)}
 				class="block text-xs text-muted-foreground hover:text-foreground hover:underline"
-				>{head.taskTitle}</a
+				>{withMateNames(head.taskTitle)}</a
 			>
 			<p class="mt-1.5 text-sm leading-snug" data-decided>
 				{#if closed}You dismissed it without an answer{:else}You decided

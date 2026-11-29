@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -414,11 +415,14 @@
 		taskFilter = lanesOn && task ? { topic, task } : null;
 		if (topic !== current) pickThread(topic);
 	}
-	/** A task's name as a tag shows it: its title up to a colon or a bracket, else its id. */
+	/**
+	 * A task's name as a tag shows it: its title up to a colon or a bracket, else its id
+	 * (a second mate's own question is tagged with the second mate: its display name).
+	 */
 	const taskName = (id: string) => {
 		if (id === '-') return 'General';
 		const title = tasks.find((t) => t.id === id)?.shortTitle;
-		if (!title) return id;
+		if (!title) return mateName(id);
 		const cut = title.search(/: | \(/);
 		return cut >= 8 ? title.slice(0, cut) : title;
 	};

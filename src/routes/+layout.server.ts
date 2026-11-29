@@ -14,6 +14,7 @@ import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { remoteView, viaRelay } from '$lib/server/cloud/remote';
 import { sessionToken } from '$lib/server/session';
 import { featureSettings } from '$lib/server/features';
+import { readMateNames } from '$lib/server/matenames';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ request }) => {
@@ -21,6 +22,8 @@ export const load: LayoutServerLoad = async ({ request }) => {
 	return {
 		features,
 		fleet: await currentFleet(),
+		// Second mates' display names (Wheelhouse's own config; ids stay as they are).
+		mateNames: await readMateNames(),
 		eventsPaused: features.events
 			? await getRuntime().then((r) =>
 					r.configured && r.events ? r.events.view().then((v) => v.settings.paused) : false

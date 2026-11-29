@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { Anchor, Cloud, Lock, RadioTower, UsersRound } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { fleetAction, readFleet } from '$lib/client/fleet';
@@ -45,8 +46,8 @@
 		cloudMates.length === 0
 			? 'None in the cloud. Launch one to work while this computer sleeps.'
 			: cloudMates.length === 1
-				? `${cloudMates[0].id} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
-				: `${cloudMates.length} run in the cloud: ${cloudMates.map((m) => m.id).join(', ')}.`
+				? `${mateName(cloudMates[0].id)} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
+				: `${cloudMates.length} run in the cloud: ${cloudMates.map((m) => mateName(m.id)).join(', ')}.`
 	);
 
 	const STATES: Record<'refused' | 'unknown' | 'no-fleets', string> = {

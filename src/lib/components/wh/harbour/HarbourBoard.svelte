@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	/**
 	 * The Harbour board: the task states as columns, a lane per project, each task a card
 	 * in its state's column in its project's lane. A lane's name slides the project out
@@ -167,12 +168,13 @@
 					<span
 						class="flex shrink-0 items-center gap-1 text-xs text-brass"
 						data-project-second-mates
+						title={l.project.secondMates.join(', ')}
 					>
 						<Ship class="size-3.5" aria-hidden="true" />Work on second {l.project.secondMates
 							.length === 1
 							? 'mate'
 							: 'mates'}
-						{l.project.secondMates.join(', ')}
+						{l.project.secondMates.map(mateName).join(', ')}
 					</span>
 				{/if}
 				<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground max-md:hidden"

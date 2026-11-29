@@ -6,6 +6,7 @@
 	 * opens it if the discussion needs it). A prototype always goes in as its
 	 * title, state and link, never its files.
 	 */
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { FileText, BookOpen, List, MonitorPlay, Paperclip, Search } from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
@@ -48,7 +49,7 @@
 			...i.records.map((r) => ({
 				ref: r.key,
 				title: r.title,
-				sub: `${r.kind === 'ship' ? 'ship summary' : 'report'} · ${shelfName(r.project)}${r.mate ? ` · @${r.mate}` : ''}`,
+				sub: `${r.kind === 'ship' ? 'ship summary' : 'report'} · ${shelfName(r.project)}${r.mate ? ` · @${mateName(r.mate)}` : ''}`,
 				bytes: r.bytes,
 				kind: 'record' as const
 			})),

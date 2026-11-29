@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import {
@@ -221,8 +222,8 @@
 			<p>
 				<strong>{problem.text}</strong>
 				{problem.code === 'stopped'
-					? `So ${mate.id} can’t work. Firstmate won’t wake it by itself; its work for ${mate.id} waits.`
-					: `Until then Firstmate can’t reach ${mate.id}.`}
+					? `So ${mateName(mate.id)} can’t work. Firstmate won’t wake it by itself; its work for ${mateName(mate.id)} waits.`
+					: `Until then Firstmate can’t reach ${mateName(mate.id)}.`}
 			</p>
 			{#if problem.action}
 				<div class="mt-3 flex flex-wrap items-center gap-2">{@render fix(problem)}</div>
@@ -262,7 +263,7 @@
 		</div>
 	{/if}
 
-	<div class="reach" aria-label="How {mate.id} is reached">
+	<div class="reach" aria-label="How {mateName(mate.id)} is reached">
 		<div class="node">
 			<span class="box"><Laptop class="size-5" aria-hidden="true" /></span><strong>{Here}</strong
 			><span class="sub">your Firstmate</span>
@@ -280,7 +281,7 @@
 		</div>
 		<div class="node">
 			<span class="box"><Cloud class="size-5" aria-hidden="true" /></span><strong>{machine}</strong
-			><span class="sub">{mate.id}</span>
+			><span class="sub" title={mate.id}>{mateName(mate.id)}</span>
 		</div>
 	</div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	/**
 	 * A task record at its permanent address: the report on a sheet of paper,
 	 * its linked images inline, any static HTML it links shown in a sandbox with
@@ -125,7 +126,9 @@
 						class="size-4"
 						aria-hidden="true"
 					/>Report{/if}
-				· {shelfName(r.project)}{#if r.mate}<span class="text-working">@{r.mate}</span>{/if}
+				· {shelfName(r.project)}{#if r.mate}<span class="text-working" title={r.mate}
+						>@{mateName(r.mate)}</span
+					>{/if}
 			</p>
 			<h1 id="doc-title" class="mt-3">{r.title}</h1>
 			<p class="mt-4 text-sm text-muted-foreground">
@@ -235,7 +238,9 @@
 						<dt class="text-muted-foreground">Task id</dt>
 						<dd class="font-mono break-all" data-task-id>{r.task}</dd>
 						<dt class="text-muted-foreground">Home</dt>
-						<dd>{r.mate ? `second mate ${r.mate}` : 'this home'}</dd>
+						<dd title={r.mate ?? undefined}>
+							{r.mate ? `second mate ${mateName(r.mate)}` : 'this home'}
+						</dd>
 						<dt class="text-muted-foreground">Kind</dt>
 						<dd>{r.kind === 'ship' ? 'ship summary' : 'report'}</dd>
 						{#if view.finished}<dt class="text-muted-foreground">Finished</dt>

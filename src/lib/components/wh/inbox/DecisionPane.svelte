@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName, mateNameTitle, withMateNames } from '$lib/client/matenames.svelte';
 	/**
 	 * One decision in full, the right of the Decisions inbox (on a
 	 * phone, the screen, with the way back), read like a letter: a line of
@@ -127,7 +128,9 @@
 	const context = $derived(cardContext(card));
 	const ev = $derived(card.evidence);
 	// Who wrote to the captain, and the task it is on.
-	const from = $derived(card.secondMate ? `Second mate ${card.secondMate.id}` : 'Firstmate');
+	const from = $derived(
+		card.secondMate ? `Second mate ${mateName(card.secondMate.id)}` : 'Firstmate'
+	);
 	// The task by its title, or by its id when the title is the question itself.
 	const taskName = $derived.by(() => {
 		const name = card.secondMate?.taskTitle ?? card.taskTitle;
@@ -136,7 +139,9 @@
 				.toLowerCase()
 				.replace(/[^a-z0-9]+/g, ' ')
 				.trim();
-		return same(name) === same(card.title) ? (card.secondMate?.taskId ?? card.taskId) : name;
+		return same(name) === same(card.title)
+			? (card.secondMate?.taskId ?? card.taskId)
+			: withMateNames(name);
 	});
 	// Firstmate's whole note as Markdown, rendered in the browser (sanitising needs its DOM).
 	const note = $derived(
@@ -331,7 +336,10 @@
 			{/if}
 
 			<p class="mt-3 text-sm text-muted-foreground" data-decision-from>
-				<span class="font-medium text-foreground">{from}</span>, on
+				<span
+					class="font-medium text-foreground"
+					title={card.secondMate ? mateNameTitle(card.secondMate.id) : undefined}>{from}</span
+				>, on
 				<a href={cardTaskHref(card)} class="hover:text-foreground hover:underline">{taskName}</a>
 				{#if card.origin}
 					<span aria-hidden="true">·</span> from

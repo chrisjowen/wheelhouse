@@ -133,6 +133,21 @@ describe('catch-up and context', () => {
 		expect(text).toContain('CAPTAIN (10:00Z): how is the gateway');
 	});
 
+	it('tells the crew what the captain calls each second mate', () => {
+		const m = (id: string) => ({ id, host: null, stateLabel: 'Working' }) as never;
+		const text = digest({
+			fleet: { tasks: [], secondMates: [m('hostinger-mate'), m('docket')] },
+			inbox: { cards: [] },
+			chat: [],
+			status: new Map(),
+			reports: new Map(),
+			mateNames: { 'hostinger-mate': 'Hostinger box' },
+			now: new Date('2026-11-16T12:00:00Z')
+		});
+		expect(text).toContain('- hostinger-mate (the captain calls it “Hostinger box”): Working');
+		expect(text).toContain('- docket: Working');
+	});
+
 	it('opens on the decision the captain chose, in full: its calls, why, its note and its report', () => {
 		const trust = {
 			...(card('trust') as object),

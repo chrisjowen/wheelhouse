@@ -5,6 +5,7 @@
 	import type { MatePeek, MateTask, SecondMate } from '$lib/types';
 	import MateHealthPill from './MateHealthPill.svelte';
 	import MateLink from './MateLink.svelte';
+	import MateName from './MateName.svelte';
 
 	/**
 	 * One second mate on the Second mates page: its health, projects, the work
@@ -110,7 +111,7 @@
 	data-second-mate={mate.id}
 >
 	<header class="flex flex-wrap items-center gap-2">
-		<h2 class="text-xl">{mate.id}</h2>
+		<MateName id={mate.id} />
 		<MateHealthPill health={mate.health} link={mate.link?.status ?? null} />
 		<span class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
 			{#if mate.link}

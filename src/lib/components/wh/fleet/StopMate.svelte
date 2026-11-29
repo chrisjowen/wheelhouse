@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { LoaderCircle, Square } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { SESSION_HEADER } from '$lib/client/messages';
@@ -54,10 +55,12 @@
 	<span
 		class="flex flex-wrap items-center gap-2 text-sm"
 		role="group"
-		aria-label="Stop {mate.id}"
+		aria-label="Stop {mateName(mate.id)}"
 		data-testid="mate-stop-confirm"
 	>
-		<span>Stop {machine}? {mate.id} stops with it until you wake it; its work stays there.</span>
+		<span
+			>Stop {machine}? {mateName(mate.id)} stops with it until you wake it; its work stays there.</span
+		>
 		<button
 			class="inline-flex h-8 items-center gap-1.5 rounded-md border border-danger/50 px-2.5 text-danger hover:bg-danger/10 disabled:opacity-60"
 			onclick={stop}

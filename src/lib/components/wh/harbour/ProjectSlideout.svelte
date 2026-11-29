@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	/**
 	 * A project slid out over the Harbour board from its lane: what it is, what it has open
 	 * and what waits on the captain, every task it has on the board, and Open project page
@@ -75,7 +76,9 @@
 					{/if}
 					{#if project.secondMates?.length}
 						<dt class="text-muted-foreground">Second mates</dt>
-						<dd class="text-brass">{project.secondMates.join(', ')}</dd>
+						<dd class="text-brass" title={project.secondMates.join(', ')}>
+							{project.secondMates.map(mateName).join(', ')}
+						</dd>
 					{/if}
 					<dt class="text-muted-foreground">Open work</dt>
 					<dd>

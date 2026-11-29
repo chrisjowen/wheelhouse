@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FleetView } from '$lib/types';
 import type { InboxCard, InboxView } from '$lib/inbox';
 import { which } from '../sessions/tmux';
+import { readMateNames } from '../matenames';
 import { chatLines, digest, IN_FLIGHT, taskNotes } from './context';
 import { Crew } from './crew';
 import { crewLaunch } from './tools';
@@ -136,6 +137,7 @@ export async function startSession(deps: StartDeps): Promise<LiveSession> {
 		reports: notes.reports,
 		documents,
 		focus,
+		mateNames: await readMateNames(deps.configDir),
 		now: new Date()
 	});
 	const launch = await crewLaunch({ configDir: deps.configDir, home: deps.home, env }, claude);

@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { currentCrew, live } from '$lib/client/live.svelte';
 	import { inbox } from '$lib/client/inbox.svelte';
+	import { setMateNames } from '$lib/client/matenames.svelte';
+	import type { MateNames } from '$lib/matenames';
 	import { inboxSignal } from '$lib/inbox';
 	import { addressRewrites, rewriteLinks, translateLinks } from '$lib/client/addresses.svelte';
 	import type { RemoteView } from '$lib/cloud';
@@ -75,6 +77,9 @@
 	// The inbox follows the fleet and the messages: a closed question leaves, an answer shows as sent.
 	// It re-reads only when what it is built from changed, and only in a tab that is showing.
 	$effect(() => inbox.seed(page.data.inbox));
+	// Second mates' display names, shown wherever a second mate is; set before the first render too.
+	setMateNames(page.data.mateNames as MateNames | undefined);
+	$effect(() => setMateNames(page.data.mateNames as MateNames | undefined));
 	const inboxSources = $derived(inboxSignal(live.fleet, live.messages));
 	// Addresses on Wheelhouse's computer open where a plugin's address rewrite says, while it is on.
 	$effect(() => {

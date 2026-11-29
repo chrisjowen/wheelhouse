@@ -6,6 +6,7 @@
 	 * live prototype with its state. It opens the document's permanent page,
 	 * which still works after the task closed or the decision was answered.
 	 */
+	import { mateName } from '$lib/client/matenames.svelte';
 	import { BookOpen, FileText, MonitorPlay, PackageCheck } from '@lucide/svelte';
 	import {
 		docDate,
@@ -37,7 +38,7 @@
 			return {
 				href: recordHref(r.key),
 				title: r.title,
-				what: `${r.kind === 'ship' ? 'Ship summary' : 'Report'} · ${shelfName(r.project)}${r.mate ? ` · @${r.mate}` : ''} · ${docDate(r.at, false)}`,
+				what: `${r.kind === 'ship' ? 'Ship summary' : 'Report'} · ${shelfName(r.project)}${r.mate ? ` · @${mateName(r.mate)}` : ''} · ${docDate(r.at, false)}`,
 				tone: 'rec' as const,
 				Icon: r.kind === 'ship' ? PackageCheck : FileText,
 				state: null

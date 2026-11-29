@@ -33,6 +33,8 @@ export interface ContextInput {
 	documents?: { title: string; project: string; file: string }[];
 	/** The decision the captain opened Live to talk through, with the report section it rests on. */
 	focus?: { card: InboxCard; report: string | null } | null;
+	/** The display names the captain gave second mates, by id (lib/matenames.ts). */
+	mateNames?: Record<string, string>;
 	now: Date;
 }
 
@@ -145,7 +147,9 @@ export function digest(input: ContextInput): string {
 	if (fleet.secondMates.length) {
 		lines.push('', '## Second mates');
 		for (const m of fleet.secondMates)
-			lines.push(`- ${m.id}${m.host ? ` on ${m.host}` : ''}: ${m.stateLabel}`);
+			lines.push(
+				`- ${m.id}${input.mateNames?.[m.id] ? ` (the captain calls it “${input.mateNames[m.id]}”)` : ''}${m.host ? ` on ${m.host}` : ''}: ${m.stateLabel}`
+			);
 	}
 
 	lines.push('', '## Recent conversation between the captain and Firstmate (oldest first)');

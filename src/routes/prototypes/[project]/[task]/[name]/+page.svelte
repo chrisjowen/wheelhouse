@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mateName } from '$lib/client/matenames.svelte';
 	/**
 	 * A live prototype a task left behind. It is never a frozen copy: while it
 	 * answers at its last address it shows live in the preview frame; when it
@@ -43,7 +44,7 @@
 			<MonitorPlay class="size-4 text-working" aria-hidden="true" />Prototype · {shelfName(
 				p.project
 			)}
-			{#if p.mate}<span class="text-working">@{p.mate}</span>{/if}
+			{#if p.mate}<span class="text-working" title={p.mate}>@{mateName(p.mate)}</span>{/if}
 			<span class="state-dot" data-state={p.state}></span>{STATE_WORDS[p.state]}
 		</p>
 		<h1 class="mt-1 text-[1.9rem] leading-tight text-balance">{p.title}</h1>
@@ -65,8 +66,8 @@
 					>
 					<h2 class="mt-3 text-xl font-semibold">Not running right now</h2>
 					<p class="mt-1 text-sm text-muted-foreground">
-						{#if p.mate}This prototype belongs to the second mate {p.mate}; its files are on that
-							home, so it runs there.{:else}Its files are kept in <span
+						{#if p.mate}This prototype belongs to the second mate {mateName(p.mate)}; its files are
+							on that home, so it runs there.{:else}Its files are kept in <span
 								class="font-mono text-foreground">{p.source}/</span
 							>. Relaunch asks Firstmate to serve them again on a free local port; it shows live
 							here as soon as it answers.{/if}
