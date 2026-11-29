@@ -1053,9 +1053,13 @@ describe('wheelhouse open', () => {
 			]);
 			const stored = readdirSync(path.join(stateDir, 'homes'));
 			expect(stored).toHaveLength(1);
-			const record = JSON.parse(
-				readFileSync(path.join(stateDir, 'homes', stored[0], 'messages.json'), 'utf8')
-			);
+			// The reply can show before the store has saved the cursor that read it.
+			const record = await waitFor(() => {
+				const r = JSON.parse(
+					readFileSync(path.join(stateDir, 'homes', stored[0], 'messages.json'), 'utf8')
+				);
+				return r.receiptCursor ? r : undefined;
+			});
 			expect(record).toMatchObject({ home: fm.root, receiptCursor: '000000000001' });
 		});
 
