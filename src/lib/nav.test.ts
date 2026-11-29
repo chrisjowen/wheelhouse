@@ -81,11 +81,13 @@ describe('the main sections', () => {
 			{ href: '/fleet', label: 'Overview', on: false, locked: null },
 			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null },
 			{ href: '/fleet/mates', label: 'Second mates', on: true, locked: null },
+			{ href: '/fleet/knowledge', label: 'Knowledge', on: false, locked: null },
 			{ href: '/fleet/events', label: 'Events', on: false, locked: null }
 		]);
 		const unjoined = pages('/fleet', false);
 		expect(unjoined[0].locked).toBeNull();
 		expect(unjoined.slice(1).map((p) => p.locked)).toEqual([
+			FLEET_LOCKED,
 			FLEET_LOCKED,
 			FLEET_LOCKED,
 			FLEET_LOCKED

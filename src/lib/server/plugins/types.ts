@@ -35,7 +35,7 @@ export interface WheelhousePlugin {
 	enabledByDefault?: boolean;
 	/**
 	 * On by default only for projects whose clone has this file (a path relative
-	 * to the clone, e.g. `.docket.yaml`); takes the place of enabledByDefault.
+	 * to the clone, e.g. `.wheelhouse.yaml`); takes the place of enabledByDefault.
 	 * The captain's plugins file still wins.
 	 */
 	enabledWhenFile?: string;
@@ -139,8 +139,8 @@ export interface PluginMcpServer {
 }
 
 /**
- * A companion service: a local web UI the plugin links to (improve's review
- * UI, docket's viewer). `resolve` works out, through the same context as a
+ * A companion service: a local web UI the plugin links to (such as improve's
+ * review UI). `resolve` works out, through the same context as a
  * provider, the exact command and address for the fleet or one project, or
  * why it cannot run; Wheelhouse starts it only on the captain's click.
  */

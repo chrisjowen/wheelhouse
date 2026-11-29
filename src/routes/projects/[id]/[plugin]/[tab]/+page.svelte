@@ -7,7 +7,7 @@
 	import SlotContent from '$lib/components/wh/plugins/SlotContent.svelte';
 
 	/**
-	 * A project's plugin tab (a project.tab entry, such as the Docket Chart) as
+	 * A project's plugin tab (a project.tab entry, such as a plugin's chart) as
 	 * its own page: it fills the viewport below the header, under the project's
 	 * one-line row of tabs, and the page itself never scrolls.
 	 */

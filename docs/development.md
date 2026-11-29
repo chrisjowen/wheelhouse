@@ -51,7 +51,7 @@ The code is laid out as the spec describes: `src/routes` (UI and API), `src/lib/
 
 ## Previewing Fleet
 
-Fleet's pages (Overview, Remotes, Second mates, Events, Settings → Fleet) talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
+Fleet's pages (Overview, Remotes, Second mates, Knowledge, Events, Settings → Fleet) talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
 
 ```bash
 npm ci
@@ -64,7 +64,7 @@ npm run preview:fleet:stop   # stops it and deletes its directory
 1. Clones the open-source gateway, [chrisjowen/wheelhouse-cloud](https://github.com/chrisjowen/wheelhouse-cloud), into `~/.cache/wheelhouse-preview/` (or fetches it again there) and builds it once per commit.
 2. Starts it on `http://localhost:8811` with its demo (`WHC_DEMO`): Larkspur Market, a made-up company, with a Payments squad and a Data platform team whose Knowledge is already filed, reviews between their ships, remotes and cloud second mates on the gateway's local provisioner, which stands machines in on this computer. Its database is new each start. It listens on this computer only, since its demo signs anyone in with one click.
 3. Makes a demo Firstmate home (the tests' fake Firstmate, its session lock held, so no session starts), and pairs that home's Wheelhouse with the gateway as the demo's Dev Kapoor, approving the pairing with a passkey the preview made for him, as you would on the gateway's pages.
-4. Serves that Wheelhouse with `vite dev` on `127.0.0.1:4390` with the `fleet` flag on, and runs the connector `wheelhouse open` would, so the ship shows online.
+4. Serves that Wheelhouse with `vite dev` on `127.0.0.1:4390` with the `fleet` flag on, and runs the connector `wheelhouse open` would, so the ship shows online. The gateway gives it Dev Kapoor's teams' knowledge (Payments squad, Data platform), which Fleet → Knowledge shows; the connector registers each team with the real `claude` in the preview's own `CLAUDE_CONFIG_DIR` (never yours), as the helper's own `knowledge-mcp` command, so `CLAUDE_CONFIG_DIR=<preview>/claude claude mcp list` there shows them connected.
 
 Everything lives in one directory, `$TMPDIR/wheelhouse-preview-fleet-4390`: the gateway's database, the demo home, and the preview Wheelhouse's config, state, `HOME` and tmux server. The device key stays in a file there, never the Keychain, and nothing reads or changes your own Wheelhouse or its config. A second start while one runs only prints its addresses again.
 

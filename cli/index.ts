@@ -37,6 +37,7 @@ import { setRestart } from '../src/lib/server/restart';
 import { setAgentToken } from '../src/lib/server/agentauth';
 import { takeHandoff } from '../src/lib/server/upgrade/settings';
 import { addPluginAgentCommands, agentCommands, defaultAgentDeps } from './agent';
+import { bridgeCommand, knowledgeCommand } from './knowledge';
 import { pluginCommand } from './plugin';
 import { localPreviewPorts, registerOpenGateway, remoteCommand } from './remote';
 import { newToken, removeRunning, restartHandler, RESTART_EXIT, writeRunning } from './running';
@@ -357,6 +358,8 @@ async function open(opts: OpenOptions): Promise<void> {
 		version,
 		appPort: () => serverPort,
 		previewPorts: localPreviewPorts(() => serverPort),
+		// Its teams' Docket, for Firstmate and its crews, through this install's `knowledge mcp`.
+		knowledge: { command: bridgeCommand(() => cli, configDir) },
 		log: (line) => console.warn(line)
 	});
 	const watcher = supervise({
@@ -623,6 +626,7 @@ export function program(): Command {
 	cli.addCommand(upgradeCommand({ agent }));
 	cli.addCommand(remoteCommand());
 	cli.addCommand(skillsCommand());
+	cli.addCommand(knowledgeCommand());
 	for (const c of agentCommands(agent)) cli.addCommand(c);
 	return cli;
 }

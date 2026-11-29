@@ -98,6 +98,7 @@ describe('the left-hand menu', () => {
 			['Overview', '/fleet'],
 			['Remotes', '/fleet/remotes'],
 			['Second mates', '/fleet/mates'],
+			['Knowledge', '/fleet/knowledge'],
 			['Events', '/fleet/events']
 		]);
 		expect(
@@ -113,7 +114,12 @@ describe('the left-hand menu', () => {
 		const locked = [
 			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
 		];
-		expect(locked.map((a) => a.textContent?.trim())).toEqual(['Remotes', 'Second mates', 'Events']);
+		expect(locked.map((a) => a.textContent?.trim())).toEqual([
+			'Remotes',
+			'Second mates',
+			'Knowledge',
+			'Events'
+		]);
 		for (const a of locked) {
 			expect(a.getAttribute('href')).toBe('/fleet');
 			expect(a.getAttribute('aria-disabled')).toBe('true');

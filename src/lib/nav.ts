@@ -47,6 +47,7 @@ export const FLEET_PAGES = [
 	{ href: '/fleet', label: 'Overview', needsGateway: false },
 	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: true },
 	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true },
+	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true },
 	{ href: '/fleet/events', label: 'Events', needsGateway: true }
 ] as const;
 

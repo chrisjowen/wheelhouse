@@ -6,14 +6,6 @@
 	"homepage": "https://github.com/chrisjowen/wheelhouse-plugins",
 	"plugins": [
 		{
-			"name": "docket",
-			"displayName": "Docket",
-			"description": "A read-only chart of a project’s docket (its libraries, services and decisions), and docket search results drawn in the chat.",
-			"repository": "chrisjowen/docket",
-			"author": "Chris Owen",
-			"keywords": ["docket", "chart", "search"]
-		},
-		{
 			"name": "improve",
 			"displayName": "Improve",
 			"description": "An Improvements page with improve’s proposals for Firstmate’s harness, each waiting for your call.",

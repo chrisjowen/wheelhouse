@@ -32,6 +32,10 @@ import { Relay, type RelayContext, type RelayTargets } from './relay';
  * pinned passkeys it serves only the sessions its guard verified (§6.6), and
  * every session from a gateway that cannot have them signed is refused.
  *
+ * Asked to (a `knowledge` handler), it takes its teams' knowledge access
+ * (§6.13): each `knowledge.access` set is handed over to be kept, and answered
+ * with `knowledge.stored`; `refreshKnowledge` asks for a fresh one.
+ *
  * With its sealed origin on (§12), which only a setting on this machine turns
  * on, the machine is the TLS endpoint for its own web origin: it speaks
  * protocol 3, asks for `sealed-origin`, and terminates the browser's TLS on
@@ -61,6 +65,15 @@ export interface ConnectorEvents {
 	 * connector asks for the `fleet` feature; without it, it never hears this.
 	 */
 	fleetChanged?: (version: string) => void;
+	/**
+	 * The gateway gave this ship its teams' knowledge access (§6.13): keep the
+	 * whole set in place of the one kept, and say whether it was kept, which
+	 * the connector answers with `knowledge.stored`. With this handler the
+	 * connector asks for the `knowledge` feature; without it, it never hears this.
+	 */
+	knowledge?: (msg: Obj) => Promise<{ ok: true } | { ok: false; reason: string }>;
+	/** After each `ready`, with the `knowledge` handler: whether the gateway took the feature. */
+	knowledgeOffered?: (offered: boolean) => void;
 	log?: (line: string) => void;
 }
 
@@ -138,6 +151,8 @@ export class Connector {
 	private originStreams: OriginStreams | null = null;
 	/** Its own origin, once a gateway that took `sealed-origin` named the label it keeps (§12.1). */
 	private machineOrigin: { label: string; domain: string } | null = null;
+	/** Asks the gateway for fresh knowledge tokens, while the socket is ready and took `knowledge`. */
+	private askKnowledge: (() => void) | null = null;
 
 	constructor(private opts: ConnectorOptions) {
 		this.random = opts.random ?? Math.random;
@@ -236,9 +251,21 @@ export class Connector {
 		while (this.undelivered.length > 8) this.undelivered.shift();
 	}
 
+	/**
+	 * Ask the gateway for a fresh `knowledge.access` now (§6.13), as after an
+	 * MCP call was refused with 401. Returns whether it was sent: only while
+	 * the socket is ready and the gateway took the `knowledge` feature.
+	 */
+	refreshKnowledge(): boolean {
+		if (!this.askKnowledge) return false;
+		this.askKnowledge();
+		return true;
+	}
+
 	private teardown(): void {
 		this.live = null;
 		this.expire = null;
+		this.askKnowledge = null;
 		if (this.watchdog) clearTimeout(this.watchdog);
 		if (this.stable) clearTimeout(this.stable);
 		this.watchdog = this.stable = null;
@@ -323,6 +350,8 @@ export class Connector {
 		let downgraded: string | null = null;
 		/** The gateway took the `fleet` feature in `ready` (§6.11): only then is `fleet.changed` heard. */
 		let fleet = false;
+		/** The gateway took the `knowledge` feature in `ready` (§6.13): only then is `knowledge.access` heard. */
+		let knowledge = false;
 		/** Why a sealed machine serves nothing on this connection (§12.7), or null while it serves its origin. */
 		let unsealed: string | null = null;
 		let heartbeatMs = 20_000;
@@ -383,6 +412,7 @@ export class Connector {
 						agent: { name: 'wheelhouse', version: this.opts.version },
 						features: [
 							...(this.opts.events.fleetChanged ? ['fleet'] : []),
+							...(this.opts.events.knowledge ? ['knowledge'] : []),
 							...(this.sealed ? ['sealed-origin'] : [])
 						],
 						pins: this.guard.credentials
@@ -398,6 +428,10 @@ export class Connector {
 						!!this.opts.events.fleetChanged &&
 						Array.isArray(msg.features) &&
 						msg.features.includes('fleet');
+					knowledge =
+						!!this.opts.events.knowledge &&
+						Array.isArray(msg.features) &&
+						msg.features.includes('knowledge');
 					alive(heartbeatMs * 3);
 					// No silent downgrade (§1): such a gateway can't have sessions signed, so each is refused.
 					downgraded =
@@ -434,6 +468,8 @@ export class Connector {
 					if (unsealed) this.log(unsealed);
 					this.set('online', downgraded ?? unsealed);
 					this.live = send;
+					if (knowledge) this.askKnowledge = () => send({ t: 'knowledge.refresh' });
+					if (this.opts.events.knowledge) this.opts.events.knowledgeOffered?.(knowledge);
 					// A session this machine no longer serves (never verified, forgotten in a restart, or
 					// past its limits) is reported once (§6.6), so the gateway ends it and the browser can
 					// sign in again rather than be refused stream after stream. Older gateways have no such
@@ -460,6 +496,22 @@ export class Connector {
 				if (fleet && typeof version === 'string' && version && version.length <= 128) {
 					this.opts.events.fleetChanged?.(version);
 				}
+				return;
+			}
+			if (msg.t === 'knowledge.access') {
+				const keep = this.opts.events.knowledge;
+				if (!knowledge || !keep) return;
+				const ref = typeof msg.ref === 'string' ? msg.ref.slice(0, 128) : null;
+				void keep(msg).then(
+					(r) => send({ t: 'knowledge.stored', ref, ...r }),
+					(e: unknown) =>
+						send({
+							t: 'knowledge.stored',
+							ref,
+							ok: false,
+							reason: `could not keep it: ${(e as Error).message}`.slice(0, 200)
+						})
+				);
 				return;
 			}
 			if (msg.t.startsWith('session.') || msg.t.startsWith('pins.')) {

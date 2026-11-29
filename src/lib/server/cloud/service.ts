@@ -2,6 +2,13 @@ import { randomBytes } from 'node:crypto';
 import type { RelaySession } from '../../cloud';
 import { Connector, type ConnectorState } from './connector';
 import { FleetSync } from './fleet';
+import { which } from '../sessions/tmux';
+import {
+	KnowledgeStore,
+	registerWithClaude,
+	type BridgeCommand,
+	type RegistrarDeps
+} from './knowledge';
 import { OriginCertificate } from './origin-cert';
 import type { RelayContext } from './relay';
 import {
@@ -37,6 +44,12 @@ import {
  * When the gateway says this ship's fleet changed (`fleet.changed`, §6.11),
  * it asks for the fleet document again and keeps it for Settings → Fleet.
  *
+ * With `knowledge` given, the connector asks for its teams' knowledge access
+ * (§6.13): it keeps each `knowledge.access` set (knowledge.ts), registers
+ * each team's Docket with Claude Code for Firstmate and its crews and removes
+ * those whose access went, and passes on a bridge's ask for fresh tokens.
+ * Unpaired, it forgets them all.
+ *
  * With the device's sealed origin on (§12), the connector is the TLS endpoint
  * for this machine's own web origin, with the certificate and machine label
  * kept beside the settings (`origin/<device id>/`); turning it on or off
@@ -63,12 +76,20 @@ export interface CloudServiceOptions {
 	fleet?: FleetSync;
 	/** The roots and SCTs an origin certificate is checked against (§12.2); public roots and 2 by default. */
 	origin?: { trust?: readonly string[]; minScts?: number };
+	/**
+	 * Knowledge access (§6.13): the command Claude Code runs for a team's
+	 * Docket (`wheelhouse knowledge mcp <team>`), and how it is registered
+	 * (`claude` on PATH by default). Without it the connector never asks for it.
+	 */
+	knowledge?: { command: BridgeCommand; registrar?: RegistrarDeps; store?: KnowledgeStore };
 }
 
 const POLL_MS = 3_000;
 const SEEN_WRITE_MS = 15_000;
 const MAX_SESSIONS = 20;
 const HOLDER_FRESH_MS = 3 * 60_000;
+/** The gateway takes `knowledge.refresh` at most every 10 s (§6.13). */
+const KNOWLEDGE_REFRESH_MS = 10_000;
 
 const decidedKey = (d: PinsDecision) => `${d.ref}:${d.at}`;
 
@@ -99,11 +120,23 @@ export class CloudService {
 	/** The decisions on changes of pins already handed to a connector by this process. */
 	private handed = new Set<string>();
 	private readonly fleet: FleetSync;
+	/** Its teams' knowledge access, when asked for. */
+	private readonly knowledge: KnowledgeStore | null;
+	/** `knowledge.access` sets kept one at a time, and Claude Code registered one change at a time. */
+	private keeping: Promise<unknown> = Promise.resolve();
+	private registering: Promise<void> = Promise.resolve();
+	/** The bridge's last ask for fresh tokens that was passed on, and when one last was. */
+	private refreshHandled: number | null = null;
+	private refreshSentAt = 0;
 
 	constructor(private opts: CloudServiceOptions) {
 		this.pid = opts.pid ?? process.pid;
 		this.now = opts.now ?? Date.now;
 		this.fleet = opts.fleet ?? new FleetSync(opts.settings);
+		this.knowledge = opts.knowledge
+			? (opts.knowledge.store ??
+				new KnowledgeStore(opts.settings.dir, opts.settings.keychain, this.now))
+			: null;
 	}
 
 	/** Start watching the settings; resolves after the first look. */
@@ -122,6 +155,8 @@ export class CloudService {
 		this.timer = null;
 		this.halt();
 		await this.writing;
+		await this.keeping;
+		await this.registering;
 	}
 
 	get state(): ConnectorState | 'idle' {
@@ -175,6 +210,7 @@ export class CloudService {
 		if (changed) this.halted = false;
 		const { settings } = await this.opts.settings.read();
 		this.enabled = settings.enabled && (settings.started || this.opts.startedOnly === false);
+		if (!settings.device) await this.forgetKnowledge();
 		const device = this.enabled ? settings.device : null;
 		if (!device || this.halted) {
 			if (this.connector) {
@@ -192,6 +228,7 @@ export class CloudService {
 			this.running.sealed === !!device.sealedOrigin;
 		if (same && this.connector) {
 			await this.settlePins(this.connector, device);
+			await this.passRefresh(this.connector);
 			if (!this.running || this.running.pins === pins) return;
 			// Changed some other way than a decision here: connect again trusting them.
 			this.opts.log('Wheelhouse Cloud: the passkeys this machine trusts changed; reconnecting.');
@@ -239,7 +276,7 @@ export class CloudService {
 			sessions: [...this.sessions.values()].reverse()
 		};
 		this.status = base;
-		const connector = new Connector({
+		const connector: Connector = new Connector({
 			gateway: device.gateway,
 			deviceId: device.id,
 			key: found.key,
@@ -327,12 +364,121 @@ export class CloudService {
 							)
 						);
 				},
+				...(this.knowledge
+					? {
+							knowledge: (msg) => this.keepKnowledge(connector, device, msg),
+							knowledgeOffered: (offered) => {
+								if (this.connector !== connector) return;
+								void this.knowledgeOffered(device, offered);
+							}
+						}
+					: {}),
 				log: (line) => this.opts.log(`Wheelhouse Cloud: ${line}`)
 			}
 		});
 		this.connector = connector;
 		this.write(base);
 		connector.start();
+	}
+
+	/**
+	 * A `knowledge.access` set (§6.13), kept in place of the one before, one at
+	 * a time; answered as soon as its tokens are kept, then registered.
+	 */
+	private keepKnowledge(
+		connector: Connector,
+		device: CloudDevice,
+		msg: Record<string, unknown>
+	): Promise<{ ok: true } | { ok: false; reason: string }> {
+		const store = this.knowledge!;
+		const kept = this.keeping.then(async () => {
+			if (this.connector !== connector) {
+				return { ok: false as const, reason: 'this connection is closing' };
+			}
+			const before = new Set((await store.read()).grants.map((g) => g.team.slug));
+			const { stored, record } = await store.apply(msg, device);
+			if (!stored.ok) {
+				this.opts.log(
+					`Wheelhouse Cloud: could not keep this ship’s knowledge access: ${stored.reason}`
+				);
+				return stored;
+			}
+			const now = record!.grants;
+			const added = now.filter((g) => !before.has(g.team.slug));
+			const gone = [...before].filter((s) => !now.some((g) => g.team.slug === s));
+			for (const g of added)
+				this.opts.log(
+					`Wheelhouse Cloud: knowledge access to ${g.team.name} (docket-${g.team.slug}).`
+				);
+			for (const s of gone)
+				this.opts.log(`Wheelhouse Cloud: knowledge access to ${s} was withdrawn.`);
+			this.registerKnowledge();
+			return stored;
+		});
+		this.keeping = kept.catch(() => {});
+		return kept;
+	}
+
+	private async knowledgeOffered(device: CloudDevice, offered: boolean): Promise<void> {
+		try {
+			if (await this.knowledge!.offered(device, offered)) this.registerKnowledge();
+		} catch (e) {
+			this.opts.log(`Wheelhouse Cloud: could not note knowledge access: ${(e as Error).message}`);
+		}
+	}
+
+	/** Claude Code's servers made to match the teams kept now. */
+	private registerKnowledge(): void {
+		const k = this.opts.knowledge;
+		const store = this.knowledge;
+		if (!k || !store) return;
+		this.registering = this.registering
+			.then(async () => {
+				const r = await store.read();
+				const result = await registerWithClaude(
+					r.grants,
+					k.command,
+					r.registration?.servers ?? [],
+					k.registrar ?? { claude: which('claude', process.env.PATH) }
+				);
+				await store.update((x) => {
+					x.registration = {
+						at: new Date(this.now()).toISOString(),
+						servers: result.servers,
+						error: result.error
+					};
+				});
+				if (result.error) this.opts.log(`Wheelhouse Cloud: ${result.error}`);
+			})
+			.catch((e: unknown) =>
+				this.opts.log(
+					`Wheelhouse Cloud: could not register the team’s knowledge with Claude Code: ${(e as Error).message}`
+				)
+			);
+	}
+
+	/** Unpaired: no team's knowledge stays, nor its servers. */
+	private async forgetKnowledge(): Promise<void> {
+		const store = this.knowledge;
+		if (!store) return;
+		const r = await store.read();
+		if (!r.deviceId && !r.grants.length) {
+			if (r.registration?.servers.length) this.registerKnowledge();
+			return;
+		}
+		await store.clear();
+		this.registerKnowledge();
+	}
+
+	/** A bridge asked for fresh tokens (it was refused with 401): ask the gateway, at most every 10 s. */
+	private async passRefresh(connector: Connector): Promise<void> {
+		if (!this.knowledge) return;
+		const asked = await this.knowledge.refreshAsked();
+		if (asked === null || asked === this.refreshHandled) return;
+		if (this.now() - this.refreshSentAt < KNOWLEDGE_REFRESH_MS) return;
+		if (!connector.refreshKnowledge()) return;
+		this.refreshHandled = asked;
+		this.refreshSentAt = this.now();
 	}
 
 	/**

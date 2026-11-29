@@ -5,7 +5,7 @@ import type { ServiceSpec, ServiceStatus } from '../../plugins/types';
 
 /**
  * Plugin companion services: a local web UI a first-party plugin declares
- * (improve's review UI, docket's viewer), which Wheelhouse checks and, only on
+ * (such as improve's review UI), which Wheelhouse checks and, only on
  * the captain's explicit click, starts. The command comes from the plugin's own
  * code, never from a repository's files; it must serve on loopback, and it runs
  * detached, so it keeps running when Wheelhouse stops. Its output goes to a log

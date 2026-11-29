@@ -71,6 +71,7 @@ import {
 	uiFile
 } from './plugins/loader';
 import { PluginRegistry } from './plugins/registry';
+import { retirePlugins } from './plugins/retired';
 import { ServicePorts } from './plugins/ports';
 import { launchable, ServiceManager } from './plugins/services';
 import { AppHost } from './apps/host';
@@ -368,6 +369,10 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	const serviceStateOk = !isInside(serviceState, install.homeDir);
 	// Bundled and installed plugins load once, at startup; `wheelhouse plugin` restarts a running Wheelhouse to load a change (cli/running.ts).
 	const pluginsDir = defaultPluginsDir(env);
+	// A retired plugin (Docket's, now Fleet → Knowledge) is removed before anything loads it.
+	await retirePlugins(pluginsDir, defaultConfigDir(env), (line) => console.warn(line)).catch(
+		(e: unknown) => console.warn(`Retired plugins: ${(e as Error).message}`)
+	);
 	const [bundled, installed] = await Promise.all([
 		loadBundledPlugins(bundledPluginsDir(env)),
 		loadInstalledPlugins(pluginsDir)

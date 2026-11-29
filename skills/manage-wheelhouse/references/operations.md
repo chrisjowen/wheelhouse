@@ -14,30 +14,32 @@ Usage: wheelhouse [options] [command]
 A local companion to Firstmate: watch the crew at work from a web UI.
 
 Options:
-  -V, --version      output the version number
-  -h, --help         display help for command
+  -V, --version        output the version number
+  -h, --help           display help for command
 
 Commands:
-  open [options]     Start Wheelhouse, start (or show) the Firstmate session, and open it in the
-                     browser; with no Firstmate yet, open the setup wizard.
-  plugin [options]   Install and manage plugins from GitHub repositories.
-  upgrade [options]  Upgrade Wheelhouse from its update source (the npm package, or a clone from
-                     GitHub) and restart it.
-  remote [options]   Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
-                     until you start it on Fleet → Remotes, or `remote run`).
-  skills [options]   The agent skills Wheelhouse installs for Firstmate and its crew: what is
-                     installed, what changed, and settling local edits.
-  status [options]   Show the running Wheelhouse: version, Firstmate, installed agent skills and
-                     updates.
-  doctor [options]   Check the running Wheelhouse for problems, each with what to do about it.
-  restart [options]  Restart the running Wheelhouse (Firstmate and its crew keep running); says
-                     first what a restart would stop.
-  service            A plugin's companion service: whether it is up, and starting it.
-  passage            A project's passage (the steps its tasks walk) and its passage files.
-  preview            Previews the captain sees embedded in Wheelhouse.
-  inbox [options]    List what waits on the captain in Wheelhouse's inbox (read-only: the captain
-                     answers there).
-  help [command]     display help for command
+  open [options]       Start Wheelhouse, start (or show) the Firstmate session, and open it in the
+                       browser; with no Firstmate yet, open the setup wizard.
+  plugin [options]     Install and manage plugins from GitHub repositories.
+  upgrade [options]    Upgrade Wheelhouse from its update source (the npm package, or a clone from
+                       GitHub) and restart it.
+  remote [options]     Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
+                       until you start it on Fleet → Remotes, or `remote run`).
+  skills [options]     The agent skills Wheelhouse installs for Firstmate and its crew: what is
+                       installed, what changed, and settling local edits.
+  knowledge [options]  This ship’s access to its teams’ knowledge (Docket) through its fleet: what
+                       Firstmate and its crews may use.
+  status [options]     Show the running Wheelhouse: version, Firstmate, installed agent skills and
+                       updates.
+  doctor [options]     Check the running Wheelhouse for problems, each with what to do about it.
+  restart [options]    Restart the running Wheelhouse (Firstmate and its crew keep running); says
+                       first what a restart would stop.
+  service              A plugin's companion service: whether it is up, and starting it.
+  passage              A project's passage (the steps its tasks walk) and its passage files.
+  preview              Previews the captain sees embedded in Wheelhouse.
+  inbox [options]      List what waits on the captain in Wheelhouse's inbox (read-only: the captain
+                       answers there).
+  help [command]       display help for command
 ```
 
 ### wheelhouse open
@@ -562,6 +564,53 @@ copies are left.
 
 Options:
   -y, --yes   remove without asking
+  -h, --help  display help for command
+```
+
+### wheelhouse knowledge
+
+```text
+Usage: wheelhouse knowledge [options] [command]
+
+This ship’s access to its teams’ knowledge (Docket) through its fleet: what Firstmate and its crews
+may use.
+
+Options:
+  --config-dir <dir>  the Wheelhouse config directory (default: $WHEELHOUSE_CONFIG_DIR, else
+                      $XDG_CONFIG_HOME/wheelhouse, else ~/.config/wheelhouse)
+  -h, --help          display help for command
+
+Commands:
+  status [options]    Which teams’ knowledge this ship may use, and the MCP server for each.
+  mcp <team>          The MCP server (stdio) for a team’s knowledge, which Claude Code runs as
+                      docket-<team>; not for typing by hand.
+  help [command]      display help for command
+```
+
+### wheelhouse knowledge status
+
+```text
+Usage: wheelhouse knowledge status [options]
+
+Which teams’ knowledge this ship may use, and the MCP server for each.
+
+Options:
+  --json      as JSON
+  -h, --help  display help for command
+```
+
+### wheelhouse knowledge mcp
+
+```text
+Usage: wheelhouse knowledge mcp [options] <team>
+
+The MCP server (stdio) for a team’s knowledge, which Claude Code runs as docket-<team>; not for
+typing by hand.
+
+Arguments:
+  team        the team’s slug, such as payments
+
+Options:
   -h, --help  display help for command
 ```
 

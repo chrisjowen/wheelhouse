@@ -5,8 +5,11 @@ import { version } from '../../package.json';
 import { localPreviewPorts } from '../../cli/remote';
 import { keepDevice, pollPairing, startPairing } from '../../src/lib/server/cloud/pairing';
 import { fingerprint, newDeviceKey } from '../../src/lib/server/cloud/protocol';
+import { KnowledgeBridge } from '../../src/lib/server/cloud/knowledge-bridge';
+import { KnowledgeStore } from '../../src/lib/server/cloud/knowledge';
 import { CloudService } from '../../src/lib/server/cloud/service';
 import { CloudSettings, cloudDir } from '../../src/lib/server/cloud/settings';
+import { which } from '../../src/lib/server/sessions/tmux';
 import { createFakeFirstmate, snapshotFixture } from './fake-firstmate';
 
 /**
@@ -20,7 +23,9 @@ import { createFakeFirstmate, snapshotFixture } from './fake-firstmate';
  *   home <root>                         a demo Firstmate home at <root>
  *   passkey <file> <rpId> <userHandle>  a new passkey, kept in <file>; prints its id and COSE key
  *   pair <configDir> <gateway> <passkeyFile> <login> <name>
- *   relay <configDir> <port>            the connector `wheelhouse open` runs, until stopped
+ *   relay <configDir> <port>            the connector `wheelhouse open` runs, until stopped, with
+ *                                       its teams' Docket registered with the preview's Claude Code
+ *   knowledge-mcp <configDir> <team>    a team's Docket as an MCP server, as `wheelhouse knowledge mcp`
  *   approve <url> <passkeyFile> <login> a gateway page that asks for a passkey (a second mate's
  *                                       launch), confirmed with the preview's own
  */
@@ -215,6 +220,15 @@ async function approve(url: string, passkeyFile: string, login: string) {
 	console.log(`approved ${u.pathname}`);
 }
 
+/** The `claude` on PATH but for the preview's own stand-in in <dir>/bin (which only fails), or null. */
+function realClaude(configDir: string): string | null {
+	const stub = path.join(path.dirname(path.resolve(configDir)), 'bin');
+	const dirs = (process.env.PATH ?? '')
+		.split(path.delimiter)
+		.filter((d) => path.resolve(d) !== stub);
+	return which('claude', dirs.join(path.delimiter));
+}
+
 /** What `wheelhouse remote run` does, with the key read from the preview's config directory only. */
 async function relay(configDir: string, port: number) {
 	const service = new CloudService({
@@ -223,6 +237,15 @@ async function relay(configDir: string, port: number) {
 		startedOnly: false,
 		appPort: () => port,
 		previewPorts: localPreviewPorts(() => port),
+		// Claude Code runs this helper for a team's Docket, registered in the preview's own
+		// CLAUDE_CONFIG_DIR by the real `claude` (the preview's PATH starts with a stand-in that fails).
+		knowledge: {
+			command: (slug) => ({
+				command: process.execPath,
+				args: [path.resolve(process.argv[1]), 'knowledge-mcp', configDir, slug]
+			}),
+			registrar: { claude: realClaude(configDir) }
+		},
 		log: (line) => console.log(line)
 	});
 	await service.start();
@@ -240,4 +263,12 @@ else if (command === 'passkey') console.log(JSON.stringify(newPasskey(args[0], a
 else if (command === 'pair') await pair(args[0], args[1], args[2], args[3], args[4]);
 else if (command === 'relay') await relay(args[0], Number(args[1]));
 else if (command === 'approve') await approve(args[0], args[1], args[2]);
+else if (command === 'knowledge-mcp')
+	await new KnowledgeBridge({
+		store: new KnowledgeStore(cloudDir(args[0]), null),
+		team: args[1],
+		stdin: process.stdin,
+		stdout: process.stdout,
+		log: (line) => console.error(line)
+	}).serve();
 else throw new Error(`unknown command ${command ?? '(none)'}`);

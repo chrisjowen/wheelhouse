@@ -255,6 +255,22 @@ function editPlugin(
 	});
 }
 
+/** Drop `id`'s entry from the plugins file in `dir`, keeping everything else; whether it had one. */
+export async function forgetPlugin(
+	dir: string,
+	id: string
+): Promise<{ ok: true; changed: boolean } | { ok: false; error: string }> {
+	let changed = false;
+	const r = await editFile(dir, (raw) => {
+		if (!isRecord(raw.plugins) || !(id in raw.plugins)) return false;
+		const plugins = { ...raw.plugins };
+		delete plugins[id];
+		raw.plugins = plugins;
+		changed = true;
+	});
+	return r.ok ? { ok: true, changed } : r;
+}
+
 /**
  * Choose the plugin for a role in the plugins file in `dir` (null goes back to
  * the built-in), keeping everything else in it. With `only`, the role changes

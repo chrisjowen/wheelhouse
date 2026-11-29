@@ -354,7 +354,7 @@ type Settled = { ok: true } | { ok: false; error: string };
 export class CloudSettings {
 	constructor(
 		readonly dir: string,
-		private keychain: Keychain | null = null
+		readonly keychain: Keychain | null = null
 	) {}
 
 	get file(): string {

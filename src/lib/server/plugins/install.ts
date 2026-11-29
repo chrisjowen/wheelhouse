@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from 'node:fs/pr
 import path from 'node:path';
 import { chooseRole, PLUGINS_FILE, readPluginSettings, writePluginSettings } from './config';
 import { readInstalled, writeInstalled, type InstalledRecord } from './installed';
+import { retiredPlugin } from './retired';
 import { manifestPath, parseManifest, type PluginManifest } from './manifest';
 import type { PluginPreview } from '../../updates';
 import { ROLES } from '../../plugins/types';
@@ -366,8 +367,10 @@ export function inspect(
 	return guardedInspect(async () => {
 		const source = parseSource(spec);
 		if (!source) throw new Refused(`"${spec}" is not org/repo or org/repo@ref`);
-		const installed = await record(deps);
 		const repository = `${source.org}/${source.repo}`;
+		const retired = retiredPlugin(repository);
+		if (retired) throw new Refused(retired.why);
+		const installed = await record(deps);
 		return withStaging(deps.dir, async (staging) => {
 			const commit = await fetchSource(source, staging, deps);
 			const m = await checkCopy(staging);
@@ -435,8 +438,10 @@ export function install(
 		const source = parseSource(spec);
 		if (!source) throw new Refused(`"${spec}" is not org/repo or org/repo@ref`);
 		const answers = given(o.settings);
-		const installed = await record(deps);
 		const repository = `${source.org}/${source.repo}`;
+		const retired = retiredPlugin(repository);
+		if (retired) throw new Refused(retired.why);
+		const installed = await record(deps);
 		return withStaging(deps.dir, async (staging) => {
 			deps.log(`Fetching ${repository}${source.ref ? ` at ${source.ref}` : ''}…`);
 			const commit = await fetchSource(source, staging, deps);
