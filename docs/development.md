@@ -83,11 +83,11 @@ Two previews can run side by side with different ports. `node scripts/preview-fl
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`. One job runs `npm ci`, `npm run check`, `npm run lint`, `npm run test:unit`, and `npm pack --dry-run`, whose `prepack` step runs `npm run build`, so a broken build fails CI too. It then packs the package into a temporary directory, installs the tarball globally into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, so a package that builds but fails to start fails CI. A second job runs `npm run test:integration` alongside it. Both cache npm downloads between runs, and the first also keeps Vitest’s transformed modules (`node_modules/.vitest-cache`).
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, in three parallel jobs. One runs `npm ci`, `npm run check` and `npm run lint` (ESLint keeps its cache in `node_modules/.cache/eslint`, which CI restores between runs). One runs `npm run test:unit` and keeps Vitest’s transformed modules (`node_modules/.vitest-cache`). The third builds once: it packs the package into a temporary directory (its `prepack` step runs `npm run build`, so a broken build fails CI), installs the tarball globally into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, so a package that builds but fails to start fails CI, then runs the integration and smoke tests against that same build. All three cache npm downloads between runs.
 
 ## Releasing
 
-`.github/workflows/release.yml` publishes `@chrisjowen/wheelhouse` to npm when a `vX.Y.Z` tag is pushed or a GitHub release is published. It checks that the tag matches the version in `package.json`, runs the type-check, lint, unit and integration tests, installs the packed tarball into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, then runs `npm publish --provenance --access public`; a pre-release version such as `1.2.0-beta.1` goes to the `next` dist-tag instead of `latest`. A tag push and the release made from it run one after the other, and whichever comes second finds the version already on npm and skips.
+`.github/workflows/release.yml` publishes `@chrisjowen/wheelhouse` to npm when a `vX.Y.Z` tag is pushed. It checks that the tag matches the version in `package.json`, waits for CI to have passed on the tagged commit (it does not re-run the tests; CI already type-checks, lints, tests and installs the packed tarball), then runs `npm publish --provenance --access public`; a pre-release version such as `1.2.0-beta.1` goes to the `next` dist-tag instead of `latest`. A version already on npm is skipped.
 
 The package ships only `build/` (the web app), `dist/cli.js` (the CLI), `dist/wh-vault.js` (the vault helper), `dist/soundings-probe.js` (Soundings' scan), the bundled `plugins/`, the agent skills in `skills/`, the README and the licence, without source maps. `npm pack --dry-run` lists exactly what would be published.
 
@@ -96,8 +96,8 @@ The package ships only `build/` (the web app), `dist/cli.js` (the CLI), `dist/wh
 To release a version:
 
 1. Bump `version` in `package.json` (and `package-lock.json`, for example with `npm version 0.2.0 --no-git-tag-version`), run `npm run gen:operations`, and merge it in a pull request.
-2. Tag the merge commit on `main` and push the tag (`git tag v0.2.0 && git push origin v0.2.0`), or publish a GitHub release with a new `v0.2.0` tag.
-3. If you pushed a tag, publish its GitHub release once the tag's Release run has put the version on npm: `gh release create v0.2.0 --verify-tag --title v0.2.0 --notes "<release notes>"`. The built-in **Released** step of a project's [passage](passages.md#released-and-on-npm) reads GitHub releases, not bare tags. The release starts the workflow again, which finds the version already on npm and skips.
+2. Tag the merge commit on `main` and push the tag (`git tag v0.2.0 && git push origin v0.2.0`).
+3. Publish its GitHub release once the tag's Release run has put the version on npm: `gh release create v0.2.0 --verify-tag --title v0.2.0 --notes "<release notes>"`. The built-in **Released** step of a project's [passage](passages.md#released-and-on-npm) reads GitHub releases, not bare tags. Publishing the release does not start the workflow again.
 
 ### One-time npm setup
 

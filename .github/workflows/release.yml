@@ -1,22 +1,19 @@
 name: Release
 
-# Publishes @chrisjowen/wheelhouse to npm when a vX.Y.Z tag is pushed or a
-# GitHub release is published. Authenticates with npm trusted publishing
-# (GitHub OIDC); an NPM_TOKEN repository secret is the fallback. See
-# docs/development.md#releasing.
+# Publishes @chrisjowen/wheelhouse to npm when a vX.Y.Z tag is pushed, once CI
+# has passed on the tagged commit (it does not re-run the tests). Authenticates
+# with npm trusted publishing (GitHub OIDC); an NPM_TOKEN repository secret is
+# the fallback. See docs/development.md#releasing.
 
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
-  release:
-    types: [published]
 
 permissions:
   contents: read
+  actions: read # reading CI's result on the tagged commit
   id-token: write # npm trusted publishing and provenance
 
-# A tag push and its release share one ref: run them one after the other, so
-# the second sees the version already published and skips.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -24,7 +21,6 @@ concurrency:
 jobs:
   publish:
     name: Publish to npm
-    if: github.event_name == 'push' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -45,7 +41,7 @@ jobs:
       - name: Check the tag matches package.json
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           version="$(node -p "require('./package.json').version")"
           if [ "v$version" != "$TAG" ]; then
@@ -59,32 +55,27 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Type-check
+      - name: CI passed on this commit
         if: steps.version.outputs.published == 'false'
-        run: npm run check
-
-      - name: Lint
-        if: steps.version.outputs.published == 'false'
-        run: npm run lint
-
-      - name: Unit tests
-        if: steps.version.outputs.published == 'false'
-        run: npm run test:unit
-
-      - name: Integration tests
-        if: steps.version.outputs.published == 'false'
-        run: npm run test:integration
-
-      - name: Install the package and start the CLI
-        if: steps.version.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tmp="$(mktemp -d)"
-          npm pack --pack-destination "$tmp"
-          npm install -g --prefix "$tmp/prefix" "$tmp"/*.tgz
-          "$tmp/prefix/bin/wheelhouse" --help
-          "$tmp/prefix/bin/wheelhouse" --version
-          "$tmp/prefix/bin/wh-vault" --help
-          "$tmp/prefix/bin/wh-vault" --version
+          # Waits up to 30 minutes for CI on the tagged commit, which a tag pushed
+          # right after its merge may still be running.
+          for _ in $(seq 1 60); do
+            runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion)"
+            if jq -e 'any(.[]; .conclusion == "success")' <<<"$runs" >/dev/null; then
+              echo "CI passed on $GITHUB_SHA."
+              exit 0
+            fi
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' <<<"$runs" >/dev/null; then
+              echo "::error::CI did not pass on $GITHUB_SHA; fix it on main and tag a commit whose CI is green."
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::No finished CI run on $GITHUB_SHA after 30 minutes."
+          exit 1
 
       - name: Publish
         if: steps.version.outputs.published == 'false'
