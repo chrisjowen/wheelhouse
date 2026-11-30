@@ -42,7 +42,8 @@ export function cleanText(value: unknown, max = 200): string {
 }
 
 /** Words that name a secret. A name that contains one has its value masked. */
-const SECRET = '(?:token|secret|passw(?:or)?d|key|authorization|bearer|credential|cookie)';
+const SECRET =
+	'(?:token|secret|pass(?:w(?:or)?d|phrase)?|pwd|key|authorization|bearer|credential|cookie)';
 const NAME = `[\\w.-]*${SECRET}[\\w.-]*`;
 const VALUE = `"[^"]*"|'[^']*'|\\S+`;
 
@@ -124,6 +125,14 @@ export function redactCommand(command: unknown): string {
 	s = s.replace(new RegExp(`((?:^|\\s)-{0,2}${NAME})=(?:${VALUE})?`, 'gi'), `$1=${MASK}`);
 	// --flag value where the flag says secret (but not when the next word is another flag).
 	s = s.replace(new RegExp(`(\\s-{1,2}${NAME})\\s+(?!-)(?:${VALUE})`, 'gi'), `$1 ${MASK}`);
+	// user:password after curl's or wget's -u, --user and --proxy-user.
+	s = s.replace(/(\s(?:-u|--user|--proxy-user)(?:=|\s+))([^\s:]+):\S+/g, `$1$2:${MASK}`);
+	// Programs that take a password with a short flag: mysql -phunter2, sshpass -p hunter2, openssl -k hunter2.
+	const program = programName(s);
+	if (/^(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)$/.test(program))
+		s = s.replace(/(\s-p)(?=\S)\S+/g, `$1${MASK}`);
+	if (program === 'sshpass') s = s.replace(/(\s-p)\s*(?!-)\S+/g, `$1 ${MASK}`);
+	if (program === 'openssl') s = s.replace(/(\s-[kK])\s+(?!-)\S+/g, `$1 ${MASK}`);
 	// A bare word that says secret, then its value: "password hunter2", "token: abc".
 	s = s.replace(
 		/\b(token|secret|passw(?:or)?d|key|bearer)(\s*:\s*|\s+)(?!\*\*\*|-)(?:"[^"]*"|'[^']*'|\S+)/gi,

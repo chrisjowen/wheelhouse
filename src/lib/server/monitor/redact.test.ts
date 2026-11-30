@@ -62,6 +62,24 @@ describe('redactCommand', () => {
 		expect(redactCommand('x Bearer abcdefghij y')).toBe('x Bearer *** y');
 	});
 
+	it('masks passwords given to curl, mysql, sshpass and openssl, and flags that say pass', () => {
+		expect(redactCommand('curl -u alice:hunter2 https://x.test')).toBe(
+			'curl -u alice:*** https://x.test'
+		);
+		expect(redactCommand('curl --user=alice:hunter2 https://x.test')).toBe(
+			'curl --user=alice:*** https://x.test'
+		);
+		expect(redactCommand('mysql -uroot -phunter2 shop')).toBe('mysql -uroot -p*** shop');
+		expect(redactCommand('sshpass -p hunter2 ssh host')).toBe('sshpass -p *** ssh host');
+		expect(redactCommand('openssl enc -aes256 -k hunter2 -in a')).toBe(
+			'openssl enc -aes256 -k *** -in a'
+		);
+		expect(redactCommand('node server.js --db-pass hunter2')).toBe('node server.js --db-pass ***');
+		expect(redactCommand('tool --passphrase=hunter2')).toBe('tool --passphrase=***');
+		// -p is a port for most programs, and stays.
+		expect(redactCommand('ssh -p 2222 host')).toBe('ssh -p 2222 host');
+	});
+
 	it('does not let a flag that names a secret swallow the next flag', () => {
 		expect(redactCommand('tool --api-key --verbose')).toBe('tool --api-key --verbose');
 	});

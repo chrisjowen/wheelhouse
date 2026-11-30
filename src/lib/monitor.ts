@@ -214,9 +214,9 @@ export interface MonitorSnapshot {
 
 /** How a worker window's state reads, and how it is toned. */
 export const AGENT_STATE: Record<AgentState, { label: string; tone: 'ok' | 'warn' | 'fail' }> = {
-	running: { label: 'claude running', tone: 'ok' },
-	'no-claude': { label: 'window alive, no claude', tone: 'warn' },
-	dead: { label: 'window dead', tone: 'fail' }
+	running: { label: 'Claude running', tone: 'ok' },
+	'no-claude': { label: 'Window open, no Claude', tone: 'warn' },
+	dead: { label: 'Window dead', tone: 'fail' }
 };
 
 /** What the page calls an agent or session that is a second mate. */
@@ -249,6 +249,14 @@ export const shortId = (id: string): string => id.slice(0, 8);
 
 /** What follows the executable in a command line. */
 export const argsOf = (command: string): string => command.split(' ').slice(1).join(' ');
+
+/** A number of minutes in short words: 45 minutes, 1 hour, 1h 30m. */
+export function minutesLabel(minutes: number): string {
+	const m = Math.round(minutes);
+	if (m < 60) return `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+	if (m % 60 === 0) return `${m / 60} ${m === 60 ? 'hour' : 'hours'}`;
+	return shortAge(m * 60);
+}
 
 /** A program older than this many minutes is flagged long-running. */
 export const isLongRunning = (ageSec: number, thresholdMinutes: number): boolean =>

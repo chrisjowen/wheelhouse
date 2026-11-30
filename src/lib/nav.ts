@@ -4,14 +4,23 @@
  * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
  * (every task's report, the prototypes and the library), Fleet while the experimental `fleet`
  * flag is on (everything beyond this computer, with its own pages under it: Overview, Remotes,
- * Second mates, Events), the Logbook and Plugins
+ * Second mates, Events), Health (what is running now, and Soundings' health check), the Logbook
+ * and Plugins
  * (finding plugins in the registries to install), then each plugin's own page (a
  * nav.page entry). Each section's own pages sit in a row at its top, so the menu lists only
  * the sections, but for Fleet, whose pages are listed under it.
  */
 
 export type SectionKey =
-	'firstmate' | 'crew' | 'harbour' | 'decisions' | 'documents' | 'fleet' | 'logbook' | 'plugins';
+	| 'firstmate'
+	| 'crew'
+	| 'harbour'
+	| 'decisions'
+	| 'documents'
+	| 'fleet'
+	| 'health'
+	| 'logbook'
+	| 'plugins';
 
 export interface Section {
 	href: string;
@@ -80,11 +89,8 @@ export const LOGBOOK_ROW = [
 	{ href: '/settings/plugins', label: 'Plugins' }
 ];
 
-/** Soundings' Health page, in the Logbook's row while the experimental feature is on. */
-export const HEALTH_TAB = { href: '/health', label: 'Health' };
-
-/** The Logbook's pages: the session and headroom pages, and Health. */
-const LOGBOOK = ['/headroom', '/time', '/decisions', HEALTH_TAB.href];
+/** The Logbook's pages: the session and headroom pages. */
+const LOGBOOK = ['/headroom', '/time', '/decisions'];
 
 export function mainSections(
 	pathname: string,
@@ -134,6 +140,8 @@ export function mainSections(
 					}
 				]
 			: []),
+		// What is running on this computer now, and Soundings' health check of it and of Wheelhouse.
+		{ href: '/health', label: 'Health', key: 'health', on: pathname === '/health' },
 		{ href: '/headroom', label: 'Logbook', key: 'logbook', on: LOGBOOK.includes(pathname) },
 		// The marketplace; a plugin's own pages (under /plugins/<id>/) are its own menu entries.
 		{ href: '/plugins', label: 'Plugins', key: 'plugins', on: pathname === '/plugins' }

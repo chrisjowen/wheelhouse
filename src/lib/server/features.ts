@@ -22,7 +22,8 @@ const FOLDED_INTO_FLEET = ['remotes', 'events', 'hosted-second-mates'];
 /** Fleet (and so Remotes) starts on only for a machine the cloud product made, which is reached through it. */
 export const defaultFeatures = (configDir: string): FeatureSettings => ({
 	fleet: isCloudMachine(configDir),
-	soundings: false,
+	// Soundings is Health's health check: on unless switched off on the Health page.
+	soundings: true,
 	automaticProviderSwitching: true
 });
 
@@ -50,12 +51,11 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 		: pathname.startsWith('/api/tasks/')
 			? pathname.split('/')[3]
 			: null;
-	// Soundings' Health page and API (the process block in /api/health stays on for everyone).
+	// Soundings' API (the Health page itself, and what is running now on it, are always there,
+	// and so is the process block in /api/health).
 	if (
-		pathname === '/health' ||
-		pathname.startsWith('/health/') ||
-		pathname === '/api/soundings' ||
-		pathname.startsWith('/api/soundings/')
+		(pathname === '/api/soundings' || pathname.startsWith('/api/soundings/')) &&
+		pathname !== '/api/soundings/monitor'
 	)
 		return 'soundings';
 	if (taskSegment?.includes('@') || taskSegment?.toLowerCase().includes('%40')) return 'fleet';

@@ -3,6 +3,7 @@ import type { SectionKey } from '$lib/nav';
 import {
 	Blocks,
 	BookOpen,
+	HeartPulse,
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
@@ -19,6 +20,7 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
 	fleet: ShipWheel,
+	health: HeartPulse,
 	logbook: BookOpen,
 	plugins: Blocks
 };
