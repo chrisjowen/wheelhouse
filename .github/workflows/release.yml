@@ -1,22 +1,22 @@
 name: Release
 
-# Publishes @chrisjowen/wheelhouse to npm when a vX.Y.Z tag is pushed or a
-# GitHub release is published. Authenticates with npm trusted publishing
-# (GitHub OIDC); an NPM_TOKEN repository secret is the fallback. See
-# docs/development.md#releasing.
+# Publishes @chrisjowen/wheelhouse to npm once CI has passed on the commit (it
+# does not re-run the tests): a vX.Y.Z tag on main as that version, under the
+# "latest" dist-tag, and every push to dev as a pre-release of the next minor
+# version (0.42.0-next.<run>) under "next". Authenticates with npm trusted
+# publishing (GitHub OIDC), which is tied to this file's name; an NPM_TOKEN
+# repository secret is the fallback. See docs/development.md#releasing.
 
 on:
   push:
+    branches: [dev]
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
-  release:
-    types: [published]
 
 permissions:
   contents: read
+  actions: read # reading CI's result on the commit
   id-token: write # npm trusted publishing and provenance
 
-# A tag push and its release share one ref: run them one after the other, so
-# the second sees the version already published and skips.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -24,7 +24,6 @@ concurrency:
 jobs:
   publish:
     name: Publish to npm
-    if: github.event_name == 'push' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -43,15 +42,29 @@ jobs:
         run: npm ci
 
       - name: Check the tag matches package.json
-        id: version
+        if: github.ref_type == 'tag'
         env:
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           version="$(node -p "require('./package.json').version")"
           if [ "v$version" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match package.json version $version"
             exit 1
           fi
+
+      # A push to dev publishes the next minor version's pre-release, which npm and
+      # Wheelhouse's own version check both order after the latest release.
+      - name: Set the pre-release version
+        if: github.ref_type == 'branch'
+        run: |
+          # shellcheck disable=SC2016 # a JavaScript template literal, not shell
+          version="$(node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); `${major}.${minor + 1}.0-next.${process.env.GITHUB_RUN_NUMBER}`')"
+          npm version "$version" --no-git-tag-version
+
+      - name: Is this version on npm already
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if npm view "@chrisjowen/wheelhouse@$version" version >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
@@ -59,32 +72,27 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Type-check
+      - name: CI passed on this commit
         if: steps.version.outputs.published == 'false'
-        run: npm run check
-
-      - name: Lint
-        if: steps.version.outputs.published == 'false'
-        run: npm run lint
-
-      - name: Unit tests
-        if: steps.version.outputs.published == 'false'
-        run: npm run test:unit
-
-      - name: Integration tests
-        if: steps.version.outputs.published == 'false'
-        run: npm run test:integration
-
-      - name: Install the package and start the CLI
-        if: steps.version.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tmp="$(mktemp -d)"
-          npm pack --pack-destination "$tmp"
-          npm install -g --prefix "$tmp/prefix" "$tmp"/*.tgz
-          "$tmp/prefix/bin/wheelhouse" --help
-          "$tmp/prefix/bin/wheelhouse" --version
-          "$tmp/prefix/bin/wh-vault" --help
-          "$tmp/prefix/bin/wh-vault" --version
+          # Waits up to 30 minutes for CI on the tagged commit, which a tag pushed
+          # right after its merge may still be running.
+          for _ in $(seq 1 60); do
+            runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion)"
+            if jq -e 'any(.[]; .conclusion == "success")' <<<"$runs" >/dev/null; then
+              echo "CI passed on $GITHUB_SHA."
+              exit 0
+            fi
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' <<<"$runs" >/dev/null; then
+              echo "::error::CI did not pass on $GITHUB_SHA; fix it, and publish a commit whose CI is green."
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::No finished CI run on $GITHUB_SHA after 30 minutes."
+          exit 1
 
       - name: Publish
         if: steps.version.outputs.published == 'false'
@@ -93,7 +101,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # Pre-releases such as 1.2.0-beta.1 go to the "next" dist-tag, not "latest".
+          # Pre-releases such as dev's 1.2.0-next.7 go to the "next" dist-tag, not "latest".
           case "$VERSION" in
             *-*) npm publish --provenance --access public --tag next ;;
             *) npm publish --provenance --access public ;;

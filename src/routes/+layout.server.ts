@@ -1,7 +1,6 @@
 import {
 	currentCrew,
 	currentFleet,
-	getRuntime,
 	currentHealth,
 	currentHeadroom,
 	currentInbox,
@@ -25,11 +24,6 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		fleet: await currentFleet(),
 		// Second mates' display names (Wheelhouse's own config; ids stay as they are).
 		mateNames: await readMateNames(),
-		eventsPaused: features.fleet
-			? await getRuntime().then((r) =>
-					r.configured && r.events ? r.events.view().then((v) => v.settings.paused) : false
-				)
-			: false,
 		health: await currentHealth(),
 		// The header warns, from any page, only when an allowance will run out before it resets.
 		atRisk: (await currentHeadroom()).atRisk,

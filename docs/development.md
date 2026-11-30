@@ -51,7 +51,7 @@ The code is laid out as the spec describes: `src/routes` (UI and API), `src/lib/
 
 ## Previewing Fleet
 
-Fleet's pages (Overview, Remotes, Second mates, Events, Settings → Fleet) talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
+Fleet's pages (Overview, Remotes, Second mates, Knowledge, Events, Settings → Fleet) talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
 
 ```bash
 npm ci
@@ -64,11 +64,11 @@ npm run preview:fleet:stop   # stops it and deletes its directory
 1. Clones the open-source gateway, [chrisjowen/wheelhouse-cloud](https://github.com/chrisjowen/wheelhouse-cloud), into `~/.cache/wheelhouse-preview/` (or fetches it again there) and builds it once per commit.
 2. Starts it on `http://localhost:8811` with its demo (`WHC_DEMO`): Larkspur Market, a made-up company, with a Payments squad and a Data platform team whose Knowledge is already filed, reviews between their ships, remotes and cloud second mates on the gateway's local provisioner, which stands machines in on this computer. Its database is new each start. It listens on this computer only, since its demo signs anyone in with one click.
 3. Makes a demo Firstmate home (the tests' fake Firstmate, its session lock held, so no session starts), and pairs that home's Wheelhouse with the gateway as the demo's Dev Kapoor, approving the pairing with a passkey the preview made for him, as you would on the gateway's pages.
-4. Serves that Wheelhouse with `vite dev` on `127.0.0.1:4390` with the `fleet` flag on, and runs the connector `wheelhouse open` would, so the ship shows online.
+4. Serves that Wheelhouse with `vite dev` on `127.0.0.1:4390` with the `fleet` flag on, and runs the connector `wheelhouse open` would, so the ship shows online. The gateway gives it Dev Kapoor's teams' knowledge (Payments squad, Data platform), which Fleet → Knowledge shows; the connector registers each team with the real `claude` in the preview's own `CLAUDE_CONFIG_DIR` (never yours), as the helper's own `knowledge-mcp` command, so `CLAUDE_CONFIG_DIR=<preview>/claude claude mcp list` there shows them connected.
 
 Everything lives in one directory, `$TMPDIR/wheelhouse-preview-fleet-4390`: the gateway's database, the demo home, and the preview Wheelhouse's config, state, `HOME` and tmux server. The device key stays in a file there, never the Keychain, and nothing reads or changes your own Wheelhouse or its config. A second start while one runs only prints its addresses again.
 
-The gateway asks for a passkey on its own pages, for example to approve a cloud second mate's launch ("Approve on Fleetyard"). The ready message has a **Your passkey** link: sign in there as Dev Kapoor and make a passkey in your browser (the gateway is on `localhost` because browsers make passkeys only for a domain name). Without a browser, `node scripts/preview-fleet.mjs approve <url>` confirms such a page with the preview's own passkey. The demo home's Firstmate is a stand-in, so a launched second mate's machine comes up but Firstmate does not seed it. Events and Fleet chat show as not offered: the gateway does not offer them yet.
+The gateway asks for a passkey on its own pages, for example to approve opening the ship. The ready message has a **Your passkey** link: sign in there as Dev Kapoor and make a passkey in your browser (the gateway is on `localhost` because browsers make passkeys only for a domain name). Without a browser, `node scripts/preview-fleet.mjs approve <url>` confirms such a page with the preview's own passkey. Launching a second mate is coming soon in Wheelhouse, so Fleet → Second mates says so rather than offering Launch; Events, Fleet chat, reviews and the dev portal show as coming soon too.
 
 | Variable                           | Default                                   | Sets                                                                          |
 | ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
@@ -83,11 +83,18 @@ Two previews can run side by side with different ports. `node scripts/preview-fl
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`. One job runs `npm ci`, `npm run check`, `npm run lint`, `npm run test:unit`, and `npm pack --dry-run`, whose `prepack` step runs `npm run build`, so a broken build fails CI too. It then packs the package into a temporary directory, installs the tarball globally into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, so a package that builds but fails to start fails CI. A second job runs `npm run test:integration` alongside it. Both cache npm downloads between runs, and the first also keeps Vitest’s transformed modules (`node_modules/.vitest-cache`).
+`.github/workflows/ci.yml` runs on every pull request and every push to `dev` and `main`, in three parallel jobs. One runs `npm ci`, `npm run check` and `npm run lint` (ESLint keeps its cache in `node_modules/.cache/eslint`, which CI restores between runs). One runs `npm run test:unit` and keeps Vitest’s transformed modules (`node_modules/.vitest-cache`). The third builds once: it packs the package into a temporary directory (its `prepack` step runs `npm run build`, so a broken build fails CI), installs the tarball globally into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, so a package that builds but fails to start fails CI, then runs the integration and smoke tests against that same build. All three cache npm downloads between runs.
 
 ## Releasing
 
-`.github/workflows/release.yml` publishes `@chrisjowen/wheelhouse` to npm when a `vX.Y.Z` tag is pushed or a GitHub release is published. It checks that the tag matches the version in `package.json`, runs the type-check, lint, unit and integration tests, installs the packed tarball into a temporary prefix and runs `wheelhouse --help` and `wheelhouse --version`, then runs `npm publish --provenance --access public`; a pre-release version such as `1.2.0-beta.1` goes to the `next` dist-tag instead of `latest`. A tag push and the release made from it run one after the other, and whichever comes second finds the version already on npm and skips.
+Work lands on `dev`, the default branch, by squash pull request. `main` moves only by promotion or by a hotfix, and releases are tagged on `main`.
+
+`.github/workflows/release.yml` publishes `@chrisjowen/wheelhouse` to npm in two ways, each once CI has passed on the commit (it does not re-run the tests; CI already type-checks, lints, tests and installs the packed tarball):
+
+- **Every push to `dev`** publishes a pre-release of the next minor version, `0.42.0-next.<run>` when `package.json` says `0.41.0`, under the `next` dist-tag. Install it with `npm install -g @chrisjowen/wheelhouse@next`. Wheelhouse's own update check reads `latest` only, so an install that follows `next` updates by running that command again.
+- **A `vX.Y.Z` tag** publishes that version. The tag must match the version in `package.json`. It goes to `latest`, or to `next` for a pre-release such as `1.2.0-beta.1`.
+
+Both run `npm publish --provenance --access public`, and a version already on npm is skipped.
 
 The package ships only `build/` (the web app), `dist/cli.js` (the CLI), `dist/wh-vault.js` (the vault helper), `dist/soundings-probe.js` (Soundings' scan), the bundled `plugins/`, the agent skills in `skills/`, the README and the licence, without source maps. `npm pack --dry-run` lists exactly what would be published.
 
@@ -95,9 +102,12 @@ The package ships only `build/` (the web app), `dist/cli.js` (the CLI), `dist/wh
 
 To release a version:
 
-1. Bump `version` in `package.json` (and `package-lock.json`, for example with `npm version 0.2.0 --no-git-tag-version`), run `npm run gen:operations`, and merge it in a pull request.
-2. Tag the merge commit on `main` and push the tag (`git tag v0.2.0 && git push origin v0.2.0`), or publish a GitHub release with a new `v0.2.0` tag.
-3. If you pushed a tag, publish its GitHub release once the tag's Release run has put the version on npm: `gh release create v0.2.0 --verify-tag --title v0.2.0 --notes "<release notes>"`. The built-in **Released** step of a project's [passage](passages.md#released-and-on-npm) reads GitHub releases, not bare tags. The release starts the workflow again, which finds the version already on npm and skips.
+1. Bump `version` in `package.json` (and `package-lock.json`, for example with `npm version 0.2.0 --no-git-tag-version`), run `npm run gen:operations`, and merge it into `dev` in a pull request.
+2. Promote that commit to `main` with `scripts/promote.sh <sha>` (`--dry-run` shows what would go). It fast-forwards `main` to the exact `dev` commit once CI has passed on it, so `main` stays linear and shares `dev`'s history; without a commit it takes dev's newest one that has passed. It pushes with your own credentials. Promotion happens weekly, and whenever the captain says "ship it".
+3. Tag that commit on `main` and push the tag (`git tag v0.2.0 && git push origin v0.2.0`).
+4. Publish its GitHub release once the tag's Release run has put the version on npm: `gh release create v0.2.0 --verify-tag --title v0.2.0 --notes "<release notes>"`. The built-in **Released** step of a project's [passage](passages.md#released-and-on-npm) reads GitHub releases, not bare tags. Publishing the release does not start the workflow again.
+
+**A hotfix** branches from `main` and goes into `main` by squash pull request, then is released from `main` as above. Afterwards merge `main` back into `dev` with a merge commit (a pull request from `main` into `dev`, merged with "Create a merge commit", never squashed), so `dev` contains `main` again and the next promotion is still a fast-forward. `scripts/promote.sh` refuses to promote until it has.
 
 ### One-time npm setup
 

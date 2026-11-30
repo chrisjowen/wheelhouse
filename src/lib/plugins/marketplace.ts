@@ -11,11 +11,11 @@
  *     "name": "Wheelhouse plugins",
  *     "plugins": [
  *       {
- *         "name": "docket",
- *         "displayName": "Docket",
- *         "description": "A read-only chart of a project's docket.",
- *         "icon": "icons/docket.svg",
- *         "repository": "chrisjowen/docket"
+ *         "name": "improve",
+ *         "displayName": "Improve",
+ *         "description": "An Improvements page with improve's proposals.",
+ *         "icon": "icons/improve.svg",
+ *         "repository": "chrisjowen/improve"
  *       }
  *     ]
  *   }

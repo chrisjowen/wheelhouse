@@ -1,6 +1,6 @@
 {
 	"name": "@chrisjowen/wheelhouse",
-	"version": "0.41.0",
+	"version": "0.43.0",
 	"description": "Talk to Firstmate and watch its AI crew work: a local web app for chat, live progress, previews and review.",
 	"license": "MIT",
 	"repository": {
@@ -50,7 +50,7 @@
 		"prepack": "npm run build && npm run gen:operations",
 		"gen:operations": "node scripts/gen-operations.mjs",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.cli.json",
-		"lint": "prettier --check . && eslint .",
+		"lint": "prettier --check . && eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ .",
 		"format": "prettier --write .",
 		"test": "npm run test:unit",
 		"test:unit": "vitest run --project unit --project dom",

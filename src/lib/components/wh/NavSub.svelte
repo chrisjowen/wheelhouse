@@ -4,7 +4,8 @@
 
 	/**
 	 * A section's own pages, listed under it in the menu (Fleet's). One that cannot open yet
-	 * stays in the list, locked, and leads to where to go first, saying why.
+	 * stays in the list, locked, and leads to where to go first, saying why. One not offered
+	 * yet says Soon.
 	 */
 	let { pages, label }: { pages: SubSection[]; label: string } = $props();
 </script>
@@ -26,7 +27,10 @@
 				>
 			{:else}
 				<a href={p.href} class="nav-subitem" aria-current={p.on ? 'page' : undefined}
-					><span class="flex-1 truncate">{p.label}</span></a
+					><span class="flex-1 truncate">{p.label}</span>{#if p.soon}<span
+							class="shrink-0 font-mono text-[0.6rem] tracking-wide text-muted-foreground uppercase"
+							data-soon="true">Soon</span
+						>{/if}</a
 				>
 			{/if}
 		</li>

@@ -9,7 +9,7 @@
 	import { mateName, mateNameTitle } from '$lib/client/matenames.svelte';
 	import { currentCrew } from '$lib/client/live.svelte';
 	import { hueOf, initials, inPlay } from '$lib/bridge';
-	import { PanelLeftClose, PanelLeftOpen, Plus, Puzzle } from '@lucide/svelte';
+	import { PanelLeftClose, PanelLeftOpen, Puzzle } from '@lucide/svelte';
 	import { sectionIcons as icons } from './navicons';
 
 	/**
@@ -73,18 +73,9 @@
 				: 'this computer';
 
 	let rail = $state(false);
-	// Adding one is Fleet → Second mates' Launch, there while Fleet is on.
-	let fleetArea = $state(false);
+	// No Add here: launching a second mate is coming soon (lib/fleet.ts FLEET_COMING_SOON).
 	onMount(() => {
 		rail = document.documentElement.dataset.nav === 'rail';
-		void fetch('/api/features', { cache: 'no-store' })
-			.then(async (response) =>
-				response.ok ? ((await response.json()) as { enabled?: Record<string, unknown> }) : null
-			)
-			.then((view) => {
-				fleetArea = view?.enabled?.fleet === true;
-			})
-			.catch(() => {});
 	});
 	function toggleRail() {
 		rail = !rail;
@@ -197,16 +188,6 @@
 		<section class="mt-6" aria-labelledby="menu-mates">
 			<div class="flex items-center justify-between px-3 pb-2">
 				<h2 id="menu-mates" class="mono-label">Second mates</h2>
-				{#if fleetArea}
-					<a
-						href="/fleet/mates#launch"
-						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-						aria-label="Add a second mate"
-						title="Add a second mate"
-					>
-						<Plus class="size-4" aria-hidden="true" />
-					</a>
-				{/if}
 			</div>
 			{#if mates.length}
 				<ul class="flex flex-col gap-0.5">

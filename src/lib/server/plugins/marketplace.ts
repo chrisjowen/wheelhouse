@@ -32,6 +32,7 @@ import {
 	type MarketplaceView,
 	type RegistryView
 } from '../../plugins/marketplace';
+import { retiredPlugin } from './retired';
 
 /**
  * The plugin marketplace: which registries to read, keeping a clone of each,
@@ -361,7 +362,9 @@ export class Marketplace {
 			plugins: reads.flatMap((x) => x.plugins)
 		};
 		this.last = read;
-		const { plugins, installed } = notInstalled(read.plugins, await this.deps.known());
+		// A retired plugin (retired.ts) is not offered, whatever a registry lists.
+		const offered = read.plugins.filter((p) => !retiredPlugin(p.repository));
+		const { plugins, installed } = notInstalled(offered, await this.deps.known());
 		return {
 			schema: 'wheelhouse-marketplace.v1',
 			config: { file: cfg.file, error: cfg.error },

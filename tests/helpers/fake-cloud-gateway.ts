@@ -663,6 +663,36 @@ export class DeviceSocket {
 	close(code: number) {
 		this.ws_.close(code);
 	}
+
+	/** Sends `knowledge.access` with these grants (§6.13); returns its ref. */
+	grantKnowledge(grants: Record<string, unknown>[]): string {
+		const ref = randomBytes(8).toString('hex');
+		this.send({ t: 'knowledge.access', ref, schema: 'fleetyard-knowledge.v1', grants });
+		return ref;
+	}
+}
+
+/** A knowledge grant (§6.13) for `team` on the gateway at `origin`, with `token`. */
+export function knowledgeGrant(
+	origin: string,
+	team: string,
+	token: string,
+	o: { scopes?: string[]; now?: number; role?: string } = {}
+): Record<string, unknown> {
+	const now = o.now ?? Date.now();
+	return {
+		team: { slug: team, name: `${team} team`, role: o.role ?? 'member' },
+		mcp: {
+			url: `${origin}/v1/knowledge/mcp/${team}`,
+			transport: 'streamable-http',
+			headers: { authorization: `Bearer ${token}` }
+		},
+		tokenId: `id-${createHash('sha256').update(token).digest('hex').slice(0, 12)}`,
+		scopes: o.scopes ?? ['knowledge:read', 'knowledge:write', 'ontology:propose'],
+		issuedAt: now,
+		expiresAt: now + 3_600_000,
+		refreshAt: now + 1_800_000
+	};
 }
 
 export class FakeGateway {
@@ -708,6 +738,11 @@ export class FakeGateway {
 	fleet: ((deviceId: string) => Record<string, unknown>) | null = null;
 	/** The signed fleet requests it answered, and how. */
 	readonly fleetRequests: { deviceId: string; status: number }[] = [];
+	/**
+	 * Each ship's knowledge grants (§6.13), by device id, sent as `knowledge.access` right after
+	 * `ready` to a connector that asks for `knowledge`; with none set it never takes the feature.
+	 */
+	knowledge: ((deviceId: string) => Record<string, unknown>[]) | null = null;
 	private fleetNonces = new Set<string>();
 	private waiters: ((s: DeviceSocket) => void)[] = [];
 	private wss = new WebSocketServer({ noServer: true });
@@ -963,6 +998,8 @@ export class FakeGateway {
 			this.sockets.push(s);
 			// A gateway with fleets takes `fleet` and tells the ship its version at once (§6.11).
 			const fleet = !!this.fleet && Array.isArray(features) && features.includes('fleet');
+			const knowledge =
+				!!this.knowledge && Array.isArray(features) && features.includes('knowledge');
 			const sealed =
 				!!this.sealedOrigin &&
 				protocol >= 3 &&
@@ -975,7 +1012,11 @@ export class FakeGateway {
 					deviceId: m.deviceId,
 					heartbeatMs: 20000,
 					limits: sealed ? { ...LIMITS, tlsWindow: TLS_WINDOW } : LIMITS,
-					features: [...(fleet ? ['fleet'] : []), ...(sealed ? ['sealed-origin'] : [])],
+					features: [
+						...(fleet ? ['fleet'] : []),
+						...(knowledge ? ['knowledge'] : []),
+						...(sealed ? ['sealed-origin'] : [])
+					],
 					...(sealed
 						? {
 								origin: {
@@ -990,6 +1031,7 @@ export class FakeGateway {
 				const version = (this.fleet!(m.deviceId) as { version?: unknown }).version;
 				ws.send(JSON.stringify({ t: 'fleet.changed', version }));
 			}
+			if (knowledge) s.grantKnowledge(this.knowledge!(m.deviceId));
 			for (const w of this.waiters.splice(0)) w(s);
 		});
 	}

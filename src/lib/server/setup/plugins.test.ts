@@ -31,10 +31,8 @@ describe('the plugins step', () => {
 			])
 		);
 		const installable = list.filter((p) => p.source === 'installable');
-		expect(installable.map((p) => p.repository)).toEqual([
-			'chrisjowen/docket',
-			'chrisjowen/improve'
-		]);
+		// Docket's plugin is retired (Fleet → Knowledge took its place), so it is not suggested.
+		expect(installable.map((p) => p.repository)).toEqual(['chrisjowen/improve']);
 		expect(installable.every((p) => !p.on)).toBe(true);
 	});
 
@@ -43,7 +41,7 @@ describe('the plugins step', () => {
 		const file = JSON.parse(readFileSync(path.join(dir, 'config', 'plugins.json'), 'utf8'));
 		expect(file.plugins['project-links']).toEqual({ enabled: true });
 		expect((await setupPlugins(opts())).find((p) => p.id === 'project-links')?.on).toBe(true);
-		expect(await switchPlugin(opts(), 'docket', true)).toMatchObject({ ok: false });
+		expect(await switchPlugin(opts(), 'improve', true)).toMatchObject({ ok: false });
 	});
 
 	it('shows an installed suggestion as installed', async () => {
@@ -53,8 +51,8 @@ describe('the plugins step', () => {
 			JSON.stringify({
 				schema: 'wheelhouse-installed-plugins.v1',
 				plugins: {
-					docket: {
-						repository: 'chrisjowen/docket',
+					improve: {
+						repository: 'chrisjowen/improve',
 						ref: null,
 						commit: 'abc',
 						version: '1.0.0',
@@ -64,6 +62,6 @@ describe('the plugins step', () => {
 				}
 			})
 		);
-		expect((await setupPlugins(opts())).find((p) => p.id === 'docket')?.on).toBe(true);
+		expect((await setupPlugins(opts())).find((p) => p.id === 'improve')?.on).toBe(true);
 	});
 });

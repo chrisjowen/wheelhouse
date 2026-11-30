@@ -164,7 +164,7 @@ const text = () => document.body.textContent ?? '';
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 describe('Fleet → Second mates', () => {
-	it('shows the cloud second mates with Stop, the rest by count, and Launch', async () => {
+	it('shows the cloud second mates with Stop and the rest by count; Launch is coming soon', () => {
 		server();
 		app = mount(Mates, {
 			target: document.body,
@@ -177,13 +177,13 @@ describe('Fleet → Second mates', () => {
 		expect(q('fleet-mates-others')?.textContent?.replace(/\s+/g, ' ')).toContain(
 			'1 more runs on this computer or your own hosts'
 		);
-		expect(q('fleet-mates-plan')?.textContent).toBe('Larkspur Market · Team plan');
 		expect(q('fleet-switched-off')).toBeNull();
-		// The Add second mate wizard, under this page's own heading rather than its own.
-		expect(document.getElementById('launch')?.textContent).toContain('Launch a second mate');
-		expect(q('add-second-mate')?.tagName).toBe('DIV');
-		await vi.waitFor(() => expect(text()).toContain('Where should it run?'));
-		expect(text()).not.toContain('Crew · Second mates');
+		// The gateway says cloud second mates are on, but launching is not offered yet.
+		expect(q('fleet-mates-coming-soon')?.textContent).toContain('Coming soon');
+		expect(q('fleet-mates-coming-soon')?.textContent).toContain('Launching second mates');
+		expect(q('add-second-mate')).toBeNull();
+		expect(text()).not.toContain('Launch a second mate');
+		expect(text()).not.toContain('Where should it run?');
 	});
 
 	it('stops a cloud second mate only once the captain says so', async () => {
@@ -222,23 +222,20 @@ describe('Fleet → Second mates', () => {
 		expect(q('mate-stop')).toBeNull();
 	});
 
-	it('says who switched cloud second mates off and why, with no Launch, and keeps Stop', () => {
+	it('says Coming soon, not Switched off, when the fleet switched them off, and keeps Stop', () => {
 		server();
 		app = mount(Mates, {
 			target: document.body,
 			props: { data: { membership: company(false) } } as never
 		});
 		flushSync();
-		const card = q('fleet-switched-off');
-		expect(card?.getAttribute('data-reason')).toBe('off_by_team');
-		expect(card?.textContent).toContain('Switched off for Payments squad by Dev Kapoor.');
-		expect(card?.textContent).toContain('“Paused until the AWS budget review on 4 Dec.”');
-		expect(document.getElementById('launch')).toBeNull();
+		expect(q('fleet-switched-off')).toBeNull();
+		expect(q('fleet-mates-coming-soon')).not.toBeNull();
 		expect(q('add-second-mate')).toBeNull();
 		expect(q('mate-stop')).not.toBeNull();
 	});
 
-	it('says what is none yet, and offers Launch', () => {
+	it('with none running, says only that launching is coming soon', () => {
 		server();
 		live.fleet = { ...fleetOf([]), secondMates: [] };
 		app = mount(Mates, {
@@ -246,10 +243,10 @@ describe('Fleet → Second mates', () => {
 			props: { data: { membership: company(true) } } as never
 		});
 		flushSync();
-		expect(q('fleet-mates-none')).not.toBeNull();
+		expect(q('fleet-mates-cloud')).toBeNull();
 		expect(q('fleet-mates-others')).toBeNull();
-		expect(document.getElementById('launch')).not.toBeNull();
-		expect(q('fleet-mates-launch-off')).toBeNull();
+		expect(q('fleet-mates-coming-soon')).not.toBeNull();
+		expect(q('add-second-mate')).toBeNull();
 	});
 });
 
@@ -277,16 +274,22 @@ describe('Fleet → Overview’s Second mates card', () => {
 		expect(card?.textContent).toContain('2 tasks under way');
 	});
 
-	it('is locked with the team’s reason when cloud second mates are off', () => {
-		server();
-		app = mount(Overview, {
-			target: document.body,
-			props: { data: { membership: company(false), relayGateway: null, remote: null } } as never
-		});
-		flushSync();
-		const card = q('fleet-card-mates');
-		expect(card?.getAttribute('data-locked')).toBe('true');
-		expect(card?.textContent).toContain('Paused until the AWS budget review on 4 Dec.');
-		expect(card?.textContent).toContain('off_by_team');
+	it('says Coming soon when none run in the cloud, whatever the fleet says', () => {
+		for (const on of [true, false]) {
+			server();
+			live.fleet = { ...fleetOf([]), secondMates: [mate('harbourmaster')] };
+			app = mount(Overview, {
+				target: document.body,
+				props: { data: { membership: company(on), relayGateway: null, remote: null } } as never
+			});
+			flushSync();
+			const card = q('fleet-card-mates');
+			expect(card?.getAttribute('data-soon')).toBe('true');
+			expect(card?.textContent).toContain('Coming soon');
+			expect(card?.textContent).not.toContain('Launch');
+			unmount(app);
+			app = null;
+			document.body.innerHTML = '';
+		}
 	});
 });

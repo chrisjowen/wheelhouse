@@ -203,11 +203,6 @@
 			</div>
 			<RemoteSessionNotice />
 			<Notices />
-			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet && (live.eventsPaused ?? page.data.eventsPaused)}<a
-					href="/fleet/events"
-					class="block border-b bg-amber-100 px-6 py-2 text-sm text-amber-950"
-					>Events paused · Reminders are held until you resume them in Fleet → Events.</a
-				>{/if}
 			<div class="flex {fixed ? 'min-h-0 flex-1' : ''}">
 				<Sidebar {sections} {decisionsOpen} fill={fixed} />
 				<div

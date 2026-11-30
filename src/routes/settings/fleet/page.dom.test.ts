@@ -54,12 +54,20 @@ const joined: FleetView = {
 			why: null
 		},
 		{
-			key: 'cloud_second_mates',
-			label: 'Cloud second mates',
+			key: 'audit',
+			label: 'Fleet audit log',
 			on: false,
 			reason: 'off_by_org',
 			note: 'Switched off for Larkspur Market by Dev Kapoor.',
-			why: 'Larkspur uses machines in its own AWS account.'
+			why: 'Larkspur keeps its audit trail in its own SIEM.'
+		},
+		{
+			key: 'cloud_second_mates',
+			label: 'Cloud second mates',
+			on: true,
+			reason: null,
+			note: null,
+			why: null
 		},
 		{ key: 'sso', label: 'Single sign-on', on: false, reason: 'not_in_plan', note: '', why: null }
 	],
@@ -191,7 +199,11 @@ describe('Settings → Fleet', () => {
 		const features = document.querySelector('[data-testid="fleet-features"]')!.textContent!;
 		expect(features).toContain('Reach this ship from anywhere');
 		expect(features).toContain('Switched off for Larkspur Market by Dev Kapoor.');
-		expect(features).toContain('Larkspur uses machines in its own AWS account.');
+		expect(features).toContain('Larkspur keeps its audit trail in its own SIEM.');
+		// On at the gateway, but not offered here yet: listed as coming soon, never as on.
+		expect(document.querySelector('[data-testid="fleet-coming-soon-list"]')?.textContent).toContain(
+			'Cloud second mates'
+		);
 		expect(document.querySelector('[data-testid="fleet-not-in-plan"]')?.textContent).toContain(
 			'Single sign-on'
 		);

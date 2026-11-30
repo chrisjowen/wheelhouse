@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Command, InvalidArgumentError } from 'commander';
 import { version } from '../package.json';
 import {
@@ -25,6 +26,7 @@ import { cloudDir, CloudSettings, gatewayOrigin } from '../src/lib/server/cloud/
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
 import { featureSettings } from '../src/lib/server/features';
 import { isInside } from '../src/lib/server/store/store';
+import { bridgeCommand } from './knowledge';
 
 /**
  * `wheelhouse remote …`: reach this machine's Wheelhouse from anywhere through
@@ -577,6 +579,9 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			startedOnly: false,
 			appPort: () => o.port,
 			previewPorts: localPreviewPorts(() => o.port),
+			knowledge: {
+				command: bridgeCommand(() => fileURLToPath(import.meta.url), path.dirname(settings.dir))
+			},
 			log: (line) => deps.log(line)
 		});
 		await service.start();

@@ -22,7 +22,7 @@ One calm page on your own machine to talk to [Firstmate](https://github.com/kunc
    wheelhouse open
    ```
 
-Fleet (remote access, remote second mates, and events and reminders) is an early experimental feature and is off by default. To try it for one launch, run `wheelhouse open --enable fleet`, or enable it in **Settings → Experimental features** to keep the choice. `WHEELHOUSE_ENABLE_FEATURES=fleet` is also accepted. Turning a feature off preserves its existing data; see [Events](docs/events.md) and the [Gateway remote access guide](docs/guide.md#gateway-remote-access).
+Fleet (remote access, remote second mates, your teams' knowledge for Firstmate and its crews, and events and reminders) is an early experimental feature and is off by default. To try it for one launch, run `wheelhouse open --enable fleet`, or enable it in **Settings → Experimental features** to keep the choice. `WHEELHOUSE_ENABLE_FEATURES=fleet` is also accepted. Turning a feature off preserves its existing data; see [Events](docs/events.md) and the [Gateway remote access guide](docs/guide.md#gateway-remote-access).
 
 Wheelhouse opens in your browser at the local URL it prints. Without Firstmate yet, it opens a setup wizard: it gets [Firstmate](https://github.com/kunchenguid/firstmate) in one click (cloning it to `~/firstmate`, or to a new or empty folder you choose, or using the one you have), checks the tools Firstmate needs with Firstmate's own check and installs the safe ones on your say-so, all at once if you like, lets you choose the agent Firstmate runs in (Claude Code, Codex, Pi or Grok, with your subscription or, for Codex and Pi, an API key), installs it and lets you sign in to it on the page, runs Firstmate's own checks, suggests plugins, and starts Firstmate. It remembers where Firstmate is, so `wheelhouse open` finds it from any folder; run it again from **Settings → Setup**. Already have Firstmate? Run `wheelhouse open` inside it.
 
@@ -55,7 +55,7 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
   ![The ship's bell: a question waiting and a pull request gone green, each with a one-click answer](docs/screenshots/bell.png)
 
 - 🎙️ **Live mode.** Turn on **Live** in the Firstmate chat to talk a decision through out loud with a discussion crew member that knows the fleet, while Firstmate keeps the watch. Push to talk (hold Space for 2 seconds over the chat, or the talk button on a phone) or hands-free, with barge-in; diagrams, charts, task cards and pictures in the chat; a Captain's briefing for Firstmate at the end. Browser voices by default, ElevenLabs optional in **Settings → Voice** (key kept in the vault). [Live mode](docs/guide.md).
-- 🕒 **Events and reminders (experimental, part of Fleet, off by default).** Enable Fleet in **Settings → Experimental features**, then use **Fleet → Events** to schedule local reminders and choose what reaches Firstmate through a notify-only event queue. Pause delivery, set batching and inspect the Feed, Rules and Sources. [Events guide](docs/events.md).
+- 🕒 **Events and reminders (coming soon, part of Fleet).** **Fleet → Events** will schedule local reminders and choose what reaches Firstmate through a notify-only event queue; for now the page says it is coming soon. [Events guide](docs/events.md).
 
 - ✅ **Decisions.** Every open decision in one place, like an email inbox: what needs you first, a short summary, its options to pick, or ask about it first.
 

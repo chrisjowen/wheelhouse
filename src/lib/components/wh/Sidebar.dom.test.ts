@@ -94,15 +94,19 @@ describe('the left-hand menu', () => {
 	it('lists Fleet’s pages under it, the one open marked, locked until this ship has joined', () => {
 		open('/fleet/events', 0, { fleet: true }, true);
 		const sub = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a')];
-		expect(sub.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+		const name = (a: HTMLAnchorElement) => a.querySelector('span')?.textContent?.trim();
+		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
 			['Overview', '/fleet'],
 			['Remotes', '/fleet/remotes'],
 			['Second mates', '/fleet/mates'],
+			['Knowledge', '/fleet/knowledge'],
 			['Events', '/fleet/events']
 		]);
-		expect(
-			sub.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent?.trim())
-		).toEqual(['Events']);
+		expect(sub.filter((a) => a.getAttribute('aria-current') === 'page').map(name)).toEqual([
+			'Events'
+		]);
+		// Events is not offered yet: its page says so, and the menu says Soon.
+		expect(sub.filter((a) => a.querySelector('[data-soon]')).map(name)).toEqual(['Events']);
 		// Fleet itself shows where you are, without claiming the page.
 		expect(
 			document.querySelector('aside nav a[href="/fleet"].nav-item')!.getAttribute('aria-current')
@@ -113,7 +117,12 @@ describe('the left-hand menu', () => {
 		const locked = [
 			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
 		];
-		expect(locked.map((a) => a.textContent?.trim())).toEqual(['Remotes', 'Second mates', 'Events']);
+		expect(locked.map((a) => a.textContent?.trim())).toEqual([
+			'Remotes',
+			'Second mates',
+			'Knowledge',
+			'Events'
+		]);
 		for (const a of locked) {
 			expect(a.getAttribute('href')).toBe('/fleet');
 			expect(a.getAttribute('aria-disabled')).toBe('true');
@@ -319,16 +328,11 @@ describe('the left-hand menu', () => {
 		expect(document.querySelector('aside a[href="/second-mates/add"]')).toBeNull();
 	});
 
-	it('sends Add to Fleet → Second mates’ Launch while Fleet is on, and keeps the list', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => Response.json({ enabled: { fleet: true } }))
-		);
-		open();
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		flushSync();
-		expect(document.querySelector('aside a[href="/fleet/mates#launch"]')).not.toBeNull();
+	it('offers no Add second mate, even with Fleet on: launching is coming soon', () => {
+		open('/', 0, { fleet: true }, true);
+		expect(document.querySelector('aside a[href="/fleet/mates#launch"]')).toBeNull();
 		expect(document.querySelector('aside a[href="/second-mates/add"]')).toBeNull();
+		expect(document.querySelector('aside [aria-label="Add a second mate"]')).toBeNull();
 		expect(document.getElementById('menu-mates')?.textContent).toBe('Second mates');
 	});
 
