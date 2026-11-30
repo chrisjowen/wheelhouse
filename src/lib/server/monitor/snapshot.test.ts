@@ -3,6 +3,7 @@ import type { MonitorProc, SessionFile, TmuxWindow } from './parse';
 import { parsePs } from './parse';
 import {
 	MAX_PROGRAMS_PER_SESSION,
+	TOP_PROCESSES,
 	buildSnapshot,
 	descendants,
 	isClaudeCommand,
@@ -280,6 +281,32 @@ describe('programs', () => {
 		expect(big.sessions).toHaveLength(200);
 		expect(big.totals.sessions).toBe(300);
 		expect(big.notes.some((n) => /100 more sessions/.test(n.text))).toBe(true);
+	});
+});
+
+describe('top processes', () => {
+	it('are the busiest by CPU and by memory, masked, each with the session it runs under', () => {
+		const snap = fixtureSnapshot();
+		const byPid = new Map(snap.top.map((p) => [p.pid, p]));
+		// node --test (605) is the busiest by CPU, the first claude (502) holds the most memory.
+		expect([...snap.top].sort((a, b) => b.cpu - a.cpu)[0].pid).toBe(605);
+		expect([...snap.top].sort((a, b) => b.rssKb - a.rssKb)[0].pid).toBe(502);
+		expect(byPid.get(605)!.sessionPid).toBe(602);
+		expect(byPid.get(502)!.sessionPid).toBe(502);
+		expect(byPid.get(1)?.sessionPid ?? null).toBeNull();
+		// No zombie, and no secret.
+		expect(byPid.has(608)).toBe(false);
+		expect(JSON.stringify(snap.top)).not.toMatch(/abc123secret|hunter2|topsecret|ghp_/);
+		expect(snap.totals.processes).toBeGreaterThan(snap.top.length - 1);
+	});
+
+	it('keep at most TOP_PROCESSES by each measure', () => {
+		const procs = Array.from({ length: 100 }, (_, i) =>
+			proc(1000 + i, 1, `job ${i}`, { cpu: i, rssKb: 100 - i })
+		);
+		const snap = buildSnapshot({ now: NOW, procs, sessions: [] });
+		expect(snap.top.length).toBe(TOP_PROCESSES * 2);
+		expect(snap.totals.processes).toBe(100);
 	});
 });
 

@@ -5,6 +5,7 @@ import {
 	type Join,
 	type MonitorAgent,
 	type MonitorNote,
+	type MonitorProcess,
 	type MonitorProgram,
 	type MonitorSession,
 	type MonitorSnapshot,
@@ -23,6 +24,8 @@ import { cleanText, executableName, shortCommand, truncate } from './redact';
 export const MAX_ROWS = 200;
 /** At most this many programs under one session. */
 export const MAX_PROGRAMS_PER_SESSION = 60;
+/** The busiest processes kept for Top processes: this many by CPU, and this many by memory. */
+export const TOP_PROCESSES = 25;
 const MAX_DEPTH = 12;
 /** Firstmate names a worker's tmux window `fm-<task id>`. */
 const AGENT_PREFIX = 'fm-';
@@ -252,8 +255,12 @@ export function buildSnapshot({
 
 	// Programs: everything below each session, except another live session (it has its own).
 	let programBudget = MAX_ROWS;
+	/** Which live session each process runs under (the session's own pid for itself). */
+	const sessionOf = new Map<number, number>();
 	for (const row of sessionRows) {
 		const below = descendants(children, row.pid, { stopAt: liveIds });
+		sessionOf.set(row.pid, row.pid);
+		for (const { pid } of below) sessionOf.set(pid, row.pid);
 		row.programCount = below.length;
 		const shown = below.slice(0, Math.min(MAX_PROGRAMS_PER_SESSION, programBudget));
 		programBudget -= shown.length;
@@ -331,6 +338,28 @@ export function buildSnapshot({
 		});
 	}
 
+	// Top processes: the busiest by CPU and by memory, from every process ps listed.
+	const alive = procs.filter((p) => stateLabel(p.stat) !== 'zombie');
+	const byCpu = [...alive]
+		.sort((a, b) => b.cpu - a.cpu || b.rssKb - a.rssKb)
+		.slice(0, TOP_PROCESSES);
+	const byRss = [...alive]
+		.sort((a, b) => b.rssKb - a.rssKb || b.cpu - a.cpu)
+		.slice(0, TOP_PROCESSES);
+	const top: MonitorProcess[] = [
+		...new Map([...byCpu, ...byRss].map((p) => [p.pid, p])).values()
+	].map((p) => ({
+		pid: p.pid,
+		ppid: p.ppid,
+		name: executableName(p.command),
+		command: shortCommand(p.command),
+		ageSec: p.ageSec,
+		cpu: p.cpu,
+		rssKb: p.rssKb,
+		state: stateLabel(p.stat),
+		sessionPid: sessionOf.get(p.pid) ?? null
+	}));
+
 	sessionRows.sort((a, b) => b.ageSec - a.ageSec || a.pid - b.pid);
 	agentRows.sort((a, b) => a.taskId.localeCompare(b.taskId));
 
@@ -354,10 +383,12 @@ export function buildSnapshot({
 		notes,
 		sessions: sessionsShown,
 		agents: agentsShown,
+		top,
 		totals: {
 			sessions: sessionRows.length,
 			agents: agentRows.length,
-			programs: sessionRows.reduce((n, r) => n + r.programCount, 0)
+			programs: sessionRows.reduce((n, r) => n + r.programCount, 0),
+			processes: alive.length
 		}
 	};
 }

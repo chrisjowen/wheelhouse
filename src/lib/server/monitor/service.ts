@@ -90,7 +90,8 @@ export class MonitorService {
 				],
 				sessions: [],
 				agents: [],
-				totals: { sessions: 0, agents: 0, programs: 0 }
+				top: [],
+				totals: { sessions: 0, agents: 0, programs: 0, processes: 0 }
 			};
 		}
 		this.last = { at: this.now(), value };

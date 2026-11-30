@@ -357,7 +357,8 @@
 		@apply border-b border-transparent px-2.5 py-1.5 text-base font-semibold tracking-[0.1em] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground;
 		font-variant-caps: all-small-caps;
 	}
-	.nav-tab[aria-current='page'] {
+	.nav-tab[aria-current='page'],
+	.nav-tab[aria-selected='true'] {
 		@apply border-gold text-foreground;
 	}
 	/*

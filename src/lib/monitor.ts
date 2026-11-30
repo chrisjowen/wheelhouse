@@ -133,6 +133,24 @@ export interface MonitorProgram {
 	state: string;
 }
 
+/**
+ * One of the busiest processes on this computer (by CPU or by memory), from the same `ps`
+ * read: the Health page's Top processes. Masked like a program.
+ */
+export interface MonitorProcess {
+	pid: number;
+	ppid: number;
+	name: string;
+	/** The command line, masked (server/monitor/redact.ts) and at most 160 characters. */
+	command: string;
+	ageSec: number;
+	cpu: number;
+	rssKb: number;
+	state: string;
+	/** The live Claude session it runs under, by pid; null for anything else. */
+	sessionPid: number | null;
+}
+
 /** One live Claude session. */
 export interface MonitorSession {
 	pid: number;
@@ -207,7 +225,9 @@ export interface MonitorSnapshot {
 	notes: MonitorNote[];
 	sessions: MonitorSession[];
 	agents: MonitorAgent[];
-	totals: { sessions: number; agents: number; programs: number };
+	/** The busiest processes on this computer, by CPU and by memory (see TOP_PROCESSES). */
+	top: MonitorProcess[];
+	totals: { sessions: number; agents: number; programs: number; processes: number };
 }
 
 /* ------------------------------------------------------- plain words */

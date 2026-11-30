@@ -10,11 +10,23 @@ let fetchMock: ReturnType<typeof vi.fn>;
 const respond = (snapshot: MonitorSnapshot) =>
 	vi.fn(async () => new Response(JSON.stringify(snapshot), { status: 200 }));
 
-async function show(snapshot: MonitorSnapshot, props: { longRunningMinutes?: number } = {}) {
+async function show(
+	snapshot: MonitorSnapshot,
+	props: {
+		longRunningMinutes?: number;
+		section?: 'running' | 'processes' | null;
+		ports?: Record<number, number[]>;
+		cpuPercent?: number;
+	} = {}
+) {
 	fetchMock = respond(snapshot);
 	vi.stubGlobal('fetch', fetchMock);
 	app = mount(MonitorPanel, { target: document.body, props });
-	await vi.waitFor(() => expect(document.querySelector('[data-session]')).not.toBeNull());
+	await vi.waitFor(() =>
+		expect(
+			document.querySelector(props.section === 'processes' ? '[data-process]' : '[data-session]')
+		).not.toBeNull()
+	);
 	flushSync();
 }
 
@@ -213,5 +225,47 @@ describe('the Monitor panel', () => {
 		app = mount(MonitorPanel, { target: document.body, props: {} });
 		flushSync();
 		expect(text()).toContain('Reading what is running');
+	});
+
+	it('folds each session’s programs, and the agent’s under its card, with their ports', async () => {
+		await show(fixtureSnapshot(), { ports: { 603: [8080] } });
+		const list = document.querySelector<HTMLDetailsElement>('[data-programs="602"]')!;
+		expect(list.open).toBe(false);
+		expect(list.querySelector('summary')!.textContent).toMatch(/Programs\s*\d+\s*· 1 listening/);
+		const row = list.querySelector('[data-program="603"]')!;
+		expect(row.textContent).toContain(':8080');
+		// The agent window running that session has the same list under its card.
+		const card = document.querySelector('[data-agent="wheelhouse-monitor-plugin"]')!;
+		expect(card.querySelector('[data-programs]')!.textContent).toContain(':8080');
+	});
+
+	it('lists the busiest processes by CPU or memory, the hogs and long-running ones flagged', async () => {
+		await show(fixtureSnapshot(), { section: 'processes', cpuPercent: 80 });
+		expect(document.querySelector('[data-monitor]')).toBeNull();
+		const first = () => document.querySelector('[data-process]')!;
+		expect(first().getAttribute('data-process')).toBe('605');
+		expect(first().textContent).toContain('CPU hog');
+		// 606 (sleep, two days) is a long-running program a session started.
+		[...document.querySelectorAll('button')]
+			.find((b) => b.textContent!.startsWith('Show all'))
+			?.click();
+		flushSync();
+		expect(document.querySelector('[data-process="606"]')!.textContent).toContain('long-running');
+		[...document.querySelectorAll('button')].find((b) => b.textContent === 'By memory')!.click();
+		flushSync();
+		expect(first().getAttribute('data-process')).toBe('502');
+		expect(first().textContent).toContain('Claude session');
+	});
+
+	it('shows nothing, but keeps reading, with no section', async () => {
+		fetchMock = respond(fixtureSnapshot());
+		vi.stubGlobal('fetch', fetchMock);
+		const heard: MonitorSnapshot[] = [];
+		app = mount(MonitorPanel, {
+			target: document.body,
+			props: { section: null, onsnapshot: (s: MonitorSnapshot) => heard.push(s) }
+		});
+		await vi.waitFor(() => expect(heard.length).toBe(1));
+		expect(document.body.textContent!.trim()).toBe('');
 	});
 });

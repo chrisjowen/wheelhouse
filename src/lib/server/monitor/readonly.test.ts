@@ -26,7 +26,12 @@ describe('the Monitor is read-only', () => {
 			'service.ts',
 			'snapshot.ts'
 		]);
-		expect(page.map((f) => f.name).sort()).toEqual(['JoinCopy.svelte', 'MonitorPanel.svelte']);
+		expect(page.map((f) => f.name).sort()).toEqual([
+			'JoinCopy.svelte',
+			'MonitorPanel.svelte',
+			'ProgramList.svelte',
+			'TopProcesses.svelte'
+		]);
 	});
 
 	it('never writes, removes, signals, shells out or reaches the network on the server', () => {
