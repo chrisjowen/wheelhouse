@@ -3,13 +3,13 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
 
-# Superseded pull-request runs are cancelled; a run on main always finishes, because
-# release.yml publishes a tag only after CI has passed on its commit.
+# Superseded pull-request runs are cancelled; a run on dev or main always finishes, because
+# release.yml publishes a dev push or a tag only after CI has passed on its commit.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
