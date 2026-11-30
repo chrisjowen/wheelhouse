@@ -3,14 +3,12 @@ import {
 	currentMessages,
 	getRuntime,
 	unconfiguredFleet,
-	unconfiguredHealth,
-	withoutRemoteSecondMates
+	unconfiguredHealth
 } from '$lib/server/runtime';
 import type { CollectorEvent } from '$lib/server/collector/collector';
 import type { BellEvent } from '$lib/server/bell/bell';
 import { serverInstance } from '$lib/server/session';
-import { featureSettings } from '$lib/server/features';
-import type { FleetView, ShipAlert } from '$lib/types';
+import type { ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
 import type { RequestHandler } from './$types';
 import { streamOpened } from '$lib/server/soundings/counters';
@@ -27,19 +25,16 @@ type StreamEvent =
 /**
  * Each pushed event's data, serialised once for every open stream rather than
  * once per stream (the fleet alone is tens of KB), keyed by the data object
- * pushed: as is, and without remote second mates.
+ * pushed.
  */
 const serialized = new WeakMap<object, string>();
-const serializedLocal = new WeakMap<object, string>();
 
-function eventData(e: StreamEvent, remotesEnabled: boolean): string {
+function eventData(e: StreamEvent): string {
 	if (typeof e.data !== 'object' || e.data === null) return JSON.stringify(e.data);
-	const local = e.type === 'fleet' && !remotesEnabled;
-	const cache = local ? serializedLocal : serialized;
-	let s = cache.get(e.data);
+	let s = serialized.get(e.data);
 	if (s === undefined) {
-		s = JSON.stringify(local ? withoutRemoteSecondMates(e.data as FleetView) : e.data);
-		cache.set(e.data, s);
+		s = JSON.stringify(e.data);
+		serialized.set(e.data, s);
 	}
 	return s;
 }
@@ -56,7 +51,6 @@ function eventData(e: StreamEvent, remotesEnabled: boolean): string {
  */
 export const GET: RequestHandler = async ({ request }) => {
 	const runtime = await getRuntime();
-	const remotesEnabled = (await featureSettings()).fleet;
 	const messages = await currentMessages();
 	const crew = await currentCrew();
 	const encoder = new TextEncoder();
@@ -76,7 +70,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				}
 			};
 			const event = (e: StreamEvent) => {
-				send(`event: ${e.type}\ndata: ${eventData(e, remotesEnabled)}\n\n`);
+				send(`event: ${e.type}\ndata: ${eventData(e)}\n\n`);
 			};
 
 			send('retry: 3000\n\n');

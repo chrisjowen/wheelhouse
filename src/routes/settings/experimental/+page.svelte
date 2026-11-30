@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SESSION_HEADER } from '$lib/client/messages';
 	import { untrack } from 'svelte';
@@ -34,11 +33,8 @@
 			if (!response.ok || !body.saved)
 				throw new Error(body.message ?? 'Could not save this setting.');
 			saved = body.saved;
-			// Fleet's menu item comes from the page data: refresh it.
-			if (feature === 'fleet') await invalidateAll();
-			message = body.restartRequired
-				? `Saved. ${feature === 'fleet' ? `Fleet is ${enabled ? 'in the menu, with Remotes, Second mates and Events' : 'off'}. ` : ''}Wheelhouse is restarting to apply the change.`
-				: feature === 'automaticProviderSwitching'
+			message =
+				feature === 'automaticProviderSwitching'
 					? 'Saved. Automatic provider switching is updated immediately.'
 					: 'Saved. Restart Wheelhouse to apply the change.';
 		} catch (error) {
@@ -57,13 +53,12 @@
 		<SettingsNav />
 		<h1 class="mt-6 text-2xl">Experimental features</h1>
 		<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-			Experimental features are early and may change while their design is being worked out. They
-			are off by default. Automatic provider switching is on by default and can be disabled here.
-			Live mode, live review sessions and chat lanes are now part of Wheelhouse, always on.
+			Automatic provider switching is on by default and can be disabled here. Fleet, live mode, live
+			review sessions and chat lanes are now part of Wheelhouse, always on.
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">
-			{#each [{ id: 'fleet' as const, title: 'Fleet', detail: 'One Fleet item in the menu for everything beyond this computer: joining a fleet, what this ship may use there (and who switched anything off, and why), Fleet → Remotes (Cloud and Fleetyard pairing, remote access through a gateway, and remote second-mate connections), Fleet → Second mates (launch, see and stop second mates on cloud machines and Fleetyard or gateway machines) and Fleet → Events (local reminders and the Firstmate events connection). More of what a fleet gives (your team’s knowledge, reviews between ships and team chat) joins it in stages.' }, { id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }] as feature (feature.id)}
+			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }] as feature (feature.id)}
 				<label class="flex cursor-pointer items-start gap-4 p-4">
 					<input
 						class="mt-1 size-4 accent-primary"

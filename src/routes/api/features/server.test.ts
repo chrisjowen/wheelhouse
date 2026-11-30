@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { REMOTES_LOCAL_ONLY } from '$lib/server/cloud/remote';
 import { GET, POST } from './+server';
 
 let configDir = '';
@@ -33,7 +32,7 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('/api/features', () => {
-	const DEFAULTS = { fleet: false, soundings: true, automaticProviderSwitching: true };
+	const DEFAULTS = { soundings: true, automaticProviderSwitching: true };
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
 		expect(await (await GET({} as never)).json()).toEqual({ saved: DEFAULTS, enabled: DEFAULTS });
@@ -44,13 +43,16 @@ describe('/api/features', () => {
 		expect(firstBody.saved).toEqual({ ...DEFAULTS, soundings: false });
 		expect(firstBody.enabled).toEqual({ ...DEFAULTS, soundings: false });
 
-		const second = await post({ feature: 'fleet', enabled: true });
-		expect((await second.json()).saved).toEqual({ ...DEFAULTS, fleet: true, soundings: false });
+		const second = await post({ feature: 'automaticProviderSwitching', enabled: false });
+		const secondBody = await second.json();
+		expect(secondBody.saved).toEqual({ soundings: false, automaticProviderSwitching: false });
+		expect(secondBody.restartRequired).toBe(false);
 	});
 
 	it('rejects unknown feature names, the flags now part of Wheelhouse or Fleet, and non-boolean values', async () => {
 		expect((await post({ feature: 'unknown', enabled: true })).status).toBe(400);
 		for (const feature of [
+			'fleet',
 			'events',
 			'remotes',
 			'hosted-second-mates',
@@ -59,19 +61,7 @@ describe('/api/features', () => {
 			'livereview'
 		])
 			expect((await post({ feature, enabled: true })).status, feature).toBe(400);
-		expect((await post({ feature: 'fleet', enabled: 'yes' })).status).toBe(400);
-	});
-
-	it('refuses to change Fleet, which carries remote access, through the relay', async () => {
-		const relayed = { 'x-wheelhouse-remote': '1' };
-		const refused = await post({ feature: 'fleet', enabled: true }, relayed);
-		expect(refused.status).toBe(403);
-		expect((await refused.json()).message).toBe(REMOTES_LOCAL_ONLY);
-		expect((await (await GET({} as never)).json()).saved).toEqual(DEFAULTS);
-
-		const soundings = await post({ feature: 'soundings', enabled: false }, relayed);
-		expect(soundings.status).toBe(200);
-		expect((await soundings.json()).saved).toEqual({ ...DEFAULTS, soundings: false });
+		expect((await post({ feature: 'soundings', enabled: 'yes' })).status).toBe(400);
 	});
 
 	it('changes automatic switching immediately without requesting a restart', async () => {

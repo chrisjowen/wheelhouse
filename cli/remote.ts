@@ -24,7 +24,6 @@ import { fingerprint, newDeviceKey, type DeviceKey } from '../src/lib/server/clo
 import { CloudService } from '../src/lib/server/cloud/service';
 import { cloudDir, CloudSettings, gatewayOrigin } from '../src/lib/server/cloud/settings';
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
-import { featureSettings } from '../src/lib/server/features';
 import { isInside } from '../src/lib/server/store/store';
 import { bridgeCommand } from './knowledge';
 
@@ -317,12 +316,6 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	const settingsFor = async (c: Command): Promise<CloudSettings | null> => {
 		const dir = c.optsWithGlobals().configDir as string | undefined;
 		const configDir = dir ? path.resolve(dir) : defaultConfigDir(deps.env);
-		if (!(await featureSettings(deps.env, configDir)).fleet) {
-			fail(
-				'remote features are disabled. Enable Fleet in Settings → Experimental features or set WHEELHOUSE_ENABLE_FEATURES=fleet.'
-			);
-			return null;
-		}
 		const found = resolveInstall({ cwd: process.cwd(), env: deps.env });
 		if (found.ok && isInside(configDir, found.install.homeDir)) {
 			fail(

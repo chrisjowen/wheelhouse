@@ -93,8 +93,8 @@ Options:
                             $WHEELHOUSE_PREVIEW_URL, else /_p/{port} with the preview proxy on, else
                             Gitpod's or Codespaces' own, detected)
   --no-browser              do not open the browser
-  --enable <features>       turn features on for this launch: fleet, soundings (Soundings is on
-                            unless switched off)
+  --enable <features>       turn features on for this launch: soundings (Soundings is on unless
+                            switched off)
   --gateway <url>           register this Wheelhouse with a Gateway (default: the saved profile,
                             else https://fleetyard.io; requires Fleet enabled)
   --harness <name>          Firstmate tool: claude, codex, opencode, pi, grok (default: environment,
@@ -1068,9 +1068,9 @@ Options:
 | `/api/wheelhouse/restart` | GET, POST | agent token (served by the `wheelhouse` watcher, not the app; `wheelhouse restart` calls it) |
 | `/_p/<port>/…` | any, and WebSockets | read: the preview on `127.0.0.1:<port>`, sandboxed, only while `--preview-proxy on` (`$WHEELHOUSE_PREVIEW_PROXY`), and only for a port Wheelhouse shows or `--preview-ports` names, never its own (served by the server's preview proxy, not the app) |
 | `/api/apps/[op]` | POST | captain only |
-| `/api/cloud` | GET | read (experimental: fleet) |
-| `/api/cloud` | POST | captain only (experimental: fleet) |
-| `/api/cloud/previews` | GET | read (experimental: fleet) |
+| `/api/cloud` | GET | read |
+| `/api/cloud` | POST | captain only |
+| `/api/cloud/previews` | GET | read |
 | `/api/crew` | GET | read |
 | `/api/crew` | POST | page only |
 | `/api/crew/messages` | POST | page only |
@@ -1150,8 +1150,8 @@ Options:
 | `/api/projects/[id]/passage/test` | POST | captain only |
 | `/api/quota-keys` | GET | read |
 | `/api/quota-keys` | POST | page only |
-| `/api/second-mate-setup` | GET | read (experimental: fleet) |
-| `/api/second-mate-setup` | POST | captain only (experimental: fleet) |
+| `/api/second-mate-setup` | GET | read |
+| `/api/second-mate-setup` | POST | captain only |
 | `/api/second-mates/[id]/link` | GET | read |
 | `/api/second-mates/[id]/link` | POST | captain only |
 | `/api/second-mates/[id]/name` | GET | read |
@@ -1182,8 +1182,8 @@ Options:
 | `/api/voice` | POST | page only |
 | `/api/voice/hear` | POST | page only |
 | `/api/voice/speak` | POST | page only |
-| `/api/wh-events` | GET | read (experimental: fleet) |
-| `/api/wh-events` | POST | page only (experimental: fleet) |
+| `/api/wh-events` | GET | read |
+| `/api/wh-events` | POST | page only |
 | `/api/wheelhouse/source` | POST | agent token |
 | `/api/wheelhouse/update` | GET | read |
 | `/api/wheelhouse/update` | POST | agent token |

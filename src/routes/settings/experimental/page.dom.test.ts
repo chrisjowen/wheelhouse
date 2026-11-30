@@ -1,7 +1,6 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(async () => {}) }));
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'token' },
@@ -29,13 +28,13 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers only Fleet and automatic switching: the rest is part of Wheelhouse now, and Soundings is on the Health page', () => {
+	it('offers only automatic switching: Fleet and the rest are part of Wheelhouse now, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
 				data: {
-					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
-					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
@@ -43,8 +42,9 @@ describe('Settings → Experimental features', () => {
 			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
 				i.getAttribute('aria-label')
 			)
-		).toEqual(['Enable Fleet', 'Enable Automatic provider switching']);
+		).toEqual(['Enable Automatic provider switching']);
 		for (const gone of [
+			'Fleet',
 			'Remote access',
 			'Events and reminders',
 			'Hosted second mates',
@@ -53,60 +53,31 @@ describe('Settings → Experimental features', () => {
 			'Live mode'
 		])
 			expect(checkbox(gone)).toBeNull();
+		expect(document.body.textContent).toContain('Fleet, live mode');
 	});
 
-	it('puts a refused Fleet change back to its saved value and shows why', async () => {
+	it('puts a refused change back to its saved value and shows why', async () => {
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () => Response.json({ message: 'Only on this computer.' }, { status: 403 }))
+			vi.fn(async () => Response.json({ message: 'Could not save.' }, { status: 500 }))
 		);
 		app = mount(Page, {
 			target: document.body,
 			props: {
 				data: {
-					saved: { fleet: true, soundings: false, automaticProviderSwitching: true },
-					enabled: { fleet: true, soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
-		const fleet = checkbox('Fleet');
-		expect(fleet.checked).toBe(true);
+		const switching = checkbox('Automatic provider switching');
+		expect(switching.checked).toBe(true);
 
-		fleet.click();
+		switching.click();
 		await settle();
 
-		expect(fleet.checked).toBe(true);
-		expect(document.querySelector('[role="alert"]')?.textContent).toBe('Only on this computer.');
-	});
-
-	it('keeps a successful change ticked', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () =>
-				Response.json({
-					saved: { fleet: true, soundings: false, automaticProviderSwitching: true },
-					restartRequired: true
-				})
-			)
-		);
-		app = mount(Page, {
-			target: document.body,
-			props: {
-				data: {
-					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
-					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
-				}
-			} as never
-		});
-		const fleet = checkbox('Fleet');
-
-		fleet.click();
-		await settle();
-
-		expect(fleet.checked).toBe(true);
-		expect(document.querySelector('[role="status"]')?.textContent).toContain(
-			'Fleet is in the menu, with Remotes, Second mates and Events'
-		);
+		expect(switching.checked).toBe(true);
+		expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not save.');
 	});
 
 	it('changes automatic switching immediately without restarting Wheelhouse', async () => {
@@ -116,7 +87,7 @@ describe('Settings → Experimental features', () => {
 				enabled: false
 			});
 			return Response.json({
-				saved: { fleet: false, soundings: false, automaticProviderSwitching: false },
+				saved: { soundings: false, automaticProviderSwitching: false },
 				restartRequired: false
 			});
 		});
@@ -125,8 +96,8 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: { fleet: false, soundings: false, automaticProviderSwitching: true },
-					enabled: { fleet: false, soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});

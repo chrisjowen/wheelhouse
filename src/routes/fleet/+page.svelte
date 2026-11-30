@@ -180,7 +180,7 @@
 			</ul>
 		</section>
 	</div>
-	<FleetPanel {view} admin onchange={(v) => (fresh = v)} />
+	<FleetPanel {view} onchange={(v) => (fresh = v)} />
 {:else}
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div class="min-w-0">
@@ -304,7 +304,7 @@
 		</section>
 	{/if}
 
-	<FleetPanel {view} admin onchange={(v) => (fresh = v)} />
+	<FleetPanel {view} onchange={(v) => (fresh = v)} />
 {/if}
 
 {#snippet locked(

@@ -70,8 +70,7 @@ import { upgradeCommand } from './upgrade';
  * see src/lib/server/restart.ts), on the same port, so `--port 0` keeps its address.
  *
  * The watcher also runs Wheelhouse Cloud's connector (cli/remote.ts), but only
- * while the experimental `fleet` feature is enabled (src/lib/server/features.ts)
- * and once the captain starts remote access in Fleet → Remotes (and while this
+ * once the captain starts remote access in Fleet → Remotes (and while this
  * machine is paired), so the connection to the gateway outlives a server
  * restart. Opening Wheelhouse never starts it: a Start left on resumes when
  * Wheelhouse opens again, until the captain stops it.
@@ -338,13 +337,6 @@ async function open(opts: OpenOptions): Promise<void> {
 
 	let cli = fileURLToPath(import.meta.url);
 	let serverPort = opts.port;
-	// Off until the Fleet feature is enabled and remote access is started.
-	if (opts.gateway !== undefined && !featureState.fleet) {
-		console.error(
-			'wheelhouse: remote features are disabled. Enable Fleet in Settings → Experimental features or use --enable fleet.'
-		);
-		process.exit(1);
-	}
 	const cloudSettings = new CloudSettings(cloudDir(configDir), cloudKeychain());
 	if (opts.gateway !== undefined) {
 		const registration = await registerOpenGateway(cloudSettings, opts.gateway);
@@ -381,24 +373,11 @@ async function open(opts: OpenOptions): Promise<void> {
 				env: { ...process.env, WHEELHOUSE_RESTARTED: restart ? '1' : '0' },
 				stdio: ['ignore', 'inherit', 'inherit', 'ipc']
 			});
-			child.on('message', (message) => {
-				if (
-					typeof message !== 'object' ||
-					message === null ||
-					(message as { type?: unknown }).type !== 'features-changed'
-				)
-					return;
-				void featureSettings(process.env, configDir).then((flags) =>
-					flags.fleet ? cloud.start() : cloud.stop()
-				);
-			});
 			return child;
 		},
 		onReady: (port) => {
 			serverPort = port;
-			void featureSettings(process.env, configDir).then((flags) =>
-				flags.fleet ? cloud.start() : cloud.stop()
-			);
+			void cloud.start();
 			const url = `http://${openHost(bind)}:${port}/${setup ? 'setup' : ''}`;
 			console.log(`Wheelhouse is listening on ${url}`);
 			console.log('Press Ctrl+C to close Wheelhouse. Firstmate and its crew keep running.');

@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { REMOTES_LOCAL_ONLY, viaRelay } from '$lib/server/cloud/remote';
 import { defaultConfigDir } from '$lib/server/plugins/config';
 import {
 	FEATURE_FLAGS,
@@ -10,7 +9,6 @@ import {
 	type FeatureFlag
 } from '$lib/server/features';
 import { NO_STORE, readJson } from '$lib/server/http';
-import { restartSoon } from '$lib/server/restart';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async () =>
@@ -38,10 +36,6 @@ export const POST: RequestHandler = async ({ request }) => {
 			{ status: 400, headers: NO_STORE }
 		);
 	}
-	// Fleet carries remote access: it is switched only on this machine, never through the gateway.
-	if (feature === 'fleet' && viaRelay(request)) {
-		return json({ message: REMOTES_LOCAL_ONLY }, { status: 403, headers: NO_STORE });
-	}
 	const saved = await readSavedFeatures(defaultConfigDir(process.env));
 	saved[feature as FeatureFlag] = enabled;
 	try {
@@ -49,10 +43,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	} catch (error) {
 		return json({ message: (error as Error).message }, { status: 500, headers: NO_STORE });
 	}
-	// Soundings looks at its flag every minute, and its page on each load. Fleet starts and stops
-	// remote access and events, which a restart applies.
-	const restartRequired =
-		feature === 'automaticProviderSwitching' || feature === 'soundings' ? false : restartSoon();
-	if (restartRequired) process.send?.({ type: 'features-changed' });
-	return json({ saved, enabled: await featureSettings(), restartRequired }, { headers: NO_STORE });
+	// Soundings looks at its flag every minute, and its page on each load; provider switching at
+	// once: neither needs a restart.
+	return json(
+		{ saved, enabled: await featureSettings(), restartRequired: false },
+		{ headers: NO_STORE }
+	);
 };

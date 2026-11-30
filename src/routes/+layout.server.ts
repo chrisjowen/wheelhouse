@@ -40,16 +40,14 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		// The plugin that is the review surface, which stands in for the preview helper and board links.
 		reviewSurface: await currentReviewSurface(),
 		// Set when the page came through Wheelhouse Cloud: where previews on this machine open for it.
-		remote: features.fleet ? remoteView(request) : null,
+		remote: remoteView(request),
 		// This ship has joined a fleet through a gateway (it is paired there), which Fleet's pages
 		// other than its Overview reach through: until then the menu shows them locked.
-		fleetJoined: features.fleet
-			? viaRelay(request) || !!(await cloudSettings().read()).settings.device
-			: false,
+		fleetJoined: viaRelay(request) || !!(await cloudSettings().read()).settings.device,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.
-		fleetyard: features.fleet ? await fleetyardLink(request) : null,
+		fleetyard: await fleetyardLink(request),
 		// Issued only to pages Wheelhouse serves; mutating requests must echo it.
 		sessionToken: sessionToken()
 	};

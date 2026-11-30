@@ -288,10 +288,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	);
 	const passages = await createPassages(install, env);
 	const bell = new ShipsBell();
-	const flags = await featureSettings(env);
-	const events = flags.fleet
-		? await EventsService.open(defaultConfigDir(env), install.homeDir)
-		: null;
+	const events = await EventsService.open(defaultConfigDir(env), install.homeDir);
 	events?.start((reason) =>
 		bell.ring({
 			id: `events-paused:${Date.now()}`,
@@ -304,16 +301,14 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			actions: [{ kind: 'open', label: 'Open Sources', href: '/fleet/events', external: false }]
 		})
 	);
-	const eventsConnection = flags.fleet
-		? new EventsConnection(
-				install,
-				events?.store
-					? path.dirname(events.store.outbox)
-					: path.join(defaultConfigDir(env), 'events-disabled'),
-				path.resolve(bundledPluginsDir(env), '..', 'firstmate-extension'),
-				env
-			)
-		: null;
+	const eventsConnection = new EventsConnection(
+		install,
+		events.store
+			? path.dirname(events.store.outbox)
+			: path.join(defaultConfigDir(env), 'events-disabled'),
+		path.resolve(bundledPluginsDir(env), '..', 'firstmate-extension'),
+		env
+	);
 	const collector = new Collector({
 		adapter,
 		compatibility,
@@ -571,11 +566,9 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	// projects and plugins.json edits made outside Wheelhouse; MaterialSync syncs only on a change.
 	collector.subscribe((e) => {
 		if (e.type !== 'fleet') return;
-		if (flags.fleet) {
-			mateTasks.retain();
-			void mateTasks.refresh().catch(() => {});
-			mateLinks.refresh(e.data.secondMates);
-		}
+		mateTasks.retain();
+		void mateTasks.refresh().catch(() => {});
+		mateLinks.refresh(e.data.secondMates);
 		if (!e.data.collectedAt) return;
 		void skill.sync().catch(() => {});
 	});
@@ -1109,21 +1102,10 @@ export function unconfiguredFleet(error: string): FleetView {
 	};
 }
 
-export function withoutRemoteSecondMates(fleet: FleetView): FleetView {
-	return {
-		...fleet,
-		secondMates: [],
-		secondMatesOmitted: 0,
-		tasks: fleet.tasks.filter((task) => !task.secondMate)
-	};
-}
-
 export async function currentFleet(): Promise<FleetView> {
 	const r = await getRuntime();
 	if (!r.configured) return unconfiguredFleet(r.error);
-	return (await featureSettings()).fleet
-		? r.collector.getFleet()
-		: withoutRemoteSecondMates(r.collector.getFleet());
+	return r.collector.getFleet();
 }
 
 export async function currentHealth(): Promise<Health> {
@@ -1533,10 +1515,7 @@ export async function currentPullRequestTabs(): Promise<PullRequestTabs> {
 export async function currentInbox(): Promise<InboxView> {
 	const r = await getRuntime();
 	if (!r.configured) return unavailableInbox(r.error);
-	const inbox = await r.inbox.view();
-	return (await featureSettings()).fleet
-		? inbox
-		: { ...inbox, cards: inbox.cards.filter((card) => !card.secondMate) };
+	return r.inbox.view();
 }
 
 /** A preview checked within this long still counts as one Wheelhouse shows. */

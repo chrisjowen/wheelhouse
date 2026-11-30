@@ -3,31 +3,21 @@
 	import { fleetAction, readFleet } from '$lib/client/fleet';
 	import { poll } from '$lib/console';
 	import { DEFAULT_GATEWAY } from '$lib/cloud';
-	import type { FleetGatewayView, FleetState, FleetView } from '$lib/fleet';
+	import type { FleetGatewayView, FleetView } from '$lib/fleet';
 	import { Button } from '$lib/components/ui/button';
-	import FleetFacts from './FleetFacts.svelte';
-	import FleetPairing from './FleetPairing.svelte';
-	import FleetFeatures from './FleetFeatures.svelte';
 
 	/**
-	 * Settings → Fleet: join a fleet by pairing this ship with the gateway in
-	 * use, then see which fleet it is in, the captain's role there and what the
-	 * gateway says this ship may use, with why anything is off; and leave.
-	 * Below, the saved gateways (Fleetyard, one the captain hosts, one for
-	 * testing): add, edit, remove, and switch which one this ship uses, after a
-	 * confirmation. Joining leaves remote access off until it is started on the
-	 * Remotes page. Only on this machine, never through the gateway.
-	 *
-	 * While the experimental `fleet` flag is on, joining and the fleet itself are
-	 * Fleet → Overview's, which shows this below them (`admin`): the gateways, and leaving.
+	 * The saved gateways (Fleetyard, one the captain hosts, one for testing):
+	 * add, edit, remove, and switch which one this ship uses, after a
+	 * confirmation; and leaving the fleet. Joining and the fleet itself are
+	 * Fleet → Overview's, which shows this below them; Settings → Fleet shows it
+	 * too. Only on this machine, never through the gateway.
 	 */
 	let {
 		view: initial,
-		admin = false,
 		onchange
 	}: {
 		view: FleetView;
-		admin?: boolean;
 		/** Told each new view after an action here, for a page that shows the fleet too. */
 		onchange?: (view: FleetView) => void;
 	} = $props();
@@ -42,25 +32,11 @@
 	let asking = $state<{ id: string; what: 'switch' | 'remove' } | null>(null);
 	let error = $state('');
 	let note = $state('');
-	let now = $state(Date.now());
 
 	const current = $derived(view.gateways.find((g) => g.active) ?? null);
 	const pairing = $derived(view.pairing && !view.pairing.error ? view.pairing : null);
-	const host = (url: string) => URL.parse(url)?.host ?? url;
-
-	const STATE: Record<FleetState, { dot: string; label: string }> = {
-		'not-joined': { dot: 'bg-muted-foreground', label: 'Not in a fleet' },
-		joined: { dot: 'bg-success', label: 'In a fleet' },
-		'no-fleets': { dot: 'bg-muted-foreground', label: 'Paired' },
-		refused: { dot: 'bg-danger', label: 'Not allowed' },
-		unknown: { dot: 'bg-warning', label: 'Paired, checking' }
-	};
-	const st = $derived(
-		pairing ? { dot: 'bg-warning', label: 'Waiting for approval' } : STATE[view.state]
-	);
 
 	async function read() {
-		now = Date.now();
 		// Keep the last view when it could not be asked; the next look may work.
 		fresh = (await readFleet()) ?? fresh;
 	}
@@ -74,7 +50,6 @@
 			fresh = acted.view;
 			onchange?.(acted.view);
 		}
-		now = Date.now();
 		error = acted.error;
 		note = acted.note;
 		if (acted.ok) {
@@ -252,108 +227,13 @@
 	</ul>
 </section>
 
-{#if admin}
-	{#if view.state !== 'not-joined'}
-		<section class="mt-6 rounded-lg border bg-card" aria-label="Leave the fleet">
-			{@render problems()}
-			{@render leave()}
-		</section>
-	{:else if error || note}
-		<section class="mt-6 rounded-lg border bg-card">{@render problems()}</section>
-	{/if}
-{:else}
-	<section class="mt-6 rounded-lg border bg-card" aria-labelledby="fleet-title">
-		<header class="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-			<div class="min-w-0">
-				<h2 id="fleet-title" class="font-display text-lg font-semibold">
-					{view.fleet
-						? view.fleet.name
-						: view.state === 'not-joined'
-							? 'Join a fleet'
-							: 'This ship'}
-				</h2>
-				<p class="flex items-center gap-2 text-sm" data-state={pairing ? 'pairing' : view.state}>
-					<span class="size-2 shrink-0 rounded-full {st.dot}" aria-hidden="true"></span>
-					<span class="font-medium" data-testid="fleet-state">{st.label}</span>
-				</p>
-			</div>
-			{#if view.state !== 'not-joined'}
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={busy !== null}
-					onclick={() => act('check')}
-					data-testid="fleet-check">{busy === 'check' ? 'Checking…' : 'Check now'}</Button
-				>
-			{/if}
-		</header>
-
-		<div class="divide-y">
-			{#if view.state === 'not-joined'}
-				<div class="grid gap-4 px-4 py-4">
-					<p class="text-sm" data-testid="fleet-through">
-						Through <span class="font-medium">{current?.name ?? host(view.gateway)}</span>
-						<span class="text-muted-foreground">· {host(view.gateway)}</span>
-					</p>
-					<div class="flex flex-wrap items-center gap-2">
-						{#if pairing}
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={busy !== null}
-								onclick={() => act('cancel')}>Cancel</Button
-							>
-						{:else}
-							<Button
-								size="sm"
-								disabled={busy !== null}
-								onclick={() => act('join')}
-								data-testid="fleet-join">{busy === 'join' ? 'Joining…' : 'Join'}</Button
-							>
-						{/if}
-					</div>
-					<p class="max-w-prose text-xs text-muted-foreground">
-						You sign in on the gateway and approve this ship with your passkey. Joining reaches
-						nothing from outside: remote access stays off until you start it. To join through
-						another gateway, switch to it above.
-					</p>
-				</div>
-			{/if}
-
-			{#if pairing}
-				<div class="px-4 py-4"><FleetPairing {pairing} /></div>
-			{/if}
-
-			{#if view.state !== 'not-joined'}
-				<div class="px-4 py-4"><FleetFacts {view} {now} /></div>
-			{/if}
-
-			{#if view.state === 'no-fleets'}
-				<p class="px-4 py-4 text-sm text-muted-foreground" data-testid="fleet-no-fleets">
-					This gateway has no fleets, so there is nothing more to show here. Remote access works
-					through it as before.
-				</p>
-			{/if}
-
-			{#if view.state === 'joined'}
-				<div class="px-4 py-4"><FleetFeatures {view} /></div>
-			{/if}
-
-			{#if view.error}
-				<p
-					class="px-4 py-3 text-sm {view.state === 'joined'
-						? 'text-muted-foreground'
-						: 'text-danger'}"
-					role={view.state === 'joined' ? 'status' : 'alert'}
-				>
-					{view.state === 'joined' ? `Showing the last answer. ${view.error}` : view.error}
-				</p>
-			{/if}
-			{@render problems()}
-
-			{#if view.state !== 'not-joined'}{@render leave()}{/if}
-		</div>
+{#if view.state !== 'not-joined'}
+	<section class="mt-6 rounded-lg border bg-card" aria-label="Leave the fleet">
+		{@render problems()}
+		{@render leave()}
 	</section>
+{:else if error || note}
+	<section class="mt-6 rounded-lg border bg-card">{@render problems()}</section>
 {/if}
 
 {#snippet problems()}

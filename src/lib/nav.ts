@@ -2,8 +2,7 @@
  * The main sections, in the left menu (and across the header on a narrow screen, where
  * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
  * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
- * (every task's report, the prototypes and the library), Fleet while the experimental `fleet`
- * flag is on (everything beyond this computer, with its own pages under it: Overview, Remotes,
+ * (every task's report, the prototypes and the library), Fleet (everything beyond this computer, with its own pages under it: Overview, Remotes,
  * Second mates, Events), Health (what is running now, and Soundings' health check), the Logbook
  * and Plugins
  * (finding plugins in the registries to install), then each plugin's own page (a
@@ -97,7 +96,6 @@ export function mainSections(
 	pluginPages: { href: string; label: string; icon?: string; badge?: number | null }[] = [],
 	/** How many crew discussions are open. */
 	discussions = 0,
-	features: { fleet?: boolean } = {},
 	/** This ship has joined a fleet through a gateway, which Fleet's other pages reach through. */
 	fleetJoined = false
 ): Section[] {
@@ -129,17 +127,13 @@ export function mainSections(
 		},
 		// Fleet gathers Remotes, Events and the rest of what reaches beyond this computer, each
 		// its own page in the menu under it.
-		...(features.fleet
-			? [
-					{
-						href: '/fleet',
-						label: 'Fleet',
-						key: 'fleet' as const,
-						on: pathname === '/fleet' || under('/fleet'),
-						children: fleetPages(pathname, fleetJoined)
-					}
-				]
-			: []),
+		{
+			href: '/fleet',
+			label: 'Fleet',
+			key: 'fleet',
+			on: pathname === '/fleet' || under('/fleet'),
+			children: fleetPages(pathname, fleetJoined)
+		},
 		// What is running on this computer now, and Soundings' health check of it and of Wheelhouse.
 		{ href: '/health', label: 'Health', key: 'health', on: pathname === '/health' },
 		{ href: '/headroom', label: 'Logbook', key: 'logbook', on: LOGBOOK.includes(pathname) },

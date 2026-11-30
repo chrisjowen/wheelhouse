@@ -4,8 +4,7 @@
 
 	/**
 	 * The fleet this ship is in, in rows: which fleet and its plan, the captain's role and
-	 * teams there, this ship, the gateway and when it was last asked (Settings → Fleet, and
-	 * Fleet → Overview while Fleet is on).
+	 * teams there, this ship, the gateway and when it was last asked (Fleet → Overview).
 	 */
 	let { view, now }: { view: FleetView; now: number } = $props();
 

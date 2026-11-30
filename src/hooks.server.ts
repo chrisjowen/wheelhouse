@@ -14,7 +14,7 @@ import { agentDecision } from '$lib/server/agentauth';
 // delete chat attachments past their keeping time, and resume a configured Gateway pairing.
 export const init: ServerInit = async () => {
 	void cleanUploads(uploadsDir(process.env));
-	if ((await featureSettings()).fleet) void remoteStarter().resume();
+	void remoteStarter().resume();
 	await getRuntime();
 };
 
@@ -42,7 +42,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (feature && !flags[feature]) {
 		return new Response('Not found', { status: 404 });
 	}
-	const fleetPage = fleetMoved(event.url, flags);
+	const fleetPage = fleetMoved(event.url);
 	if (fleetPage) return new Response(null, { status: 307, headers: { location: fleetPage } });
 	const moved = oldTaskLink(event);
 	if (moved) return new Response(null, { status: 307, headers: { location: moved } });

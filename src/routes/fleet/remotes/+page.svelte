@@ -6,7 +6,7 @@
 	import SwitchedOff from '$lib/components/wh/fleet/SwitchedOff.svelte';
 
 	/**
-	 * Fleet → Remotes: the Remotes page, under Fleet while the `fleet` flag is on (/remotes
+	 * Fleet → Remotes: the Remotes page, under Fleet (/remotes
 	 * comes here). When the fleet switched remote access off it says why instead; while
 	 * remote access still runs, Stop stays below.
 	 */

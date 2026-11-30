@@ -5,7 +5,7 @@
 	import { FLEET_PAGES } from '$lib/nav';
 
 	/**
-	 * Fleet (behind the experimental `fleet` flag): everything beyond this computer, and this
+	 * Fleet: everything beyond this computer, and this
 	 * ship's events, each its own page under Fleet in the menu. The Overview joins a fleet
 	 * through a gateway, which every other Fleet page uses; until this ship has joined, those
 	 * pages say so and point back to the Overview.

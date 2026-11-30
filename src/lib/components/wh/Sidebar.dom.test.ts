@@ -63,15 +63,10 @@ const links = () =>
 const collapse = () => document.querySelector<HTMLButtonElement>('aside button')!;
 
 let app: ReturnType<typeof mount> | null = null;
-const open = (
-	path = '/',
-	decisionsOpen = 0,
-	features: { fleet?: boolean } = {},
-	fleetJoined = false
-) => {
+const open = (path = '/', decisionsOpen = 0, fleetJoined = false) => {
 	app = mount(Sidebar, {
 		target: document.body,
-		props: { sections: mainSections(path, pages, 0, features, fleetJoined), decisionsOpen }
+		props: { sections: mainSections(path, pages, 0, fleetJoined), decisionsOpen }
 	});
 	flushSync();
 };
@@ -92,7 +87,7 @@ afterEach(() => {
 
 describe('the left-hand menu', () => {
 	it('lists Fleet’s pages under it, the one open marked, locked until this ship has joined', () => {
-		open('/fleet/events', 0, { fleet: true }, true);
+		open('/fleet/events', 0, true);
 		const sub = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a')];
 		const name = (a: HTMLAnchorElement) => a.querySelector('span')?.textContent?.trim();
 		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
@@ -113,7 +108,7 @@ describe('the left-hand menu', () => {
 		).toBe('true');
 		unmount(app!);
 		app = null;
-		open('/fleet', 0, { fleet: true }, false);
+		open('/fleet', 0, false);
 		const locked = [
 			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
 		];
@@ -130,22 +125,8 @@ describe('the left-hand menu', () => {
 		}
 	});
 
-	it('leaves experimental Fleet out by default, and never lists Remotes or Events as a main section', () => {
-		open('/tasks/t1');
-		expect(links().map((l) => l.text)).toEqual([
-			'Firstmate',
-			'Harbour',
-			'Decisions',
-			'Documents',
-			'Health',
-			'Logbook',
-			'Plugins',
-			'Improvements'
-		]);
-	});
-
 	it('holds every main section, then the plugin pages, the current one marked', () => {
-		open('/tasks/t1', 0, { fleet: true });
+		open('/tasks/t1');
 		expect(links().map((l) => l.text)).toEqual([
 			'Firstmate',
 			'Harbour',
@@ -331,7 +312,7 @@ describe('the left-hand menu', () => {
 	});
 
 	it('offers no Add second mate, even with Fleet on: launching is coming soon', () => {
-		open('/', 0, { fleet: true }, true);
+		open('/', 0, true);
 		expect(document.querySelector('aside a[href="/fleet/mates#launch"]')).toBeNull();
 		expect(document.querySelector('aside a[href="/second-mates/add"]')).toBeNull();
 		expect(document.querySelector('aside [aria-label="Add a second mate"]')).toBeNull();

@@ -77,18 +77,16 @@
 			<h2 class="mono-label text-sm">Crew</h2>
 		</div>
 		<div class="divide-y rounded-xl border bg-card">
-			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet}
-				<a
-					href="/second-mates"
-					class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
-				>
-					<span>Second mates</span>
-					<div class="flex items-center gap-2 text-sm text-muted-foreground">
-						{#if mates.length}<span>{mates.length}</span>{/if}
-						<ChevronRight class="size-4" />
-					</div>
-				</a>
-			{/if}
+			<a
+				href="/second-mates"
+				class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
+			>
+				<span>Second mates</span>
+				<div class="flex items-center gap-2 text-sm text-muted-foreground">
+					{#if mates.length}<span>{mates.length}</span>{/if}
+					<ChevronRight class="size-4" />
+				</div>
+			</a>
 			<a
 				href="/settings/plugins"
 				class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"

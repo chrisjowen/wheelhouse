@@ -3,8 +3,7 @@
 	import { comingSoon, type FleetView } from '$lib/fleet';
 
 	/**
-	 * What this ship may use, as the gateway's fleet document says (Settings → Fleet, and
-	 * Fleet → Overview while Fleet is on): what is on, what is off with who switched it off
+	 * What this ship may use, as the gateway's fleet document says (Fleet → Overview): what is on, what is off with who switched it off
 	 * and the reason they gave, word for word, and what the plan leaves out. What this
 	 * Wheelhouse does not offer yet is listed apart, as coming soon, whatever the gateway says.
 	 */

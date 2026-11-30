@@ -244,8 +244,7 @@ function wheelhouseEnv() {
 		WHEELHOUSE_NM_LOGS_DIR: at('none'),
 		WHEELHOUSE_NO_GH: '1',
 		WHEELHOUSE_NO_USAGE: '1',
-		CLAUDE_CONFIG_DIR: at('claude'),
-		WHEELHOUSE_ENABLE_FEATURES: 'fleet'
+		CLAUDE_CONFIG_DIR: at('claude')
 	};
 }
 

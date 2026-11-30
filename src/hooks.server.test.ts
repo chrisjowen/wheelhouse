@@ -1,9 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { RequestEvent } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { saveFeatureSettings } from '$lib/server/features';
 import { handle } from './hooks.server';
 import { SESSION_HEADER, sessionToken } from '$lib/server/session';
 
@@ -182,27 +181,20 @@ describe('with no allowed hosts (the default)', () => {
 	});
 });
 
-describe('experimental feature routes', () => {
-	it('returns 404 for disabled feature routes while shared APIs remain available', async () => {
+describe('Fleet routes', () => {
+	it('are always there, even for a Fleet saved off before it was always on', async () => {
 		const prior = process.env.WHEELHOUSE_CONFIG_DIR;
 		const priorEnabled = process.env.WHEELHOUSE_ENABLE_FEATURES;
 		const config = await mkdtemp(path.join(os.tmpdir(), 'wheelhouse-hook-features-'));
 		process.env.WHEELHOUSE_CONFIG_DIR = config;
 		delete process.env.WHEELHOUSE_ENABLE_FEATURES;
 		try {
-			for (const path of [
-				'/events',
-				'/settings/events',
+			await writeFile(path.join(config, 'features.json'), JSON.stringify({ fleet: false }));
+			for (const route of [
 				'/fleet/events',
 				'/api/wh-events',
-				'/remotes',
+				'/fleet/remotes',
 				'/api/cloud',
-				'/second-mates/add',
-				'/api/second-mate-setup'
-			]) {
-				expect((await request('127.0.0.1:4310', { path })).status, path).toBe(404);
-			}
-			for (const path of [
 				'/api/events',
 				'/api/fleet',
 				'/settings/experimental',
@@ -211,30 +203,6 @@ describe('experimental feature routes', () => {
 				'/settings/cloud',
 				'/api/fleet/membership'
 			]) {
-				expect((await request('127.0.0.1:4310', { path })).status, path).toBe(200);
-			}
-		} finally {
-			if (prior === undefined) delete process.env.WHEELHOUSE_CONFIG_DIR;
-			else process.env.WHEELHOUSE_CONFIG_DIR = prior;
-			if (priorEnabled === undefined) delete process.env.WHEELHOUSE_ENABLE_FEATURES;
-			else process.env.WHEELHOUSE_ENABLE_FEATURES = priorEnabled;
-			await rm(config, { recursive: true, force: true });
-		}
-	});
-
-	it('restores the same routes when enabled', async () => {
-		const prior = process.env.WHEELHOUSE_CONFIG_DIR;
-		const priorEnabled = process.env.WHEELHOUSE_ENABLE_FEATURES;
-		const config = await mkdtemp(path.join(os.tmpdir(), 'wheelhouse-hook-features-'));
-		process.env.WHEELHOUSE_CONFIG_DIR = config;
-		delete process.env.WHEELHOUSE_ENABLE_FEATURES;
-		try {
-			await saveFeatureSettings(config, {
-				fleet: true,
-				soundings: false,
-				automaticProviderSwitching: true
-			});
-			for (const route of ['/fleet/events', '/api/wh-events', '/fleet/remotes', '/api/cloud']) {
 				expect((await request('127.0.0.1:4310', { path: route })).status, route).toBe(200);
 			}
 		} finally {
@@ -266,18 +234,9 @@ describe('the Fleet area', () => {
 		else process.env.WHEELHOUSE_ENABLE_FEATURES = priorEnabled;
 		await rm(config, { recursive: true, force: true });
 	});
-	const flags = (fleet: boolean) =>
-		saveFeatureSettings(config, { fleet, soundings: false, automaticProviderSwitching: true });
 	const status = async (route: string) => (await request(HOST, { path: route })).status;
 
-	it('is not there while its flag is off, and nor are Remotes, Events or hosted second mates', async () => {
-		await flags(false);
-		for (const route of ['/fleet', '/fleet/remotes', '/fleet/events', '/remotes', '/events'])
-			expect(await status(route), route).toBe(404);
-	});
-
-	it('opens with its flag on, and the pages that moved go into it, query and all', async () => {
-		await flags(true);
+	it('opens, and the pages that moved go into it, query and all', async () => {
 		expect(await status('/fleet')).toBe(200);
 		expect(await status('/fleet/remotes')).toBe(200);
 		const moved = await request(HOST, { path: '/remotes?from=menu' });

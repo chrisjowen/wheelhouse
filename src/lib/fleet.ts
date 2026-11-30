@@ -142,7 +142,7 @@ export interface FleetView {
 }
 
 /**
- * A page in the Fleet area's row (behind the experimental `fleet` flag), and the
+ * A page in the Fleet area's row, and the
  * fleet feature that gates it, if any. A page whose stage has not shipped is not
  * listed at all.
  */

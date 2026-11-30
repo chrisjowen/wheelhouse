@@ -14,6 +14,7 @@ describe('the main sections', () => {
 			'Harbour',
 			'Decisions',
 			'Documents',
+			'Fleet',
 			'Health',
 			'Logbook',
 			'Plugins',
@@ -52,9 +53,8 @@ describe('the main sections', () => {
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('puts Fleet after Documents while the fleet flag is on', () => {
-		const labels = (f: { fleet?: boolean }) => mainSections('/', [], 0, f).map((s) => s.label);
-		expect(labels({ fleet: true })).toEqual([
+	it('puts Fleet after Documents, always', () => {
+		expect(mainSections('/', [], 0).map((s) => s.label)).toEqual([
 			'Firstmate',
 			'Harbour',
 			'Decisions',
@@ -64,11 +64,8 @@ describe('the main sections', () => {
 			'Logbook',
 			'Plugins'
 		]);
-		// Off: no Fleet, and no Remotes or Events on their own either.
-		expect(labels({ fleet: false })).not.toContain('Fleet');
-		expect(labels({ fleet: false })).not.toContain('Remotes');
 		const here = (p: string) =>
-			mainSections(p, [], 0, { fleet: true })
+			mainSections(p, [], 0)
 				.filter((s) => s.on)
 				.map((s) => s.label);
 		expect(here('/fleet')).toEqual(['Fleet']);
@@ -79,7 +76,7 @@ describe('the main sections', () => {
 
 	it('lists Fleet’s own pages under it, each its own page, locked but the Overview until it has joined', () => {
 		const pages = (p: string, joined: boolean) =>
-			mainSections(p, [], 0, { fleet: true }, joined).find((s) => s.key === 'fleet')!.children!;
+			mainSections(p, [], 0, joined).find((s) => s.key === 'fleet')!.children!;
 		expect(pages('/fleet/mates', true)).toEqual([
 			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
 			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null, soon: false },
@@ -98,7 +95,7 @@ describe('the main sections', () => {
 		]);
 		expect(FLEET_LOCKED).toContain('Fleet → Overview');
 		// No other section has pages under it.
-		expect(mainSections('/', [], 0, { fleet: true }).filter((s) => s.children)).toHaveLength(1);
+		expect(mainSections('/', [], 0).filter((s) => s.children)).toHaveLength(1);
 	});
 
 	it('opens Settings → Plugins from the Logbook’s row too', () => {
