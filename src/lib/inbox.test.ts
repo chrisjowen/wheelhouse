@@ -7,6 +7,7 @@ import {
 	inboxSignal,
 	answerOf,
 	answerText,
+	boundedDiscussion,
 	closeText,
 	escalated,
 	followKey,
@@ -67,6 +68,54 @@ describe('answerText', () => {
 				'Note: Leave archived rows out.'
 			].join('\n')
 		);
+	});
+
+	it('sends a fix without a note together with the full labelled discussion', () => {
+		const discussion = {
+			turns: [
+				{ speaker: 'captain' as const, text: 'The mobile layout is too cramped.' },
+				{ speaker: 'firstmate' as const, text: 'I can give the controls more room.' },
+				{ speaker: 'captain' as const, text: 'Tell Firstmate to keep the current navigation.' }
+			],
+			omitted: false
+		};
+		const text = answerText(card(), 'fix', null, null, null, false, discussion);
+		expect(text).toContain(
+			[
+				'Answer: Fix - Have the worker fix it.',
+				'',
+				'Discussion:',
+				'',
+				'Captain:',
+				'The mobile layout is too cramped.',
+				'',
+				'Firstmate/worker:',
+				'I can give the controls more room.',
+				'',
+				'Captain:',
+				'Tell Firstmate to keep the current navigation.'
+			].join('\n')
+		);
+		expect(text).not.toContain('Note:');
+		expect(answerOf(text)?.note).toBeNull();
+		expect(
+			answerOf(
+				answerText(card(), 'fix', 'Keep the current navigation.', null, null, false, discussion)
+			)
+		).toMatchObject({ note: 'Keep the current navigation.' });
+	});
+
+	it('keeps the newest whole turns when the discussion is too long', () => {
+		const discussion = boundedDiscussion([
+			{ speaker: 'captain', text: 'old '.repeat(3000) },
+			{ speaker: 'firstmate', text: 'The latest recommendation is unchanged.' },
+			{ speaker: 'captain', text: 'Tell Firstmate to keep the existing design.' }
+		]);
+		expect(discussion.omitted).toBe(true);
+		expect(discussion.turns).toEqual([
+			{ speaker: 'firstmate', text: 'The latest recommendation is unchanged.' },
+			{ speaker: 'captain', text: 'Tell Firstmate to keep the existing design.' }
+		]);
 	});
 
 	it('names the pull request on a merge call and leaves out an empty note', () => {
@@ -263,6 +312,17 @@ describe('closeText', () => {
 				'Reason: Settled in chat.'
 			].join('\n')
 		);
+	});
+
+	it('carries the discussion with a dismissal and keeps it out of the reason', () => {
+		const text = closeText(card(), 'Wrong question', {
+			turns: [{ speaker: 'captain', text: 'This is no longer needed.' }],
+			omitted: false
+		});
+		expect(text).toContain(
+			'Reason: Wrong question\n\nDiscussion:\n\nCaptain:\nThis is no longer needed.'
+		);
+		expect(answerOf(text)?.note).toBe('Wrong question');
 	});
 
 	it('asks Firstmate to close a held task as dismissed, not answered', () => {

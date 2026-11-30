@@ -984,6 +984,44 @@ describe('InboxService answered log', () => {
 		expect(v.answered?.[1]).toMatchObject({ choice: 'close', label: 'Dismiss', note: null });
 	});
 
+	it('sends a fix without a note with its discussion and persists every turn', async () => {
+		const { inbox, answered } = await service();
+		const cardId = `demo-export:${KEY}`;
+		const discussion = [
+			{ speaker: 'captain' as const, text: 'The mobile layout is too cramped.' },
+			{ speaker: 'firstmate' as const, text: 'I can give the controls more room.' },
+			{ speaker: 'captain' as const, text: 'Tell Firstmate to keep the current navigation.' }
+		];
+		await inbox.answer('inbox-d1', {
+			cardId,
+			choice: 'fix',
+			discussion: { turns: discussion, omitted: false }
+		});
+
+		const note = JSON.parse(
+			readFileSync(path.join(fm.root, 'note-stdin.log'), 'utf8').trim()
+		) as string;
+		expect(note).toContain('Answer: Fix - Have the worker fix it.');
+		expect(note).not.toContain('Note:');
+		expect(note).toContain(
+			[
+				'Discussion:',
+				'',
+				'Captain:',
+				'The mobile layout is too cramped.',
+				'',
+				'Firstmate/worker:',
+				'I can give the controls more room.',
+				'',
+				'Captain:',
+				'Tell Firstmate to keep the current navigation.'
+			].join('\n')
+		);
+		expect(answered.list()[0]).toMatchObject({ note: null, discussion });
+		const recovered = await AnsweredLog.open(answered.file, fm.root);
+		expect(recovered.list()[0]).toMatchObject({ discussion, note: null });
+	});
+
 	it('records the picks an approval carries, once per request id', async () => {
 		const { inbox, answered } = await service(fleet({ holdReason: GATEWAY_CALLS }));
 		const hold = (await inbox.view()).cards.find((c) => c.kind === 'hold')!;

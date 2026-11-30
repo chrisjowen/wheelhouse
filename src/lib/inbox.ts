@@ -267,6 +267,87 @@ export interface InboxCard {
 	} | null;
 }
 
+export interface DecisionDiscussionTurn {
+	speaker: 'captain' | 'firstmate';
+	/** The turn's original text, kept verbatim. */
+	text: string;
+}
+
+export interface DecisionDiscussion {
+	/** Oldest first; only complete recent turns are kept, except an individually oversized turn. */
+	turns: DecisionDiscussionTurn[];
+	/** Earlier turns were left out to keep the note within bounds. */
+	omitted: boolean;
+}
+
+/** Keep the discussion payload small enough to leave room for the answer and any captain note. */
+export const MAX_DISCUSSION_BYTES = 4 * 1024;
+/** Keep at most the recent eighty turns, even when they are very short. */
+export const MAX_DISCUSSION_TURNS = 80;
+
+const speakerLabel = (speaker: DecisionDiscussionTurn['speaker']) =>
+	speaker === 'captain' ? 'Captain' : 'Firstmate/worker';
+const discussionSection = ({ turns, omitted }: DecisionDiscussion): string =>
+	turns.length
+		? [
+				'Discussion:',
+				...(omitted ? ['[Earlier turns omitted to keep this note concise.]'] : []),
+				...turns.map((turn) => `${speakerLabel(turn.speaker)}:\n${turn.text}`)
+			].join('\n\n')
+		: '';
+const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/** Bound a transcript by dropping whole older turns first, preserving the recent turns verbatim. */
+export function boundedDiscussion(
+	turns: readonly DecisionDiscussionTurn[],
+	wasOmitted = false
+): DecisionDiscussion {
+	let kept = turns.filter((turn) => turn.text.trim()).slice(-MAX_DISCUSSION_TURNS);
+	let omitted = wasOmitted || turns.length > kept.length;
+	const size = (rows: DecisionDiscussionTurn[], skipped: boolean) =>
+		bytes(JSON.stringify({ turns: rows, omitted: skipped }));
+	if (size(kept, omitted) <= MAX_DISCUSSION_BYTES) {
+		return { turns: kept.map((turn) => ({ ...turn })), omitted };
+	}
+	omitted = true;
+	while (kept.length > 1 && size(kept, omitted) > MAX_DISCUSSION_BYTES) kept = kept.slice(1);
+	if (kept.length && size(kept, omitted) > MAX_DISCUSSION_BYTES) {
+		const last = kept.at(-1)!;
+		const chars = Array.from(last.text);
+		let low = 0;
+		let high = chars.length;
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2);
+			const candidate = [{ ...last, text: `…${chars.slice(-middle).join('')}` }];
+			if (size(candidate, omitted) <= MAX_DISCUSSION_BYTES) low = middle;
+			else high = middle - 1;
+		}
+		kept = [{ ...last, text: `…${chars.slice(-low).join('')}` }];
+	}
+	return { turns: kept.map((turn) => ({ ...turn })), omitted };
+}
+
+/** Parse the bounded discussion supplied with an answer. */
+export function readDiscussion(value: unknown): DecisionDiscussion | null {
+	if (value === undefined || value === null) return { turns: [], omitted: false };
+	if (typeof value !== 'object' || Array.isArray(value)) return null;
+	const v = value as Record<string, unknown>;
+	if (!Array.isArray(v.turns) || (v.omitted !== undefined && typeof v.omitted !== 'boolean'))
+		return null;
+	const turns: DecisionDiscussionTurn[] = [];
+	for (const entry of v.turns) {
+		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+		const turn = entry as Record<string, unknown>;
+		if (
+			(turn.speaker !== 'captain' && turn.speaker !== 'firstmate') ||
+			typeof turn.text !== 'string'
+		)
+			return null;
+		turns.push({ speaker: turn.speaker, text: turn.text });
+	}
+	return boundedDiscussion(turns, v.omitted === true);
+}
+
 export interface InboxView {
 	schema: 'wheelhouse-inbox.v1';
 	available: boolean;
@@ -303,6 +384,9 @@ export interface AnsweredDecision {
 	/** The picks an answer carried, as the `Picks:` line reads. */
 	picks: string | null;
 	note: string | null;
+	/** The discussion sent with the answer, if there was one. */
+	discussion?: DecisionDiscussionTurn[];
+	discussionOmitted?: boolean;
 	answeredAt: string;
 	delivery: Delivery | null;
 }
@@ -420,7 +504,8 @@ export function answerText(
 	note: string | null,
 	picks: string | null = null,
 	decided: string | null = null,
-	partial = false
+	partial = false,
+	discussion: DecisionDiscussion = { turns: [], omitted: false }
 ): string {
 	const option = card.options.find((o) => o.choice === choice)!;
 	const lines = heading(card, 'answer');
@@ -433,7 +518,7 @@ export function answerText(
 		if (picks) lines.push(`Picks: ${picks}`);
 		if (picks && partial) lines.push(`Partial: ${PARTIAL_ASK}`);
 	}
-	return withNote(lines, note);
+	return withNote(lines, note, discussion);
 }
 
 /**
@@ -442,11 +527,17 @@ export function answerText(
  * question is resolved on its key (the record the open decisions are folded
  * from). The `Decision key:` line is read back (answerOf) as a dismissal.
  */
-export function closeText(card: InboxCard, reason: string | null): string {
+export function closeText(
+	card: InboxCard,
+	reason: string | null,
+	discussion: DecisionDiscussion = { turns: [], omitted: false }
+): string {
 	const lines = heading(card, 'dismiss');
 	lines.push(`Dismiss: ${dismissAsk(card)}`);
 	const r = reason?.trim();
 	if (r) lines.push(`Reason: ${r}`);
+	const section = discussionSection(boundedDiscussion(discussion.turns, discussion.omitted));
+	if (section) lines.push('', section);
 	return lines.join('\n');
 }
 
@@ -481,9 +572,15 @@ function heading(card: InboxCard, what: 'answer' | 'dismiss'): string[] {
 	];
 }
 
-function withNote(lines: string[], note: string | null): string {
+function withNote(
+	lines: string[],
+	note: string | null,
+	discussion: DecisionDiscussion = { turns: [], omitted: false }
+): string {
 	const n = note?.trim();
 	if (n) lines.push(`Note: ${n}`);
+	const section = discussionSection(boundedDiscussion(discussion.turns, discussion.omitted));
+	if (section) lines.push('', section);
 	return lines.join('\n');
 }
 
@@ -527,7 +624,11 @@ export function answerOf(text: string): {
 	if (!key || !choice) return null;
 	const question = /^Question: (.*)$/m.exec(text)?.[1] ?? null;
 	const picks = /^Picks: (.*)$/m.exec(text)?.[1]?.trim() || null;
-	const note = /^(?:Note|Reason): ([\s\S]*)$/m.exec(text)?.[1]?.trim() || null;
+	const note =
+		/^(?:Note|Reason): ([\s\S]*)$/m
+			.exec(text)?.[1]
+			?.split(/\nDiscussion:\n/, 1)[0]
+			?.trim() || null;
 	return { key, question, choice, picks, note };
 }
 

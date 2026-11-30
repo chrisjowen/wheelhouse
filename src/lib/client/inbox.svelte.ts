@@ -2,6 +2,7 @@ import {
 	SNOOZE_KEY,
 	SNOOZE_MS,
 	awaitsAnswer,
+	boundedDiscussion,
 	liveSnoozes,
 	openCount,
 	followKey,
@@ -12,6 +13,7 @@ import {
 	type InboxAction,
 	type InboxCard,
 	type InboxView,
+	type DecisionDiscussionTurn,
 	type Picks,
 	type Snoozed
 } from '$lib/inbox';
@@ -244,7 +246,8 @@ class Inbox {
 		token: string,
 		picks: Picks | null = null,
 		decided: string | null = null,
-		partial = false
+		partial = false,
+		discussionTurns: readonly DecisionDiscussionTurn[] = []
 	): Promise<boolean> {
 		const withPicks =
 			choice === 'approve' && card.choices && !decided
@@ -277,7 +280,8 @@ class Inbox {
 					note,
 					...(withPicks ? { picks: picks ?? {} } : {}),
 					...(decided ? { decided } : {}),
-					...(partial && withPicks ? { partial } : {})
+					...(partial && withPicks ? { partial } : {}),
+					...(discussionTurns.length ? { discussion: boundedDiscussion(discussionTurns) } : {})
 				})
 			});
 			if (!r.ok) {

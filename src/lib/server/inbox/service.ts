@@ -13,6 +13,7 @@ import {
 	followingFor,
 	optionsFor,
 	picksLine,
+	readDiscussion,
 	type InboxCard,
 	type InboxChoice,
 	type InboxDoc,
@@ -254,6 +255,7 @@ export class InboxService {
 			picks?: unknown;
 			decided?: unknown;
 			partial?: unknown;
+			discussion?: unknown;
 		}
 	): Promise<AnswerResult> {
 		const messenger = this.deps.messenger;
@@ -311,6 +313,10 @@ export class InboxService {
 		if (note.length > NOTE_MAX) {
 			return { ok: false, status: 413, error: `Notes are limited to ${NOTE_MAX} characters.` };
 		}
+		const discussion = readDiscussion(body.discussion);
+		if (!discussion) {
+			return { ok: false, status: 400, error: 'Send the discussion as labelled turns.' };
+		}
 		const view = await this.view();
 		const card = view.cards.find((c) => c.id === body.cardId);
 		if (!card) {
@@ -333,8 +339,16 @@ export class InboxService {
 			line = p.line;
 		}
 		const text = closing
-			? closeText(card, note || null)
-			: answerText(card, choice, note || null, decided ? null : line, decided || null, partial);
+			? closeText(card, note || null, discussion)
+			: answerText(
+					card,
+					choice,
+					note || null,
+					decided ? null : line,
+					decided || null,
+					partial,
+					discussion
+				);
 		const valid = validateSend(requestId, text, card.taskId);
 		if (!valid.ok) return valid;
 		const sent = await messenger.send(valid.input);
@@ -356,6 +370,12 @@ export class InboxService {
 					label: decided ? DECIDED_LABEL : choiceLabel(card, closing ? 'close' : choice),
 					picks: line,
 					note: note || null,
+					...(discussion.turns.length
+						? {
+								discussion: discussion.turns,
+								...(discussion.omitted ? { discussionOmitted: true } : {})
+							}
+						: {}),
 					answeredAt: sent.message.submittedAt
 				})
 				.catch(() => {});

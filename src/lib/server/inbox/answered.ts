@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { CHOICES, type AnsweredDecision, type InboxKind } from '../../inbox';
+import { CHOICES, readDiscussion, type AnsweredDecision, type InboxKind } from '../../inbox';
 import { storeFileFor } from '../store/store';
 
 /**
@@ -46,6 +46,10 @@ function recordFrom(v: unknown): AnsweredRecord | null {
 	const label = str(r.label, 80);
 	const kind = KINDS.find((k) => k === r.kind);
 	const choice = r.choice === 'close' ? 'close' : CHOICES.find((c) => c === r.choice);
+	const discussion =
+		r.discussion === undefined
+			? null
+			: readDiscussion({ turns: r.discussion, omitted: r.discussionOmitted === true });
 	if (
 		!requestId ||
 		!cardId ||
@@ -72,6 +76,12 @@ function recordFrom(v: unknown): AnsweredRecord | null {
 		label,
 		picks: str(r.picks),
 		note: str(r.note),
+		...(discussion?.turns.length
+			? {
+					discussion: discussion.turns,
+					...(discussion.omitted ? { discussionOmitted: true } : {})
+				}
+			: {}),
 		answeredAt
 	};
 }

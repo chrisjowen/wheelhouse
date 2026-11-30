@@ -134,6 +134,30 @@ describe('a decision in full', () => {
 		expect(answers()[0].headers['idempotency-key']).toMatch(/^inbox-/);
 	});
 
+	it('sends the Decisions-page discussion with its answer', async () => {
+		const turns = [
+			{ who: 'captain' as const, text: 'Can we make the mobile controls quieter?' },
+			{ who: 'crew' as const, text: 'Yes, without changing the navigation.' }
+		];
+		briefs.threads = {
+			[hold.id]: { messages: turns, thinking: false, failed: null, outcome: null }
+		};
+		await show();
+		decide().click();
+		await settle();
+
+		expect(answers()[0].body).toMatchObject({
+			choice: 'approve',
+			discussion: {
+				turns: [
+					{ speaker: 'captain', text: turns[0].text },
+					{ speaker: 'firstmate', text: turns[1].text }
+				],
+				omitted: false
+			}
+		});
+	});
+
 	it('picks from the options the question names, once the brief reads them', async () => {
 		brief = {
 			reply: 'B or C.',
@@ -206,7 +230,14 @@ describe('a decision in full', () => {
 			cardId: hold.id,
 			choice: 'approve',
 			note: null,
-			decided: 'B, after legal checks the hosting terms'
+			decided: 'B, after legal checks the hosting terms',
+			discussion: {
+				turns: [
+					{ speaker: 'captain', text: 'ok, B, but check legal first' },
+					{ speaker: 'firstmate', text: 'Then **B**, with legal checked first.' }
+				],
+				omitted: false
+			}
 		});
 	});
 });

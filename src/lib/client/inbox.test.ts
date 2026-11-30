@@ -92,6 +92,28 @@ describe('inbox re-reads', () => {
 });
 
 describe('inbox answers', () => {
+	it('sends the labelled card discussion with the answer payload', async () => {
+		const c = card();
+		inbox.value = view([c]);
+		const request = vi.fn(async (_url: string, init?: RequestInit) =>
+			init?.method === 'POST'
+				? new Response(JSON.stringify({ replay: false, message: { delivery: 'delivered' } }), {
+						status: 201
+					})
+				: new Response(JSON.stringify(view([c])), { status: 200 })
+		);
+		vi.stubGlobal('fetch', request);
+		const discussion = [
+			{ speaker: 'captain' as const, text: 'The card needs more room.' },
+			{ speaker: 'firstmate' as const, text: 'I can simplify the mobile controls.' }
+		];
+
+		await inbox.answer(c, 'fix', null, 'token', null, null, false, discussion);
+
+		const body = JSON.parse(String(request.mock.calls[0][1]?.body));
+		expect(body).toMatchObject({ choice: 'fix', note: null, discussion: { turns: discussion } });
+	});
+
 	it('puts a card back, with the reason, when Firstmate did not take the answer', async () => {
 		const c = card();
 		inbox.value = view([c]);

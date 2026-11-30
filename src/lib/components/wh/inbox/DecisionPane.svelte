@@ -55,7 +55,14 @@
 	import { KIND_LABEL, standing } from '$lib/decisionhome';
 	import { plainOptions, type TalkOption } from '$lib/decisiontalk';
 	import { chatAboutHref } from '$lib/handled';
-	import { answered, cardContext, cardTaskHref, choiceLabel, type InboxCard } from '$lib/inbox';
+	import {
+		answered,
+		cardContext,
+		cardTaskHref,
+		choiceLabel,
+		type DecisionDiscussionTurn,
+		type InboxCard
+	} from '$lib/inbox';
 	import LinkedText from '$lib/components/wh/LinkedText.svelte';
 	import DecisionForm from '$lib/components/firstmate/DecisionForm.svelte';
 	import DecisionDetails from './DecisionDetails.svelte';
@@ -153,6 +160,12 @@
 	// Answered, and Firstmate still has it open: what was sent, so it can be answered again.
 	const sent = $derived(answered(card) ? card.sent : null);
 	const thread = $derived(briefs.thread(card.id));
+	const discussion = $derived(
+		thread.messages.map((m): DecisionDiscussionTurn => ({
+			speaker: m.who === 'captain' ? 'captain' : 'firstmate',
+			text: m.text
+		}))
+	);
 
 	// The brief starts in the background as the decision opens.
 	$effect(() => {
@@ -239,7 +252,7 @@
 	function answer(a: FormAnswer, note: string | null) {
 		onSent?.();
 		decisionDrafts.clear(card.id);
-		void answerWith(card, a, note, token);
+		void answerWith(card, a, note, token, discussion);
 	}
 
 	// What the talk came to, as an answer that can be sent.
@@ -324,7 +337,7 @@
 					onDismiss={(reason) => {
 						dismissing = false;
 						onSent?.();
-						void inbox.answer(card, 'close', reason, token);
+						void inbox.answer(card, 'close', reason, token, null, null, false, discussion);
 					}}
 					onCancel={() => (dismissing = false)}
 				/>

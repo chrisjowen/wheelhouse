@@ -405,7 +405,14 @@ describe('decisions in the chat', () => {
 			cardId: 'lumen-pricing:layout',
 			choice: 'approve',
 			note: null,
-			decided: 'Three tiers, middle one highlighted'
+			decided: 'Three tiers, middle one highlighted',
+			discussion: {
+				turns: [
+					{ speaker: 'captain', text: 'What’s the risk?' },
+					{ speaker: 'firstmate', text: reply }
+				],
+				omitted: false
+			}
 		});
 	});
 

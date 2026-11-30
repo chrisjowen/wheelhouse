@@ -133,6 +133,15 @@
 	);
 	// Firstmate's latest form in the talk about this question replaces the one read from it.
 	const refined = $derived(refinedForm(thread, head.question));
+	const discussion = $derived([
+		...(thread?.messages ?? []).map((m) => ({
+			speaker: m.who === 'captain' ? ('captain' as const) : ('firstmate' as const),
+			text: m.text
+		})),
+		...pending
+			.filter((p) => p.pending.state !== 'failed')
+			.map((p) => ({ speaker: 'captain' as const, text: p.body }))
+	]);
 	// A card id asked again with a new question: the talk about earlier ones folds away above it.
 	const parts = $derived(byQuestion(thread, head.question));
 	const plain = (s: string | null) =>
@@ -313,7 +322,7 @@
 								{form}
 								name={decision.id}
 								{canAnswer}
-								onAnswer={(a, note) => answerWith(card, a, note, token)}
+								onAnswer={(a, note) => answerWith(card, a, note, token, discussion)}
 							/>
 						{/key}
 					{/snippet}
@@ -338,7 +347,7 @@
 						{form}
 						name={decision.id}
 						{canAnswer}
-						onAnswer={(a, note) => answerWith(card, a, note, token)}
+						onAnswer={(a, note) => answerWith(card, a, note, token, discussion)}
 					/>
 				{/key}
 			{/if}
@@ -409,7 +418,7 @@
 					disabled={!canAnswer}
 					onDismiss={(reason) => {
 						dismissing = false;
-						void inbox.answer(card, 'close', reason, token);
+						void inbox.answer(card, 'close', reason, token, null, null, false, discussion);
 					}}
 					onCancel={() => (dismissing = false)}
 				/>
