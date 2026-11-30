@@ -33,19 +33,19 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('/api/features', () => {
-	const OFF = { fleet: false, soundings: false, automaticProviderSwitching: true };
+	const DEFAULTS = { fleet: false, soundings: true, automaticProviderSwitching: true };
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
-		expect(await (await GET({} as never)).json()).toEqual({ saved: OFF, enabled: OFF });
+		expect(await (await GET({} as never)).json()).toEqual({ saved: DEFAULTS, enabled: DEFAULTS });
 
-		const first = await post({ feature: 'soundings', enabled: true });
+		const first = await post({ feature: 'soundings', enabled: false });
 		expect(first.status).toBe(200);
 		const firstBody = await first.json();
-		expect(firstBody.saved).toEqual({ ...OFF, soundings: true });
-		expect(firstBody.enabled).toEqual({ ...OFF, soundings: true });
+		expect(firstBody.saved).toEqual({ ...DEFAULTS, soundings: false });
+		expect(firstBody.enabled).toEqual({ ...DEFAULTS, soundings: false });
 
 		const second = await post({ feature: 'fleet', enabled: true });
-		expect((await second.json()).saved).toEqual({ ...OFF, fleet: true, soundings: true });
+		expect((await second.json()).saved).toEqual({ ...DEFAULTS, fleet: true, soundings: false });
 	});
 
 	it('rejects unknown feature names, the flags now part of Wheelhouse or Fleet, and non-boolean values', async () => {
@@ -67,11 +67,11 @@ describe('/api/features', () => {
 		const refused = await post({ feature: 'fleet', enabled: true }, relayed);
 		expect(refused.status).toBe(403);
 		expect((await refused.json()).message).toBe(REMOTES_LOCAL_ONLY);
-		expect((await (await GET({} as never)).json()).saved).toEqual(OFF);
+		expect((await (await GET({} as never)).json()).saved).toEqual(DEFAULTS);
 
-		const soundings = await post({ feature: 'soundings', enabled: true }, relayed);
+		const soundings = await post({ feature: 'soundings', enabled: false }, relayed);
 		expect(soundings.status).toBe(200);
-		expect((await soundings.json()).saved).toEqual({ ...OFF, soundings: true });
+		expect((await soundings.json()).saved).toEqual({ ...DEFAULTS, soundings: false });
 	});
 
 	it('changes automatic switching immediately without requesting a restart', async () => {

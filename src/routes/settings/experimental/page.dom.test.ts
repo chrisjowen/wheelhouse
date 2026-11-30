@@ -29,7 +29,7 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers only Fleet, Soundings and automatic switching: the rest is part of Wheelhouse now', () => {
+	it('offers only Fleet and automatic switching: the rest is part of Wheelhouse now, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
@@ -43,11 +43,7 @@ describe('Settings → Experimental features', () => {
 			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
 				i.getAttribute('aria-label')
 			)
-		).toEqual([
-			'Enable Fleet',
-			'Enable Soundings (health check)',
-			'Enable Automatic provider switching'
-		]);
+		).toEqual(['Enable Fleet', 'Enable Automatic provider switching']);
 		for (const gone of [
 			'Remote access',
 			'Events and reminders',

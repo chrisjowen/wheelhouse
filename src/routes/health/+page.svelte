@@ -24,11 +24,9 @@
 	} from '$lib/soundings';
 
 	let { data } = $props();
-	let view = $state<SoundingsView>(untrack(() => data.view));
-	// The page's data is read again after Soundings is switched on or off.
-	$effect(() => {
-		view = data.view;
-	});
+	// Follows the page's data (read again after Soundings is switched on or off), and the
+	// page's own refreshes and answers in between.
+	let view = $derived<SoundingsView>(data.view);
 	/** The Monitor's latest snapshot, for the at-a-glance header. */
 	let monitor = $state<MonitorSnapshot | null>(null);
 	let now = $state(Date.now());

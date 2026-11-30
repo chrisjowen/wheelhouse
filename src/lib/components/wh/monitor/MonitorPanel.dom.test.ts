@@ -28,16 +28,25 @@ afterEach(() => {
 });
 
 const text = () => document.body.textContent!.replace(/\s+/g, ' ');
+/** Every session's folded list of the programs it started. */
+const programs = () => [...document.querySelectorAll<HTMLDetailsElement>('[data-programs]')];
+const programsText = () =>
+	programs()
+		.map((d) => d.textContent)
+		.join(' ');
+
+const before = (a: Element, b: Element) =>
+	Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('the Monitor panel', () => {
-	it('asks the server for what is running and shows it in short rows', async () => {
+	it('asks the server for what is running and shows agents as cards and sessions as rows', async () => {
 		await show(fixtureSnapshot());
 		expect(fetchMock).toHaveBeenCalledWith('/api/soundings/monitor');
 		expect(text()).toContain('5 sessions · 6 agents · 8 programs');
 		// Counted from when this page got it: the fixtures are from years back by the server's clock.
 		expect(text()).toContain('updated just now');
 		expect(document.querySelectorAll('[data-session]')).toHaveLength(5);
-		expect(document.querySelectorAll('[data-agent]')).toHaveLength(5);
+		expect(document.querySelectorAll('[data-agent]')).toHaveLength(6);
 		// The agent window's own Claude, and its worker badge.
 		const row = document.querySelector('[data-session="602"]')!;
 		expect(row.textContent).toContain('~/git/wheelhouse-monitor');
@@ -48,11 +57,6 @@ describe('the Monitor panel', () => {
 
 	it('says when an agent window and its session are a second mate, and keeps their Join', async () => {
 		await show(fixtureSnapshot());
-		// The window sorts last of the six agents, behind Show all.
-		[...document.querySelectorAll('button')]
-			.find((b) => b.textContent!.includes('Show all 6'))!
-			.click();
-		flushSync();
 		const label = (el: Element) =>
 			[...el.querySelectorAll('span')].filter((s) => s.textContent === 'Second mate');
 		const session = document.querySelector('[data-session="602"]')!;
@@ -63,7 +67,7 @@ describe('the Monitor panel', () => {
 		expect(session.textContent).toContain('fm-wheelhouse-monitor-plugin');
 		// The same chip shape as fm-<task>, in the brass second mates have elsewhere.
 		for (const chip of [label(session)[0], label(agent)[0]])
-			expect(chip.className).toMatch(/rounded-full border .*border-brass\/40 text-brass/);
+			expect(chip.className).toMatch(/rounded-full border .*border-brass\/40 .*text-brass/);
 		expect(label(agent)[0].title).toMatch(/second mate/);
 		expect(
 			[...session.querySelectorAll('span')].find(
@@ -78,29 +82,53 @@ describe('the Monitor panel', () => {
 		expect(document.querySelector('[data-session="902"]')!.textContent).toContain('fm-two-panes');
 	});
 
-	it('lists at most five rows of a kind, with Show all for the rest', async () => {
-		await show(fixtureSnapshot());
+	it('lists at most six agent cards and five session rows, with Show all for the rest', async () => {
+		const snap = fixtureSnapshot();
+		snap.agents.push(
+			...[1, 2].map((i) => ({ ...snap.agents[0], taskId: `extra-${i}`, windowIndex: 90 + i }))
+		);
+		snap.sessions.push({ ...snap.sessions[0], pid: 7001 });
+		await show(snap);
 		const agents = document.querySelector('[data-agent]')!.closest('ul')!;
-		expect(agents.querySelectorAll('li')).toHaveLength(5);
-		const more = [...document.querySelectorAll('button')].find((b) =>
-			b.textContent!.includes('Show all 6')
-		)!;
-		more.click();
+		expect(agents.querySelectorAll(':scope > li')).toHaveLength(6);
+		expect(document.querySelectorAll('[data-session]')).toHaveLength(5);
+		const more = (n: number) =>
+			[...document.querySelectorAll('button')].find((b) =>
+				b.textContent!.includes(`Show all ${n}`)
+			)!;
+		const agentsMore = more(8);
+		agentsMore.click();
 		flushSync();
-		expect(agents.querySelectorAll('li')).toHaveLength(6);
-		expect(more.textContent).toContain('Show fewer');
+		expect(agents.querySelectorAll(':scope > li')).toHaveLength(8);
+		expect(agentsMore.textContent).toContain('Show fewer');
+		// The sessions' own Show all sits right under their list (a session's programs have their own).
+		const sessions = document.querySelector('[data-session]')!.closest('ul')!;
+		(sessions.nextElementSibling as HTMLButtonElement).click();
+		flushSync();
+		expect(document.querySelectorAll('[data-session]')).toHaveLength(6);
 	});
 
 	it('keeps the programs folded, flags the long-running ones and caps each session', async () => {
 		await show(fixtureSnapshot(), { longRunningMinutes: 60 });
-		const programs = document.querySelector<HTMLDetailsElement>('[data-programs]')!;
-		expect(programs.open).toBe(false);
+		expect(programs().length).toBeGreaterThan(0);
+		for (const d of programs()) expect(d.open).toBe(false);
 		// 603 (one hour fifteen) and 606 (two days) are over an hour; 3 more elsewhere are not.
-		expect(programs.textContent!.match(/long-running/g)!.length).toBeGreaterThanOrEqual(2);
+		expect(programsText().match(/long-running/g)!.length).toBeGreaterThanOrEqual(2);
 		expect(text()).toMatch(/\d+ long-running/);
 		// Masked command lines are all it ever shows.
-		expect(programs.textContent).toContain('--token ***');
-		expect(programs.textContent).not.toContain('abc123secret');
+		expect(programsText()).toContain('--token ***');
+		expect(text()).not.toContain('abc123secret');
+	});
+
+	it('calls out what has run long above the agents, longest first, with where it came from', async () => {
+		await show(fixtureSnapshot(), { longRunningMinutes: 60 });
+		const callout = document.querySelector('[data-long]')!;
+		expect(before(callout, document.querySelector('[data-agent]')!)).toBe(true);
+		expect(callout.textContent).toMatch(/run longer than 1 hour/);
+		const ages = [...callout.querySelectorAll('li')].map((li) => li.textContent!);
+		expect(ages.length).toBeGreaterThanOrEqual(2);
+		expect(ages[0]).toMatch(/\dd \d+h/);
+		expect(ages[0]).toContain('from ');
 	});
 
 	it('moves the long-running line with the setting', async () => {
@@ -111,9 +139,7 @@ describe('the Monitor panel', () => {
 	it('shows process text as text, never as HTML', async () => {
 		await show(fixtureSnapshot());
 		expect(document.querySelector('img')).toBeNull();
-		expect(document.querySelector('[data-programs]')!.textContent).toContain(
-			'<img src=x onerror=alert(1)>'
-		);
+		expect(programsText()).toContain('<img src=x onerror=alert(1)>');
 	});
 
 	it('copies the join command and never runs anything', async () => {

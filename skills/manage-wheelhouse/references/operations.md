@@ -93,7 +93,8 @@ Options:
                             $WHEELHOUSE_PREVIEW_URL, else /_p/{port} with the preview proxy on, else
                             Gitpod's or Codespaces' own, detected)
   --no-browser              do not open the browser
-  --enable <features>       enable experimental features for this launch: fleet, soundings
+  --enable <features>       turn features on for this launch: fleet, soundings (Soundings is on
+                            unless switched off)
   --gateway <url>           register this Wheelhouse with a Gateway (default: the saved profile,
                             else https://fleetyard.io; requires Fleet enabled)
   --harness <name>          Firstmate tool: claude, codex, opencode, pi, grok (default: environment,
@@ -1162,11 +1163,11 @@ Options:
 | `/api/setup` | GET | read |
 | `/api/setup` | POST | captain only |
 | `/api/slots` | GET | read |
-| `/api/soundings` | GET | read (experimental: soundings) |
-| `/api/soundings` | POST | page only (experimental: soundings) |
-| `/api/soundings/beacon` | POST | page only (experimental: soundings) |
-| `/api/soundings/monitor` | GET | read (experimental: soundings) |
-| `/api/soundings/settings` | POST | page only (experimental: soundings) |
+| `/api/soundings` | GET | read (while Soundings is on) |
+| `/api/soundings` | POST | page only (while Soundings is on) |
+| `/api/soundings/beacon` | POST | page only (while Soundings is on) |
+| `/api/soundings/monitor` | GET | read |
+| `/api/soundings/settings` | POST | page only (while Soundings is on) |
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |

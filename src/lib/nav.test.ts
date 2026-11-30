@@ -14,6 +14,7 @@ describe('the main sections', () => {
 			'Harbour',
 			'Decisions',
 			'Documents',
+			'Health',
 			'Logbook',
 			'Plugins',
 			'Improvements'
@@ -45,6 +46,7 @@ describe('the main sections', () => {
 		expect(on('/settings/events')).toEqual([]);
 		expect(on('/remotes')).toEqual([]);
 		expect(on('/plugins')).toEqual(['Plugins']);
+		expect(on('/health')).toEqual(['Health']);
 		for (const p of ['/headroom', '/time', '/decisions']) expect(on(p)).toEqual(['Logbook']);
 		// Settings, Plugins among them, sits behind the header's gear, not in the menu.
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
@@ -58,6 +60,7 @@ describe('the main sections', () => {
 			'Decisions',
 			'Documents',
 			'Fleet',
+			'Health',
 			'Logbook',
 			'Plugins'
 		]);

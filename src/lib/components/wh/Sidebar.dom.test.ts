@@ -137,6 +137,7 @@ describe('the left-hand menu', () => {
 			'Harbour',
 			'Decisions',
 			'Documents',
+			'Health',
 			'Logbook',
 			'Plugins',
 			'Improvements'
@@ -151,6 +152,7 @@ describe('the left-hand menu', () => {
 			'Decisions',
 			'Documents',
 			'Fleet',
+			'Health',
 			'Logbook',
 			'Plugins',
 			'Improvements'

@@ -121,7 +121,12 @@ export function renderOperations(o: {
 	for (const r of o.routes) {
 		const feature = featureForPath(sample(r.path));
 		for (const m of r.methods) {
-			const note = feature ? ` (experimental: ${feature})` : '';
+			// Soundings is on unless switched off on the Health page; the rest are experimental.
+			const note = !feature
+				? ''
+				: feature === 'soundings'
+					? ' (while Soundings is on)'
+					: ` (experimental: ${feature})`;
 			lines.push(`| \`${r.path}\` | ${m} | ${access(m, r.path)}${note} |`);
 		}
 	}

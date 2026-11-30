@@ -24,11 +24,11 @@ async function configDir() {
 }
 
 describe('feature settings', () => {
-	it('defaults experimental flags off and provider switching on', async () => {
+	it('defaults Fleet off, and Soundings and provider switching on', async () => {
 		const config = await configDir();
 		expect(await readSavedFeatures(config)).toEqual({
 			fleet: false,
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: true
 		});
 		expect(
@@ -48,7 +48,7 @@ describe('feature settings', () => {
 		const config = await configDir();
 		expect(await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'remotes' }, config)).toEqual({
 			fleet: true,
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: true
 		});
 	});
@@ -61,7 +61,7 @@ describe('feature settings', () => {
 		);
 		expect(await featureSettings({}, config)).toEqual({
 			fleet: true,
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: true
 		});
 
@@ -82,11 +82,11 @@ describe('feature settings', () => {
 		});
 	});
 
-	it('keeps an ordinary install off unless saved on or enabled at launch', async () => {
+	it('keeps an ordinary install’s Fleet off unless saved on or enabled at launch', async () => {
 		const config = await configDir();
 		expect(await featureSettings({}, config)).toEqual({
 			fleet: false,
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: true
 		});
 		await saveFeatureSettings(config, {
@@ -121,7 +121,7 @@ describe('feature settings', () => {
 		);
 		expect(await readSavedFeatures(config)).toEqual({
 			fleet: false,
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: true
 		});
 	});
@@ -162,7 +162,7 @@ describe('feature settings', () => {
 		// A change by hand.
 		await writeFile(file, JSON.stringify({ automaticProviderSwitching: false }));
 		expect(await readSavedFeatures(config)).toMatchObject({
-			soundings: false,
+			soundings: true,
 			automaticProviderSwitching: false
 		});
 		// The defaults follow the setup answers too.
@@ -190,10 +190,11 @@ describe('feature settings', () => {
 		expect(featureForPath('/tasks/task@tokyo/doc')).toBe('fleet');
 		expect(featureForPath('/second-mates/add')).toBe('fleet');
 		expect(featureForPath('/api/second-mate-setup')).toBe('fleet');
-		// Soundings owns the Health page, and the Monitor at its top.
-		expect(featureForPath('/health')).toBe('soundings');
+		// Soundings owns its API; the Health page and what is running now on it are always there.
 		expect(featureForPath('/api/soundings')).toBe('soundings');
-		expect(featureForPath('/api/soundings/monitor')).toBe('soundings');
+		expect(featureForPath('/api/soundings/settings')).toBe('soundings');
+		expect(featureForPath('/health')).toBeNull();
+		expect(featureForPath('/api/soundings/monitor')).toBeNull();
 		// Live mode and live review are part of Wheelhouse.
 		expect(featureForPath('/api/live')).toBeNull();
 		expect(featureForPath('/settings/discussion')).toBeNull();

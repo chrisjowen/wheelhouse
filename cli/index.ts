@@ -587,7 +587,7 @@ export function program(): Command {
 		.option('--no-browser', 'do not open the browser')
 		.option(
 			'--enable <features>',
-			`enable experimental features for this launch: ${FEATURE_FLAGS.join(', ')}`,
+			`turn features on for this launch: ${FEATURE_FLAGS.join(', ')} (Soundings is on unless switched off)`,
 			(value: string) => {
 				try {
 					return parseFeatureList(value);

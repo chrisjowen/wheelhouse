@@ -11,6 +11,8 @@ vi.mock('$app/state', () => ({
 	}
 }));
 
+vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(async () => {}) }));
+
 const { default: Page } = await import('./+page.svelte');
 
 const view = (over: Partial<SoundingsView> = {}): SoundingsView => ({
@@ -47,6 +49,11 @@ async function show(v: SoundingsView) {
 	flushSync();
 }
 
+const posted = () =>
+	(fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+		.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+		.map(([url, init]) => [url, JSON.parse(String((init as RequestInit).body))]);
+
 beforeEach(() => {
 	document.body.innerHTML = '';
 });
@@ -61,12 +68,14 @@ const before = (a: Element, b: Element) =>
 	Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('the Health page with the Monitor', () => {
-	it('shows what is running now at the top, and every existing Health section below it', async () => {
+	it('opens with the readings at a glance, then what is running now, then Soundings’ sections', async () => {
 		await show(view());
+		const glance = document.querySelector('[data-glance]')!;
+		expect(before(glance, heading('monitor-title'))).toBe(true);
 		const order = [
 			'monitor-title',
-			'report-title',
 			'findings-title',
+			'report-title',
 			'machine-title',
 			'self-title',
 			'history-title',
@@ -78,6 +87,51 @@ describe('the Health page with the Monitor', () => {
 		// One page: the Monitor is part of it, not a second page or a link to one.
 		expect(document.querySelector('a[href*="monitor"]')).toBeNull();
 		expect(heading('monitor-title').textContent).toBe('Running now');
+		// Its own section in the menu now, not a tab in the Logbook's row.
+		expect(document.querySelector('nav[aria-label="Logbook"]')).toBeNull();
+	});
+
+	it('reads overall health, load, memory and the agents running at a glance', async () => {
+		const m = sample();
+		await show(
+			view({
+				machine: { ...m, cpus: 8, load: [2.5, 2, 1.5] },
+				findings: [
+					{
+						id: 'low-disk:/',
+						rule: 'low-disk',
+						severity: 'warning',
+						subject: '/',
+						title: 'The disk at / is nearly full',
+						detail: '5% free.',
+						firstSeen: new Date().toISOString(),
+						lastSeen: new Date().toISOString(),
+						closedAt: null,
+						proposal: null
+					}
+				]
+			})
+		);
+		const tile = (name: string) => document.querySelector(`[data-glance-${name}]`)!.textContent!;
+		expect(tile('overall')).toContain('1 to look at');
+		expect(tile('load')).toContain('2.5');
+		expect(tile('load')).toContain('on 8 cores');
+		expect(tile('memory')).toMatch(/Normal|Under pressure|Critical/);
+		await vi.waitFor(() => expect(tile('running')).toMatch(/\d+ of \d+/));
+		expect(tile('running')).toContain('second mate');
+	});
+
+	it('says when Soundings is off, keeps Running now, and turns it back on from the page', async () => {
+		await show(view({ enabled: false, machine: null }));
+		expect(document.querySelector('[data-glance-overall]')!.textContent).toContain('Not watched');
+		expect(heading('monitor-title')).not.toBeNull();
+		expect(document.getElementById('findings-title')).toBeNull();
+		const buttons = [...document.querySelectorAll('button')];
+		expect(buttons.map((b) => b.textContent!.trim())).not.toContain('Sound now');
+		buttons.find((b) => b.textContent!.trim() === 'Turn on Soundings')!.click();
+		await vi.waitFor(() =>
+			expect(posted()).toEqual([['/api/features', { feature: 'soundings', enabled: true }]])
+		);
 	});
 
 	it('keeps Soundings’ own controls and status where they were', async () => {
@@ -85,17 +139,17 @@ describe('the Health page with the Monitor', () => {
 		const buttons = [...document.querySelectorAll('button')].map((b) => b.textContent!.trim());
 		expect(buttons).toContain('Sound now');
 		expect(buttons).toContain('Write a report');
-		expect(document.body.textContent).toContain('All quiet.');
+		expect(document.querySelector('[data-glance-overall]')!.textContent).toContain('All quiet');
 		expect(document.body.textContent).toContain('Load (1, 5, 15 min)');
 	});
 
 	it('flags long-running programs by the setting saved with the others', async () => {
 		await show(view());
-		expect(document.querySelector('[data-programs]')!.textContent).toContain('long-running');
+		expect(document.querySelector('[data-monitor]')!.textContent).toContain('long-running');
 		unmount(app!);
 		document.body.innerHTML = '';
 		await show(view({ settings: { ...DEFAULT_SOUNDINGS_SETTINGS, longRunningMinutes: 525_600 } }));
-		expect(document.querySelector('[data-programs]')!.textContent).not.toContain('long-running');
+		expect(document.querySelector('[data-monitor]')!.textContent).not.toContain('long-running');
 	});
 
 	it('offers the threshold among the settings, at an hour by default', async () => {
