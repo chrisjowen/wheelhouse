@@ -2,7 +2,7 @@
 
 Events is part of **Fleet**, an early experimental feature that is off by default, including after upgrades. Enable Fleet in **Settings → Experimental features**, or for one launch with `wheelhouse open --enable fleet` (also accepts `WHEELHOUSE_ENABLE_FEATURES=fleet`; the older name `events` still means `fleet`). Turning Fleet on or off in settings restarts Wheelhouse. When Fleet is off, the Events page, API and scheduler are unavailable; existing reminders, event history and Firstmate connection records remain on disk and return when re-enabled.
 
-When enabled, open **Fleet → Events** (`/fleet/events`; `/events` and `/settings/events` go there) to configure reminders, review the Feed, and manage Rules and Sources. The first release supports local reminders; GitHub sources, provider webhooks, Fleetyard deliveries, scheduled captain messages and waking a stopped machine come later.
+**Coming soon:** for now **Fleet → Events** (`/fleet/events`) says Events is coming soon, and the rest of this guide describes what it will offer. When enabled, open **Fleet → Events** (`/fleet/events`; `/events` and `/settings/events` go there) to configure reminders, review the Feed, and manage Rules and Sources. The first release supports local reminders; GitHub sources, provider webhooks, Fleetyard deliveries, scheduled captain messages and waking a stopped machine come later.
 
 The **Feed** shows upcoming reminders and the events they produced. Set a reminder with your own text, a time zone and one of these rules:
 

@@ -1,17 +1,20 @@
 <script lang="ts">
-	import { Check, Minus } from '@lucide/svelte';
-	import type { FleetView } from '$lib/fleet';
+	import { Check, Hourglass, Minus } from '@lucide/svelte';
+	import { comingSoon, type FleetView } from '$lib/fleet';
 
 	/**
 	 * What this ship may use, as the gateway's fleet document says (Settings → Fleet, and
 	 * Fleet → Overview while Fleet is on): what is on, what is off with who switched it off
-	 * and the reason they gave, word for word, and what the plan leaves out.
+	 * and the reason they gave, word for word, and what the plan leaves out. What this
+	 * Wheelhouse does not offer yet is listed apart, as coming soon, whatever the gateway says.
 	 */
 	let { view }: { view: FleetView } = $props();
 
-	const on = $derived(view.features.filter((f) => f.on));
-	const off = $derived(view.features.filter((f) => !f.on && f.reason !== 'not_in_plan'));
-	const notInPlan = $derived(view.features.filter((f) => !f.on && f.reason === 'not_in_plan'));
+	const offered = $derived(view.features.filter((f) => !comingSoon(f.key)));
+	const soon = $derived(view.features.filter((f) => comingSoon(f.key)));
+	const on = $derived(offered.filter((f) => f.on));
+	const off = $derived(offered.filter((f) => !f.on && f.reason !== 'not_in_plan'));
+	const notInPlan = $derived(offered.filter((f) => !f.on && f.reason === 'not_in_plan'));
 </script>
 
 <div data-testid="fleet-features">
@@ -42,6 +45,20 @@
 						<span class="block text-muted-foreground">{f.note}</span>
 						{#if f.why}<span class="block text-muted-foreground italic">“{f.why}”</span>{/if}
 					</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if soon.length}
+		<h3 class="mt-5 font-medium">Coming soon</h3>
+		<ul
+			class="mt-2 grid gap-1.5 text-sm text-muted-foreground"
+			data-testid="fleet-coming-soon-list"
+		>
+			{#each soon as f (f.key)}
+				<li class="flex items-start gap-2">
+					<Hourglass class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					<span>{f.label}</span>
 				</li>
 			{/each}
 		</ul>

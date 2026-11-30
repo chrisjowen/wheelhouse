@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { mateName } from '$lib/client/matenames.svelte';
-	import { Anchor, Cloud, Lock, RadioTower, UsersRound } from '@lucide/svelte';
+	import { Anchor, Cloud, Hourglass, Lock, RadioTower, UsersRound } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { fleetAction, readFleet } from '$lib/client/fleet';
 	import { currentFleet } from '$lib/client/live.svelte';
@@ -17,7 +17,8 @@
 	/**
 	 * Fleet → Overview: not in a fleet, how to join one; in one, which fleet and the captain's
 	 * place in it, this ship's own pages (Remotes, Second mates), and what this ship may use,
-	 * with why anything is off. Below, the gateways (the one in use is the one every Fleet page
+	 * with why anything is off. Launching second mates is coming soon (lib/fleet.ts): the
+	 * Second mates card says so, unless some already run in the cloud. Below, the gateways (the one in use is the one every Fleet page
 	 * uses) and leaving. Only on this machine, never through the gateway, as Settings → Fleet.
 	 */
 	let { data } = $props();
@@ -38,16 +39,13 @@
 	);
 	const remotesOff = $derived(switchedOff(view, 'remotes'));
 	const remoteOn = $derived(!!remote && remote.enabled && remote.started && !!remote.device);
-	const matesOff = $derived(switchedOff(view, 'cloud_second_mates'));
 	const snapshot = $derived(currentFleet());
 	const cloudMates = $derived((snapshot?.secondMates ?? []).filter((m) => m.link));
 	const cloudWork = $derived(cloudMates.reduce((n, m) => n + m.inFlight.length, 0));
 	const matesLine = $derived(
-		cloudMates.length === 0
-			? 'None in the cloud. Launch one to work while this computer sleeps.'
-			: cloudMates.length === 1
-				? `${mateName(cloudMates[0].id)} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
-				: `${cloudMates.length} run in the cloud: ${cloudMates.map((m) => mateName(m.id)).join(', ')}.`
+		cloudMates.length === 1
+			? `${mateName(cloudMates[0].id)} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
+			: `${cloudMates.length} run in the cloud: ${cloudMates.map((m) => mateName(m.id)).join(', ')}.`
 	);
 
 	const STATES: Record<'refused' | 'unknown' | 'no-fleets', string> = {
@@ -160,8 +158,12 @@
 				<li class="flex items-start gap-3">
 					<Cloud class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 					<span
-						><span class="block font-medium">Second mates on demand</span><span
-							class="block text-muted-foreground"
+						><span class="block font-medium"
+							>Second mates on demand <span
+								class="ml-1 rounded border border-hair px-1.5 py-0.5 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase"
+								>Coming soon</span
+							></span
+						><span class="block text-muted-foreground"
 							>A Firstmate on a cloud machine works while this computer sleeps.</span
 						></span
 					>
@@ -258,8 +260,21 @@
 				</span>
 			</a>
 		{/if}
-		{#if matesOff}
-			{@render locked('/fleet/mates', Cloud, 'Second mates', matesOff, 'fleet-card-mates')}
+		{#if !cloudMates.length}
+			<a
+				class="block rounded-lg border border-dashed bg-card px-4 py-4 hover:bg-muted/40"
+				href="/fleet/mates"
+				data-testid="fleet-card-mates"
+				data-soon="true"
+			>
+				<span class="flex items-center gap-2.5 font-medium">
+					<Cloud class="size-4 text-muted-foreground" aria-hidden="true" />Second mates
+					<Hourglass class="ml-auto size-3.5 text-muted-foreground" aria-hidden="true" />
+				</span>
+				<span class="mt-2 block text-sm text-muted-foreground"
+					>Coming soon: a Firstmate on a cloud machine that works while this computer sleeps.</span
+				>
+			</a>
 		{:else}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"

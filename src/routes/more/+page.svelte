@@ -162,15 +162,6 @@
 				<span>Settings</span>
 				<ChevronRight class="size-4 text-muted-foreground" />
 			</a>
-			{#if (page.data.features as { fleet?: boolean } | undefined)?.fleet}
-				<a
-					href="/fleet/events"
-					class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
-				>
-					<span>Events</span>
-					<ChevronRight class="size-4 text-muted-foreground" />
-				</a>
-			{/if}
 			<a
 				href="/settings/fleet"
 				class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"

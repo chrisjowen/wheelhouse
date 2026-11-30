@@ -159,7 +159,9 @@ describe('Fleet → Overview', () => {
 		expect(q('fleet-card-remotes')?.textContent).toContain('On. This ship is reachable');
 		const features = q('fleet-features')?.textContent ?? '';
 		expect(features).toContain('Reach this ship from anywhere');
-		expect(features).toContain('We use Slack for team chat for now.');
+		// Fleet chat is coming soon here, whatever the org says: no reason to show for it.
+		expect(q('fleet-coming-soon-list')?.textContent).toContain('Fleet chat');
+		expect(features).not.toContain('We use Slack for team chat for now.');
 		expect(q('fleet-not-in-plan')?.textContent).toContain('Single sign-on');
 		// The gateways, which every Fleet page uses, and Leave are here too.
 		expect(q('fleet-gateways')).not.toBeNull();

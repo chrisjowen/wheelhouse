@@ -5,6 +5,7 @@
 	import { ago, clock } from '$lib/format';
 	import { switchedOff, type FleetView } from '$lib/fleet';
 	import { KNOWLEDGE_SCOPES, type KnowledgeView } from '$lib/knowledge';
+	import ComingSoon from '$lib/components/wh/fleet/ComingSoon.svelte';
 	import SwitchedOff from '$lib/components/wh/fleet/SwitchedOff.svelte';
 
 	/**
@@ -12,7 +13,8 @@
 	 * the connector (wheelhouse-cloud docs/protocol.md §6.13). For each team, the MCP server
 	 * Firstmate and its crews reach it through and what they may do there; or why there is
 	 * none: not heard yet, not offered, in no team with Knowledge, or access taken away.
-	 * Never a token: those stay in the Keychain.
+	 * Never a token: those stay in the Keychain. The rest of a team's place in the fleet (its
+	 * dev portal, chat and reviews between ships) is coming soon (lib/fleet.ts).
 	 */
 	let { data } = $props();
 	const view = $derived(data.knowledge as KnowledgeView);
@@ -181,3 +183,9 @@
 		{/each}
 	</ul>
 {/if}
+
+<ComingSoon title="More of your team, in the fleet" testid="knowledge-coming-soon">
+	Your team’s dev portal (its services and APIs, and how each one touches you), team chat, and
+	reviews between ships arrive in a coming release. Until then, Firstmate and its crews reach your
+	teams’ Docket through the connection above.
+</ComingSoon>

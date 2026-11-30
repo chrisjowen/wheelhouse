@@ -55,7 +55,7 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
   ![The ship's bell: a question waiting and a pull request gone green, each with a one-click answer](docs/screenshots/bell.png)
 
 - 🎙️ **Live mode.** Turn on **Live** in the Firstmate chat to talk a decision through out loud with a discussion crew member that knows the fleet, while Firstmate keeps the watch. Push to talk (hold Space for 2 seconds over the chat, or the talk button on a phone) or hands-free, with barge-in; diagrams, charts, task cards and pictures in the chat; a Captain's briefing for Firstmate at the end. Browser voices by default, ElevenLabs optional in **Settings → Voice** (key kept in the vault). [Live mode](docs/guide.md).
-- 🕒 **Events and reminders (experimental, part of Fleet, off by default).** Enable Fleet in **Settings → Experimental features**, then use **Fleet → Events** to schedule local reminders and choose what reaches Firstmate through a notify-only event queue. Pause delivery, set batching and inspect the Feed, Rules and Sources. [Events guide](docs/events.md).
+- 🕒 **Events and reminders (coming soon, part of Fleet).** **Fleet → Events** will schedule local reminders and choose what reaches Firstmate through a notify-only event queue; for now the page says it is coming soon. [Events guide](docs/events.md).
 
 - ✅ **Decisions.** Every open decision in one place, like an email inbox: what needs you first, a short summary, its options to pick, or ask about it first.
 

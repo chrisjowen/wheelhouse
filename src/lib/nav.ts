@@ -36,6 +36,8 @@ export interface SubSection {
 	on: boolean;
 	/** Why it cannot open yet, pointing where to go first; null when it can. */
 	locked: string | null;
+	/** Not offered yet: its page says it is coming soon. */
+	soon?: boolean;
 }
 
 /**
@@ -44,11 +46,12 @@ export interface SubSection {
  * locked until it has joined.
  */
 export const FLEET_PAGES = [
-	{ href: '/fleet', label: 'Overview', needsGateway: false },
-	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: true },
-	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true },
-	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true },
-	{ href: '/fleet/events', label: 'Events', needsGateway: true }
+	{ href: '/fleet', label: 'Overview', needsGateway: false, soon: false },
+	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: true, soon: false },
+	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true, soon: false },
+	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
+	// Coming soon (lib/fleet.ts FLEET_COMING_SOON): listed, and its page says so.
+	{ href: '/fleet/events', label: 'Events', needsGateway: true, soon: true }
 ] as const;
 
 /** What a Fleet page says, in the menu and on the page, before this ship has joined a fleet. */
@@ -61,7 +64,8 @@ export function fleetPages(pathname: string, joined: boolean): SubSection[] {
 		href: p.href,
 		label: p.label,
 		on: pathname === p.href,
-		locked: p.needsGateway && !joined ? FLEET_LOCKED : null
+		locked: p.needsGateway && !joined ? FLEET_LOCKED : null,
+		soon: p.soon
 	}));
 }
 

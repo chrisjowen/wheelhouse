@@ -13,6 +13,7 @@ import { getRuntime } from '$lib/server/runtime';
 import { validateSend } from '$lib/server/store/messenger';
 import { isSecondMateRuntime, SECOND_MATE_RUNTIMES } from '$lib/second-mate-runtimes';
 import { MATE_NAME_PATTERN } from '$lib/mate-name';
+import { MATE_LAUNCH_COMING_SOON } from '$lib/fleet';
 import { isMateMachineSize, isOpenMateMachineRegion } from '$lib/mate-machines';
 import { NO_STORE, readJson } from '$lib/server/http';
 import type { RequestHandler } from './$types';
@@ -142,6 +143,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		if (!result.ok) return refuse(result.error, 502);
 		return json({ view: await remoteStarter().view() }, { headers: NO_STORE });
 	}
+
+	// Launching a second mate, on a Fleetyard machine or one of the captain's own hosts, is
+	// coming soon (lib/fleet.ts FLEET_COMING_SOON): refused here too, not only left off the page.
+	if (action === 'test-ssh' || action === 'launch-ssh' || action === 'create-machine')
+		return refuse(MATE_LAUNCH_COMING_SOON, 403);
 
 	if (action === 'test-ssh') return testSsh(read.body, refuse);
 	if (action === 'launch-ssh') return launchSsh(read.body, refuse);
