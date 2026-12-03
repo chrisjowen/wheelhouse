@@ -3,7 +3,7 @@ import type { FleetView } from '$lib/types';
 import type { InboxCard, InboxView } from '$lib/inbox';
 import { which } from '../sessions/tmux';
 import { readMateNames } from '../matenames';
-import { chatLines, digest, IN_FLIGHT, taskNotes } from './context';
+import { chatLines, digest, IN_FLIGHT, taskNotes, type SoundingsBrief } from './context';
 import { Crew } from './crew';
 import { crewLaunch } from './tools';
 import type { CatchUpItem } from '$lib/live/catchup';
@@ -103,6 +103,8 @@ export interface StartDeps {
 	decision?: string | null;
 	/** The part of the report a decision rests on, for the crew to read with it. */
 	reportOf?: (card: InboxCard) => Promise<string | null>;
+	/** Soundings' latest report and open findings; null while it is off. */
+	soundings?: () => Promise<SoundingsBrief | null>;
 	env?: NodeJS.ProcessEnv;
 }
 
@@ -138,6 +140,7 @@ export async function startSession(deps: StartDeps): Promise<LiveSession> {
 		documents,
 		focus,
 		mateNames: await readMateNames(deps.configDir),
+		soundings: await (deps.soundings?.() ?? Promise.resolve(null)).catch(() => null),
 		now: new Date()
 	});
 	const launch = await crewLaunch({ configDir: deps.configDir, home: deps.home, env }, claude);

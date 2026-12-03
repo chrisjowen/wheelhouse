@@ -7,6 +7,7 @@ import { digest, type AlertDraft } from '../../bell';
 import {
 	bySeverity,
 	parseSoundingsSettings,
+	soundingsCard,
 	SOUNDINGS_SCHEMA,
 	type Finding,
 	type FindingDraft,
@@ -15,6 +16,7 @@ import {
 	type PageSignalKind,
 	type ProcessVitals,
 	type Report,
+	type SoundingsCard,
 	type SoundingsSettings,
 	type SoundingsView
 } from '../../soundings';
@@ -44,6 +46,8 @@ import { evaluate, scanPoint, type ScanPoint, type VitalsPoint } from './rules';
  *   id, and rings the ship's bell when one that wants a look opens;
  * - writes a report (report.ts) about hourly, or soon after a new finding
  *   opens, ringing the bell for an hourly one that wants a look;
+ * - keeps a card for the Firstmate chat for each report that wants a look,
+ *   unless it says what the last card said (`cards`, `subscribe`);
  * - takes in the trouble Wheelhouse's own pages report (client/beacon.ts),
  *   within a rate limit.
  *
@@ -88,6 +92,10 @@ interface SavedState {
 	muted: string[];
 	lastReportAt: number | null;
 	lastRungReport: string | null;
+	/** The Firstmate chat's cards, oldest first. */
+	cards: SoundingsCard[];
+	/** What the last card said, until a report finds all well. */
+	lastCardSaid: string | null;
 }
 
 const SETTINGS_FILE = 'soundings.json';
@@ -97,6 +105,7 @@ const DETAIL_MS = 3 * 3600_000;
 const NORMAL_MS = 24 * 3600_000;
 const MAX_CLEARED = 60;
 const MAX_REPORTS = 60;
+const MAX_CARDS = 30;
 const MAX_SIGNALS = 300;
 /** Page trouble taken in per ten minutes, at most; the rest is dropped. */
 const SIGNAL_BUDGET = 200;
@@ -124,8 +133,11 @@ export class SoundingsService {
 		cleared: [],
 		muted: [],
 		lastReportAt: null,
-		lastRungReport: null
+		lastRungReport: null,
+		cards: [],
+		lastCardSaid: null
 	};
+	private listeners = new Set<(cards: SoundingsCard[]) => void>();
 	private machine: MachineSample | null = null;
 	private reports: Report[] = [];
 	private signals: PageSignal[] = [];
@@ -165,7 +177,10 @@ export class SoundingsService {
 	/** One minute's look. Exported for tests through the instance. */
 	async tick(): Promise<void> {
 		await this.load();
+		const was = this.on;
 		this.on = await this.d.enabled();
+		// Switched on or off: the chat shows its cards again, or none.
+		if (this.on !== was) this.emit();
 		if (!this.on) return;
 		this.settings = await this.readSettings();
 		if (this.now() - this.lastScanAt >= this.settings.scanMinutes * MINUTE) await this.scan();
@@ -338,6 +353,14 @@ export class SoundingsService {
 		await this.writeJson('reports.json', this.reports);
 		// An hourly report that wants a look rings, unless it says what the last one that rang said.
 		const said = digest(report.items.map((i) => i.title.toLowerCase()).join('|'));
+		// Any report that wants a look gets a chat card, on the same terms; all well starts afresh.
+		const card = soundingsCard(report);
+		if (!card) this.state.lastCardSaid = null;
+		else if (said !== this.state.lastCardSaid) {
+			this.state.lastCardSaid = said;
+			this.state.cards = [...this.state.cards, card].slice(-MAX_CARDS);
+			this.emit();
+		}
 		if (
 			trigger === 'hourly' &&
 			report.status === 'attention' &&
@@ -388,6 +411,40 @@ export class SoundingsService {
 			signals: this.signals,
 			normal,
 			previous: this.reports[0] ?? null
+		};
+	}
+
+	/* ----------------------------------------------------- the chat, Live */
+
+	/** The Firstmate chat's cards, oldest first; none while the feature is off. */
+	async cards(): Promise<SoundingsCard[]> {
+		await this.load();
+		return (await this.d.enabled()) ? this.state.cards : [];
+	}
+
+	/** Called with the chat's cards whenever they change. */
+	subscribe(fn: (cards: SoundingsCard[]) => void): () => void {
+		this.listeners.add(fn);
+		return () => this.listeners.delete(fn);
+	}
+
+	private emit(): void {
+		const cards = this.on ? this.state.cards : [];
+		for (const fn of this.listeners) fn(cards);
+	}
+
+	/** What Live mode's crew is told: the latest report and the open findings; null while off. */
+	async briefing(): Promise<{
+		report: Report | null;
+		findings: Finding[];
+		muted: string[];
+	} | null> {
+		await this.load();
+		if (!(await this.d.enabled())) return null;
+		return {
+			report: this.reports[0] ?? null,
+			findings: this.state.findings,
+			muted: this.state.muted
 		};
 	}
 
@@ -490,7 +547,9 @@ export class SoundingsService {
 					cleared: Array.isArray(state.cleared) ? state.cleared : [],
 					muted: Array.isArray(state.muted) ? state.muted : [],
 					lastReportAt: typeof state.lastReportAt === 'number' ? state.lastReportAt : null,
-					lastRungReport: typeof state.lastRungReport === 'string' ? state.lastRungReport : null
+					lastRungReport: typeof state.lastRungReport === 'string' ? state.lastRungReport : null,
+					cards: Array.isArray(state.cards) ? state.cards : [],
+					lastCardSaid: typeof state.lastCardSaid === 'string' ? state.lastCardSaid : null
 				};
 			const latest = await this.readJson<MachineSample>('latest.json');
 			if (latest && typeof latest.at === 'string') {

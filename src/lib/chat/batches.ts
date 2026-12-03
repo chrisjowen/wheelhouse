@@ -72,17 +72,17 @@ export function actedOn(
 }
 
 /**
- * Where each card goes among the chat's items: before the first item after it
- * was sent, or after them all when it is newer than every item. One older
- * than the conversation's first item is left out with the rest of the history
- * the chat does not show.
+ * Where each card (a feedback list, or a Soundings report) goes among the
+ * chat's items: before the first item after it was sent, or after them all
+ * when it is newer than every item. One older than the conversation's first
+ * item is left out with the rest of the history the chat does not show.
  */
-export function placeBatches(
+export function placeBatches<T extends { at: string }>(
 	items: Item[],
-	batches: ChatBatch[]
-): { before: Map<number, ChatBatch[]>; end: ChatBatch[] } {
-	const before = new Map<number, ChatBatch[]>();
-	const end: ChatBatch[] = [];
+	batches: T[]
+): { before: Map<number, T[]>; end: T[] } {
+	const before = new Map<number, T[]>();
+	const end: T[] = [];
 	const times = items.map((it) => Date.parse(it.at));
 	const first = times.find((t) => !Number.isNaN(t));
 	for (const b of batches) {

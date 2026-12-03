@@ -133,6 +133,86 @@ describe('catch-up and context', () => {
 		expect(text).toContain('CAPTAIN (10:00Z): how is the gateway');
 	});
 
+	describe('Soundings', () => {
+		const empty = {
+			fleet: { tasks: [], secondMates: [] },
+			inbox: { cards: [] },
+			chat: [],
+			status: new Map(),
+			reports: new Map(),
+			now: new Date('2026-12-04T12:00:00Z')
+		};
+		const finding = (id: string, severity: 'serious' | 'warning' | 'info', title: string) =>
+			({
+				id,
+				rule: 'cpu-hog',
+				severity,
+				subject: id,
+				title,
+				detail: `${title}, for 40 minutes.`,
+				firstSeen: '2026-12-04T11:00:00.000Z',
+				lastSeen: '2026-12-04T11:55:00.000Z',
+				closedAt: null,
+				proposal: null
+			}) as const;
+
+		it('briefs the crew on the latest report and the open findings', () => {
+			const text = digest({
+				...empty,
+				soundings: {
+					report: {
+						id: 'r1',
+						at: '2026-12-04T11:30:00.000Z',
+						trigger: 'finding',
+						model: 'haiku',
+						status: 'attention',
+						headline: 'The Mac is slow: Spotlight is reindexing.',
+						summary: 'mds_stores has held a core for 40 minutes.',
+						items: [
+							{
+								title: 'Spotlight reindexing',
+								cause: 'A large folder was added.',
+								fix: 'Let it finish, or exclude the folder.'
+							}
+						]
+					},
+					findings: [
+						finding('cpu-hog:mds_stores', 'warning', 'mds_stores is hogging a core'),
+						finding('low-disk:/', 'serious', 'The disk is nearly full')
+					],
+					muted: ['low-disk:/']
+				}
+			});
+			expect(text).toContain("## This computer's health");
+			expect(text).toContain(
+				'Latest report (2026-12-04T11:30Z, wants a look): The Mac is slow: Spotlight is reindexing. mds_stores has held a core for 40 minutes.'
+			);
+			expect(text).toContain(
+				'- Spotlight reindexing. Likely cause: A large folder was added. Suggested fix: Let it finish, or exclude the folder.'
+			);
+			expect(text).toContain(
+				'- [Worth a look] mds_stores is hogging a core: mds_stores is hogging a core, for 40 minutes. (since 2026-12-04T11:00Z)'
+			);
+			expect(text).toContain('- [Serious, muted by the captain] The disk is nearly full');
+		});
+
+		it('keeps it short, and says when there is nothing yet', () => {
+			const many = Array.from({ length: 12 }, (_, i) =>
+				finding(`cpu-hog:p${i}`, 'warning', `p${i} is busy`)
+			);
+			const text = digest({ ...empty, soundings: { report: null, findings: many, muted: [] } });
+			expect(text).toContain('Latest report: none written yet.');
+			expect(text).toContain('- [Worth a look] p7 is busy');
+			expect(text).not.toContain('p8 is busy');
+			expect(text).toContain('- and 4 more');
+		});
+
+		it('leaves it out while Soundings is off', () => {
+			expect(digest({ ...empty, soundings: null })).not.toContain('Soundings');
+			expect(digest(empty)).not.toContain('Soundings');
+		});
+	});
+
 	it('tells the crew what the captain calls each second mate', () => {
 		const m = (id: string) => ({ id, host: null, stateLabel: 'Working' }) as never;
 		const text = digest({

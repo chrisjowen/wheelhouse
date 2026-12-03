@@ -193,6 +193,113 @@ describe('Soundings', () => {
 		expect(t.rang).toHaveLength(1);
 	});
 
+	describe('chat cards', () => {
+		const attention = (title: string) => ({
+			status: 'attention',
+			headline: `${title} wants a look.`,
+			summary: 'Something is off.',
+			items: [
+				{ title, cause: 'A bad config key.', fix: 'Fix the key.' },
+				{ title: 'Low disk', cause: 'Old builds.', fix: 'Clear them.' }
+			]
+		});
+		const allWell = { status: 'ok', headline: 'All well.', summary: 'Nothing to see.', items: [] };
+
+		it('posts one for a report that wants a look, once for what it says', async () => {
+			const o = { scans: [sample()], report: attention('Crash loop') as unknown };
+			const t = setup(o);
+			const heard: number[] = [];
+			t.service.subscribe((cards) => heard.push(cards.length));
+			await t.service.tick();
+			const cards = await t.service.cards();
+			expect(cards).toEqual([
+				{
+					id: expect.any(String),
+					at: new Date(START).toISOString(),
+					headline: 'Crash loop wants a look.',
+					title: 'Crash loop',
+					cause: 'A bad config key.',
+					fix: 'Fix the key.',
+					more: 1
+				}
+			]);
+			expect(cards[0].id).toBe((await t.service.view()).reports[0].id);
+			// The next hourly report says the same: no second card.
+			t.advance(60);
+			await t.service.tick();
+			expect(t.prompts).toHaveLength(2);
+			expect(await t.service.cards()).toHaveLength(1);
+			// One that says something new gets its own.
+			o.report = attention('Memory hog');
+			t.advance(60);
+			await t.service.tick();
+			expect((await t.service.cards()).map((c) => c.title)).toEqual(['Crash loop', 'Memory hog']);
+			expect(heard.at(-1)).toBe(2);
+		});
+
+		it('keeps all-clear reports out, and posts again when trouble comes back after one', async () => {
+			const o = { scans: [sample()], report: allWell as unknown };
+			const t = setup(o);
+			await t.service.tick();
+			expect(await t.service.cards()).toEqual([]);
+			o.report = attention('Crash loop');
+			t.advance(60);
+			await t.service.tick();
+			o.report = allWell;
+			t.advance(60);
+			await t.service.tick();
+			expect(await t.service.cards()).toHaveLength(1);
+			o.report = attention('Crash loop');
+			t.advance(60);
+			await t.service.tick();
+			expect(await t.service.cards()).toHaveLength(2);
+		});
+
+		it('keeps them across a restart without posting them again', async () => {
+			const t = setup({ scans: [sample()], report: attention('Crash loop') });
+			await t.service.tick();
+			const again = setup({ scans: [sample()], report: attention('Crash loop'), dir: t.dir });
+			again.advance(60);
+			await again.service.tick();
+			expect(again.prompts).toHaveLength(1);
+			expect(await again.service.cards()).toHaveLength(1);
+		});
+
+		it('shows none, and briefs Live on nothing, while Soundings is off', async () => {
+			const o = { scans: [sample()], report: attention('Crash loop') as unknown, enabled: true };
+			const t = setup(o);
+			const heard: number[] = [];
+			t.service.subscribe((cards) => heard.push(cards.length));
+			await t.service.tick();
+			expect(await t.service.cards()).toHaveLength(1);
+			o.enabled = false;
+			t.advance(60);
+			await t.service.tick();
+			expect(t.prompts).toHaveLength(1);
+			expect(await t.service.cards()).toEqual([]);
+			expect(await t.service.briefing()).toBeNull();
+			expect(heard.at(-1)).toBe(0);
+			// Switched back on, the card it had is shown again.
+			o.enabled = true;
+			await t.service.tick();
+			expect(heard.at(-1)).toBe(1);
+		});
+	});
+
+	it('briefs Live on the latest report and the open findings', async () => {
+		const t = setup({
+			scans: [sample({ services: [claw(1000)] }), sample({ services: [claw(1500)] })]
+		});
+		await t.service.tick();
+		t.advance(5);
+		await t.service.tick();
+		await t.service.mute('crash-loop:com.example.claw', true);
+		const brief = await t.service.briefing();
+		expect(brief?.report?.headline).toBe('A background service is crash-looping.');
+		expect(brief?.findings.map((f) => f.id)).toEqual(['crash-loop:com.example.claw']);
+		expect(brief?.muted).toEqual(['crash-loop:com.example.claw']);
+	});
+
 	it('keeps its findings, scans and reports across a restart', async () => {
 		const t = setup({
 			scans: [sample({ services: [claw(1000)] }), sample({ services: [claw(1500)] })]

@@ -214,6 +214,42 @@ export interface Report {
 	items: ReportItem[];
 }
 
+/** Where a report's card points: the Health page's Findings tab. */
+export const FINDINGS_PAGE = '/health?tab=findings';
+
+/**
+ * A report that wants a look, as a card in the Firstmate chat: its headline
+ * and its first item's likely cause and suggested fix. It is for the captain
+ * to read; it never goes to Firstmate.
+ */
+export interface SoundingsCard {
+	/** The report's id. */
+	id: string;
+	at: string;
+	headline: string;
+	/** The first item's title, cause and fix; null when the report listed none. */
+	title: string | null;
+	cause: string | null;
+	fix: string | null;
+	/** How many more items the report has, on the Health page. */
+	more: number;
+}
+
+/** A report's card, or null when it does not want a look. */
+export function soundingsCard(r: Report): SoundingsCard | null {
+	if (r.status !== 'attention') return null;
+	const first = r.items[0];
+	return {
+		id: r.id,
+		at: r.at,
+		headline: r.headline,
+		title: first?.title ?? null,
+		cause: first?.cause ?? null,
+		fix: first?.fix ?? null,
+		more: Math.max(0, r.items.length - 1)
+	};
+}
+
 /* ----------------------------------------------------------------- settings */
 
 export interface SoundingsSettings {

@@ -1,10 +1,11 @@
 import { page } from '$app/state';
 import type { FleetView, Health, MessagesView, ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
+import type { SoundingsCard } from '$lib/soundings';
 import { watchedStream, type Connection } from './stream';
 
 /**
- * Live fleet, health, messages, crew discussions and ship's bell alerts as they stream, from
+ * Live fleet, health, messages, crew discussions, Soundings' chat cards and ship's bell alerts as they stream, from
  * the server's SSE stream (/api/events). Pages render the server-loaded data
  * first and switch to the live copy once the stream delivers.
  *
@@ -35,6 +36,8 @@ type StreamEvent =
 	| { type: 'health'; data: Health }
 	| { type: 'messages'; data: MessagesView }
 	| { type: 'crew'; data: CrewView }
+	/** Soundings' cards for the Firstmate chat. */
+	| { type: 'soundings'; data: SoundingsCard[] }
 	/** Which server process is answering: a new id means Wheelhouse restarted. */
 	| { type: 'server'; data: { id: string } }
 	| AlertEvent;
@@ -60,6 +63,7 @@ export class Live {
 	health = $state<Health | null>(null);
 	messages = $state.raw<MessagesView | null>(null);
 	crew = $state<CrewView | null>(null);
+	soundings = $state.raw<SoundingsCard[]>([]);
 	/** Our own connection to the Wheelhouse server (not Firstmate's state). */
 	connection = $state<Connection>('connecting');
 	/** Ticks every 15 s so relative times stay current. */
@@ -89,6 +93,7 @@ export class Live {
 		health?: Health;
 		messages?: MessagesView;
 		crew?: CrewView;
+		soundings?: SoundingsCard[];
 		server?: { id: string };
 	} = {};
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -181,6 +186,7 @@ export class Live {
 			on('health', (data) => ({ type: 'health', data: data as Health }));
 			on('messages', (data) => ({ type: 'messages', data: data as MessagesView }));
 			on('crew', (data) => ({ type: 'crew', data: data as CrewView }));
+			on('soundings', (data) => ({ type: 'soundings', data: data as SoundingsCard[] }));
 			on('alert', (data) => ({
 				type: 'alert',
 				data: data as ShipAlert,
@@ -224,6 +230,8 @@ export class Live {
 		if (this.latest.messages)
 			this.post({ t: 'event', e: { type: 'messages', data: this.latest.messages } });
 		if (this.latest.crew) this.post({ t: 'event', e: { type: 'crew', data: this.latest.crew } });
+		if (this.latest.soundings)
+			this.post({ t: 'event', e: { type: 'soundings', data: this.latest.soundings } });
 		if (this.latest.server)
 			this.post({ t: 'event', e: { type: 'server', data: this.latest.server } });
 		const alerts = [...this.recentAlerts.values()].map((alert) => ({ alert, fresh: false }));
@@ -248,6 +256,9 @@ export class Live {
 				break;
 			case 'crew':
 				this.crew = ev.data;
+				break;
+			case 'soundings':
+				this.soundings = ev.data;
 				break;
 			case 'server': {
 				const restarted = this.serverId !== null && this.serverId !== ev.data.id;
