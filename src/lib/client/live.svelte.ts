@@ -1,7 +1,7 @@
 import { page } from '$app/state';
 import type { FleetView, Health, MessagesView, ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
-import type { SoundingsCard } from '$lib/soundings';
+import type { SoundingsChat } from '$lib/soundings';
 import { watchedStream, type Connection } from './stream';
 
 /**
@@ -37,7 +37,7 @@ type StreamEvent =
 	| { type: 'messages'; data: MessagesView }
 	| { type: 'crew'; data: CrewView }
 	/** Soundings' cards for the Firstmate chat. */
-	| { type: 'soundings'; data: SoundingsCard[] }
+	| { type: 'soundings'; data: SoundingsChat }
 	/** Which server process is answering: a new id means Wheelhouse restarted. */
 	| { type: 'server'; data: { id: string } }
 	| AlertEvent;
@@ -63,7 +63,7 @@ export class Live {
 	health = $state<Health | null>(null);
 	messages = $state.raw<MessagesView | null>(null);
 	crew = $state<CrewView | null>(null);
-	soundings = $state.raw<SoundingsCard[]>([]);
+	soundings = $state.raw<SoundingsChat>({ on: false, cards: [] });
 	/** Our own connection to the Wheelhouse server (not Firstmate's state). */
 	connection = $state<Connection>('connecting');
 	/** Ticks every 15 s so relative times stay current. */
@@ -93,7 +93,7 @@ export class Live {
 		health?: Health;
 		messages?: MessagesView;
 		crew?: CrewView;
-		soundings?: SoundingsCard[];
+		soundings?: SoundingsChat;
 		server?: { id: string };
 	} = {};
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -186,7 +186,7 @@ export class Live {
 			on('health', (data) => ({ type: 'health', data: data as Health }));
 			on('messages', (data) => ({ type: 'messages', data: data as MessagesView }));
 			on('crew', (data) => ({ type: 'crew', data: data as CrewView }));
-			on('soundings', (data) => ({ type: 'soundings', data: data as SoundingsCard[] }));
+			on('soundings', (data) => ({ type: 'soundings', data: data as SoundingsChat }));
 			on('alert', (data) => ({
 				type: 'alert',
 				data: data as ShipAlert,

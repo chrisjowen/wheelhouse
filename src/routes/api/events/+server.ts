@@ -10,7 +10,7 @@ import type { BellEvent } from '$lib/server/bell/bell';
 import { serverInstance } from '$lib/server/session';
 import type { ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
-import type { SoundingsCard } from '$lib/soundings';
+import type { SoundingsChat } from '$lib/soundings';
 import type { RequestHandler } from './$types';
 import { streamOpened } from '$lib/server/soundings/counters';
 
@@ -21,7 +21,7 @@ type StreamEvent =
 	| BellEvent
 	| { type: 'alerts'; data: ShipAlert[] }
 	| { type: 'crew'; data: CrewView }
-	| { type: 'soundings'; data: SoundingsCard[] }
+	| { type: 'soundings'; data: SoundingsChat }
 	| { type: 'events-status'; data: { paused: boolean } };
 
 /**
@@ -46,8 +46,8 @@ function eventData(e: StreamEvent): string {
  * notices a restart), the current fleet, health, messages and recent ship's
  * bell alerts (`alerts`) on connect, then fleet, health and messages whenever
  * they change (a collector round that changed nothing pushes nothing), the open crew discussions (`crew`)
- * on connect and whenever they change, Soundings' cards for the Firstmate chat
- * (`soundings`, none while it is off) likewise, each new alert (`alert`) as the bell
+ * on connect and whenever they change, Soundings for the Firstmate chat (`soundings`:
+ * whether it is on, and its cards) likewise, each new alert (`alert`) as the bell
  * raises it, and the id of a session question once it is answered
  * (`settled`). A browser opens one of
  * these and its tabs share it (see lib/client/live.svelte.ts).
@@ -98,7 +98,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				: () => {};
 			if (runtime.configured)
 				void runtime.soundings
-					.cards()
+					.chat()
 					.then((data) => event({ type: 'soundings', data }))
 					.catch(() => {});
 			const eventsStatus = () => {

@@ -17,6 +17,7 @@ import {
 	type ProcessVitals,
 	type Report,
 	type SoundingsCard,
+	type SoundingsChat,
 	type SoundingsSettings,
 	type SoundingsView
 } from '../../soundings';
@@ -137,7 +138,7 @@ export class SoundingsService {
 		cards: [],
 		lastCardSaid: null
 	};
-	private listeners = new Set<(cards: SoundingsCard[]) => void>();
+	private listeners = new Set<(chat: SoundingsChat) => void>();
 	private machine: MachineSample | null = null;
 	private reports: Report[] = [];
 	private signals: PageSignal[] = [];
@@ -416,21 +417,22 @@ export class SoundingsService {
 
 	/* ----------------------------------------------------- the chat, Live */
 
-	/** The Firstmate chat's cards, oldest first; none while the feature is off. */
-	async cards(): Promise<SoundingsCard[]> {
+	/** What the Firstmate chat shows: the cards, oldest first; none while the feature is off. */
+	async chat(): Promise<SoundingsChat> {
 		await this.load();
-		return (await this.d.enabled()) ? this.state.cards : [];
+		const on = await this.d.enabled();
+		return { on, cards: on ? this.state.cards : [] };
 	}
 
-	/** Called with the chat's cards whenever they change. */
-	subscribe(fn: (cards: SoundingsCard[]) => void): () => void {
+	/** Called with what the chat shows whenever it changes. */
+	subscribe(fn: (chat: SoundingsChat) => void): () => void {
 		this.listeners.add(fn);
 		return () => this.listeners.delete(fn);
 	}
 
 	private emit(): void {
-		const cards = this.on ? this.state.cards : [];
-		for (const fn of this.listeners) fn(cards);
+		const chat = { on: this.on, cards: this.on ? this.state.cards : [] };
+		for (const fn of this.listeners) fn(chat);
 	}
 
 	/** What Live mode's crew is told: the latest report and the open findings; null while off. */

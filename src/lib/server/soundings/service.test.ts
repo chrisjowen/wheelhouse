@@ -209,9 +209,9 @@ describe('Soundings', () => {
 			const o = { scans: [sample()], report: attention('Crash loop') as unknown };
 			const t = setup(o);
 			const heard: number[] = [];
-			t.service.subscribe((cards) => heard.push(cards.length));
+			t.service.subscribe((chat) => heard.push(chat.cards.length));
 			await t.service.tick();
-			const cards = await t.service.cards();
+			const cards = (await t.service.chat()).cards;
 			expect(cards).toEqual([
 				{
 					id: expect.any(String),
@@ -228,12 +228,15 @@ describe('Soundings', () => {
 			t.advance(60);
 			await t.service.tick();
 			expect(t.prompts).toHaveLength(2);
-			expect(await t.service.cards()).toHaveLength(1);
+			expect((await t.service.chat()).cards).toHaveLength(1);
 			// One that says something new gets its own.
 			o.report = attention('Memory hog');
 			t.advance(60);
 			await t.service.tick();
-			expect((await t.service.cards()).map((c) => c.title)).toEqual(['Crash loop', 'Memory hog']);
+			expect((await t.service.chat()).cards.map((c) => c.title)).toEqual([
+				'Crash loop',
+				'Memory hog'
+			]);
 			expect(heard.at(-1)).toBe(2);
 		});
 
@@ -241,18 +244,18 @@ describe('Soundings', () => {
 			const o = { scans: [sample()], report: allWell as unknown };
 			const t = setup(o);
 			await t.service.tick();
-			expect(await t.service.cards()).toEqual([]);
+			expect((await t.service.chat()).cards).toEqual([]);
 			o.report = attention('Crash loop');
 			t.advance(60);
 			await t.service.tick();
 			o.report = allWell;
 			t.advance(60);
 			await t.service.tick();
-			expect(await t.service.cards()).toHaveLength(1);
+			expect((await t.service.chat()).cards).toHaveLength(1);
 			o.report = attention('Crash loop');
 			t.advance(60);
 			await t.service.tick();
-			expect(await t.service.cards()).toHaveLength(2);
+			expect((await t.service.chat()).cards).toHaveLength(2);
 		});
 
 		it('keeps them across a restart without posting them again', async () => {
@@ -262,21 +265,21 @@ describe('Soundings', () => {
 			again.advance(60);
 			await again.service.tick();
 			expect(again.prompts).toHaveLength(1);
-			expect(await again.service.cards()).toHaveLength(1);
+			expect((await again.service.chat()).cards).toHaveLength(1);
 		});
 
 		it('shows none, and briefs Live on nothing, while Soundings is off', async () => {
 			const o = { scans: [sample()], report: attention('Crash loop') as unknown, enabled: true };
 			const t = setup(o);
 			const heard: number[] = [];
-			t.service.subscribe((cards) => heard.push(cards.length));
+			t.service.subscribe((chat) => heard.push(chat.cards.length));
 			await t.service.tick();
-			expect(await t.service.cards()).toHaveLength(1);
+			expect((await t.service.chat()).cards).toHaveLength(1);
 			o.enabled = false;
 			t.advance(60);
 			await t.service.tick();
 			expect(t.prompts).toHaveLength(1);
-			expect(await t.service.cards()).toEqual([]);
+			expect(await t.service.chat()).toEqual({ on: false, cards: [] });
 			expect(await t.service.briefing()).toBeNull();
 			expect(heard.at(-1)).toBe(0);
 			// Switched back on, the card it had is shown again.

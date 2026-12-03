@@ -219,8 +219,9 @@ export const FINDINGS_PAGE = '/health?tab=findings';
 
 /**
  * A report that wants a look, as a card in the Firstmate chat: its headline
- * and its first item's likely cause and suggested fix. It is for the captain
- * to read; it never goes to Firstmate.
+ * and its first item's likely cause and suggested fix. The card is for the
+ * captain to read and never goes to Firstmate by itself; the captain can ask
+ * Firstmate to look into it (lib/chat/soundings.ts).
  */
 export interface SoundingsCard {
 	/** The report's id. */
@@ -233,6 +234,12 @@ export interface SoundingsCard {
 	fix: string | null;
 	/** How many more items the report has, on the Health page. */
 	more: number;
+}
+
+/** What the Firstmate chat shows of Soundings: whether it is on, and its cards, oldest first. */
+export interface SoundingsChat {
+	on: boolean;
+	cards: SoundingsCard[];
 }
 
 /** A report's card, or null when it does not want a look. */
