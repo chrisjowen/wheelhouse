@@ -19,6 +19,7 @@
 	import { readTheme, theme, toggleTheme } from '$lib/client/theme.svelte';
 	import { startBeacon } from '$lib/client/beacon';
 	import { remoteSession } from '$lib/client/remote-session.svelte';
+	import { install } from '$lib/client/install.svelte';
 	import Header from '$lib/components/wh/Header.svelte';
 	import Sidebar from '$lib/components/wh/Sidebar.svelte';
 	import Notices from '$lib/components/wh/Notices.svelte';
@@ -131,6 +132,7 @@
 		calls.load();
 		const unremote = remoteSession.start(page.data.relayed === true);
 		readTheme();
+		const uninstall = install.listen();
 		// Wheelhouse restarted its server: reload every page's data and the new session token.
 		const unwatch = live.onRestart(() => void invalidateAll());
 		const disconnect = live.connect();
@@ -143,6 +145,7 @@
 		document.addEventListener('visibilitychange', shown);
 		return () => {
 			unremote();
+			uninstall();
 			unwatch();
 			disconnect();
 			unrewrite();

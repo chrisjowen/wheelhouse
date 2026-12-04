@@ -6,8 +6,13 @@
 		<meta name="theme-color" content="#0a1016" media="(prefers-color-scheme: dark)" />
 		<meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
-		<!-- Added to a phone's home screen (through Wheelhouse Cloud), it opens as an app of its own. -->
-		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<!-- Installed (or added to a phone's home screen), it opens as an app of its own. The
+		     credentials let the manifest through a remote's sign-in, which a plain fetch skips. -->
+		<link
+			rel="manifest"
+			href="%sveltekit.assets%/manifest.webmanifest"
+			crossorigin="use-credentials"
+		/>
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
 		<meta name="apple-mobile-web-app-title" content="Wheelhouse" />
 		<meta name="mobile-web-app-capable" content="yes" />
@@ -29,6 +34,11 @@
 						document.documentElement.dataset.nav = 'rail';
 				} catch (e) {}
 			})();
+			// The browser's offer to install Wheelhouse can come before the app starts: keep it for the menu.
+			addEventListener('beforeinstallprompt', function (e) {
+				e.preventDefault();
+				window.wheelhouseInstall = e;
+			});
 		</script>
 		%sveltekit.head%
 	</head>

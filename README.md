@@ -55,6 +55,7 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
   ![The ship's bell: a question waiting and a pull request gone green, each with a one-click answer](docs/screenshots/bell.png)
 
 - 🎙️ **Live mode.** Turn on **Live** in the Firstmate chat to talk a decision through out loud with a discussion crew member that knows the fleet, while Firstmate keeps the watch. Push to talk (hold Space for 2 seconds over the chat, or the talk button on a phone) or hands-free, with barge-in; diagrams, charts, task cards and pictures in the chat; a Captain's briefing for Firstmate at the end. Browser voices by default, ElevenLabs optional in **Settings → Voice** (key kept in the vault). [Live mode](docs/guide.md).
+- 📲 **Install it as an app.** **Install Wheelhouse** in the menu (Chrome, Edge) or Add to Home Screen on a phone opens it in a window of its own that starts fast and says so when the computer is out of reach. It keeps only the app shell, never your work. [Installing Wheelhouse as an app](docs/guide.md#installing-wheelhouse-as-an-app).
 - 🕒 **Events and reminders (coming soon, part of Fleet).** **Fleet → Events** will schedule local reminders and choose what reaches Firstmate through a notify-only event queue; for now the page says it is coming soon. [Events guide](docs/events.md).
 
 - ✅ **Decisions.** Every open decision in one place, like an email inbox: what needs you first, a short summary, its options to pick, or ask about it first.

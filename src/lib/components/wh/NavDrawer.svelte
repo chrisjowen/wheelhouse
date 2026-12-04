@@ -8,19 +8,30 @@
 	import { navDrawer } from '$lib/client/navdrawer.svelte';
 	import { bell } from '$lib/client/bell.svelte';
 	import { theme, toggleTheme } from '$lib/client/theme.svelte';
+	import { install } from '$lib/client/install.svelte';
 	import { homeLabel, inPlay } from '$lib/bridge';
 	import NavSub from './NavSub.svelte';
 	import Switch from './Switch.svelte';
 	import { sectionIcons } from './navicons';
-	import { Anchor, Bell, Gauge, MoreHorizontal, Puzzle, Settings, X } from '@lucide/svelte';
+	import {
+		Anchor,
+		Bell,
+		Gauge,
+		MonitorDown,
+		MoreHorizontal,
+		Puzzle,
+		Settings,
+		X
+	} from '@lucide/svelte';
 
 	/**
 	 * A phone's menu: a drawer that slides in from the left (from MenuButton) in place
 	 * of the left-hand menu and a bar along the foot of the screen. It holds the
 	 * project the pages are scoped to (`scope`, which opens the project picker), the
 	 * main sections with their counts, On deck as "Needs you", the ship's bell's
-	 * Notifications (which opens its sheet), then More, Settings
-	 * and the light/dark switch. A link taken from it, a tap beside it, Escape and
+	 * Notifications (which opens its sheet), then Install Wheelhouse while the
+	 * browser offers it (lib/client/install.svelte.ts), More, Settings and the
+	 * light/dark switch. A link taken from it, a tap beside it, Escape and
 	 * the back gesture close it (lib/client/navdrawer.svelte.ts). It keeps clear of
 	 * the notch and the home bar.
 	 */
@@ -186,6 +197,19 @@
 			</nav>
 
 			<div class="flex shrink-0 flex-col gap-1 border-t p-3">
+				{#if install.available}
+					<button
+						type="button"
+						class="nav-item w-full text-left"
+						onclick={() => {
+							navDrawer.hide();
+							void install.install();
+						}}
+					>
+						<MonitorDown class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+						<span class="flex-1 truncate">Install Wheelhouse</span>
+					</button>
+				{/if}
 				{@render row('/more', 'More', onMore, MoreHorizontal)}
 				{@render row('/settings', 'Settings', onSettings, Settings)}
 				<div class="flex min-h-11 items-center justify-between gap-3 px-3" data-theme-row>

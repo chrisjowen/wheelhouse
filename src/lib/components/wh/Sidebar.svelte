@@ -9,7 +9,8 @@
 	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
 	import { currentCrew } from '$lib/client/live.svelte';
 	import { hueOf, initials, inPlay } from '$lib/bridge';
-	import { PanelLeftClose, PanelLeftOpen, Puzzle } from '@lucide/svelte';
+	import { install } from '$lib/client/install.svelte';
+	import { MonitorDown, PanelLeftClose, PanelLeftOpen, Puzzle } from '@lucide/svelte';
 	import { sectionIcons as icons } from './navicons';
 
 	/**
@@ -21,6 +22,7 @@
 	 * image in its own colours), else a puzzle piece, and the count it reports. Under them,
 	 * the second mates: each as an initials disc, where it runs (`via Fleetyard · <machine>` for
 	 * one on a Fleetyard machine) and a status dot, which for that one is its link's health.
+	 * At its foot, Install Wheelhouse while the browser offers it (lib/client/install.svelte.ts).
 	 * It folds to an icon rail (with tooltips) from its own button or Cmd/Ctrl+B,
 	 * remembered in this browser; `<html data-nav="rail">` holds the folded state so the
 	 * first paint is already right (see app.html). Narrow screens leave it out: the
@@ -237,7 +239,25 @@
 		</section>
 	</nav>
 
-	<div class="border-t p-3">
+	<div class="flex flex-col gap-1 border-t p-3">
+		{#if install.available}
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<button
+							{...props}
+							class="nav-item w-full"
+							onclick={() => void install.install()}
+							aria-label="Install Wheelhouse"
+						>
+							<MonitorDown class="size-[1.1rem] shrink-0" strokeWidth={1.75} />
+							<span class="nav-label flex-1 text-left">Install Wheelhouse</span>
+						</button>
+					{/snippet}
+				</Tooltip.Trigger>
+				{@render tip('Install Wheelhouse as an app')}
+			</Tooltip.Root>
+		{/if}
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}

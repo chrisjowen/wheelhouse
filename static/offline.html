@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#0a1016" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)" />
+		<title>Wheelhouse · Out of reach</title>
+		<link rel="icon" href="/favicon.svg" />
+		<!-- Shown by the service worker when Wheelhouse's server cannot be reached; self-contained, since nothing else may load. -->
+		<style>
+			:root {
+				color-scheme: light dark;
+				--background: #f6f4ee;
+				--foreground: #121a23;
+				--muted: #5d646d;
+				--border: #ddd5c4;
+				--card: #fbfaf6;
+				--brass: #9a6b12;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--background: #0b1118;
+					--foreground: #eef1f3;
+					--muted: #8e9aa6;
+					--border: #1f2b38;
+					--card: #0e161f;
+					--brass: #e6b24a;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				min-height: 100dvh;
+				padding: max(48px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+					24px max(16px, env(safe-area-inset-left));
+				background: var(--background);
+				color: var(--foreground);
+				font:
+					15px/1.55 -apple-system,
+					BlinkMacSystemFont,
+					'Segoe UI',
+					system-ui,
+					sans-serif;
+			}
+			@media (min-width: 768px) {
+				body {
+					padding: 72px 48px;
+				}
+			}
+			main {
+				width: 100%;
+				max-width: 34rem;
+				padding: 28px 28px 24px;
+				border: 1px solid var(--border);
+				border-radius: 10px;
+				background: var(--card);
+			}
+			.mark {
+				display: block;
+				width: 40px;
+				height: 40px;
+				color: var(--brass);
+			}
+			.kicker {
+				margin: 18px 0 4px;
+				font-size: 11px;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: var(--muted);
+			}
+			h1 {
+				margin: 0 0 10px;
+				font:
+					400 30px/1.15 'Iowan Old Style',
+					'Palatino Linotype',
+					Georgia,
+					serif;
+			}
+			p {
+				margin: 0 0 12px;
+				color: var(--muted);
+			}
+			button {
+				margin-top: 8px;
+				padding: 8px 16px;
+				border: 1px solid var(--foreground);
+				border-radius: 6px;
+				background: var(--foreground);
+				color: var(--background);
+				font: inherit;
+				font-weight: 500;
+				cursor: pointer;
+			}
+			button:focus-visible {
+				outline: 2px solid var(--brass);
+				outline-offset: 2px;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<svg
+				class="mark"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.75"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M12 22V8" />
+				<path d="M5 12H2a10 10 0 0 0 20 0h-3" />
+				<circle cx="12" cy="5" r="3" />
+			</svg>
+			<p class="kicker">Wheelhouse</p>
+			<h1>Out of reach</h1>
+			<p>
+				Wheelhouse cannot reach its server just now. The computer it runs on may be asleep or
+				offline, or this device may have lost its connection.
+			</p>
+			<p>Firstmate and the crew keep working meanwhile. This page tries again when you are back online.</p>
+			<button type="button" onclick="location.reload()">Try again</button>
+		</main>
+		<script>
+			addEventListener('online', () => location.reload());
+		</script>
+	</body>
+</html>
