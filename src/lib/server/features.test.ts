@@ -23,13 +23,18 @@ async function configDir() {
 }
 
 describe('feature settings', () => {
-	it('defaults Soundings and provider switching on', async () => {
+	it('defaults Soundings and provider switching on, All hands off', async () => {
 		const config = await configDir();
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
+			allHands: false,
 			automaticProviderSwitching: true
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
+		expect(parseFeatureList('allHands')).toEqual(['allHands']);
+		expect(
+			(await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'allHands' }, config)).allHands
+		).toBe(true);
 		expect(() => parseFeatureList('soundings,other')).toThrow('Unknown feature "other"');
 		expect(() => parseFeatureList('automaticProviderSwitching')).toThrow(
 			'Unknown feature "automaticProviderSwitching"'
@@ -41,10 +46,14 @@ describe('feature settings', () => {
 		expect(parseFeatureList('discussion,lanes,livereview')).toEqual([]);
 		expect(parseFeatureList('fleet,soundings')).toEqual(['soundings']);
 		const config = await configDir();
-		await saveFeatureSettings(config, { soundings: false, automaticProviderSwitching: true });
+		await saveFeatureSettings(config, {
+			soundings: false,
+			allHands: false,
+			automaticProviderSwitching: true
+		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
-		).toEqual({ soundings: true, automaticProviderSwitching: true });
+		).toEqual({ soundings: true, allHands: false, automaticProviderSwitching: true });
 	});
 
 	it('ignores a Fleet choice saved before Fleet was always on', async () => {
@@ -63,20 +72,31 @@ describe('feature settings', () => {
 		);
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
+			allHands: false,
 			automaticProviderSwitching: true
 		});
 	});
 
 	it('persists each choice and leaves other settings and feature data untouched', async () => {
 		const config = await configDir();
-		await saveFeatureSettings(config, { soundings: false, automaticProviderSwitching: true });
-		await saveFeatureSettings(config, { soundings: true, automaticProviderSwitching: false });
+		await saveFeatureSettings(config, {
+			soundings: false,
+			allHands: false,
+			automaticProviderSwitching: true
+		});
+		await saveFeatureSettings(config, {
+			soundings: true,
+			allHands: false,
+			automaticProviderSwitching: false
+		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
+			allHands: false,
 			automaticProviderSwitching: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
+			allHands: false,
 			automaticProviderSwitching: false
 		});
 	});
@@ -94,6 +114,7 @@ describe('feature settings', () => {
 		await writeFile(file, JSON.stringify({ automaticProviderSwitching: false }));
 		expect(await readSavedFeatures(config)).toMatchObject({
 			soundings: true,
+			allHands: false,
 			automaticProviderSwitching: false
 		});
 	});

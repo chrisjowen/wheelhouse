@@ -3,6 +3,7 @@ import { showsChecks } from '$lib/checks';
 import { harbour, railUnderWay, type Harbour } from '$lib/harbour';
 import { answered, escalated, type InboxCard } from '$lib/inbox';
 import { mateLabel, type MateNames } from '$lib/matenames';
+import { lookOf, poseOf, type Look, type Pose } from '$lib/pirates';
 import type { SecondMate, TaskSummary } from '$lib/types';
 
 /**
@@ -274,4 +275,52 @@ export function byCrew(lines: DeckLine[], crews: Crew[], crew: string) {
 		.filter((c) => inCrew(crew, c.id))
 		.map((c) => ({ crew: c, lines: lines.filter((l) => l.crew === c.id) }))
 		.filter((g) => g.lines.length || crew !== ALL_CREWS);
+}
+
+/** Where a line sits in On deck's one list. */
+export type SectionId = 'needs' | 'under' | 'landed';
+
+export interface DeckSection {
+	id: SectionId;
+	label: string;
+	/** What the heading counts: Needs you counts only what waits on the captain. */
+	count: number;
+	lines: DeckLine[];
+	/** Queued work, folded under Under way until asked for. */
+	next: DeckLine[];
+}
+
+/**
+ * On deck as one list, most pressing first: Needs you (the calls and failed
+ * steps, reviews and questions on tasks, then the workers' questions Firstmate
+ * is handling), Under way (what is up next folded under it), then Landed. Each
+ * keeps to the crew picked.
+ */
+export function deckSections(deck: Deck, crew: string): DeckSection[] {
+	const mine = (lines: DeckLine[]) => lines.filter((l) => inCrew(crew, l.crew));
+	const needs = mine(deck.needs);
+	const under = mine(deck.under);
+	const landed = mine(deck.landed);
+	return [
+		{
+			id: 'needs',
+			label: 'Needs you',
+			count: needs.length,
+			lines: [...needs, ...mine(deck.withFirstmate)],
+			next: []
+		},
+		{ id: 'under', label: 'Under way', count: under.length, lines: under, next: mine(deck.next) },
+		{ id: 'landed', label: 'Landed', count: landed.length, lines: landed, next: [] }
+	];
+}
+
+/** A line's crewmember: who it is (by its task) and its pose; a call waiting on the captain hails. */
+export function crewmateOf(line: DeckLine): { look: Look; pose: Pose; label: string } {
+	if (line.kind === 'decision') {
+		const c = line.card;
+		const id = c.secondMate?.taskId ? `${c.secondMate.taskId}@${c.secondMate.id}` : c.taskId;
+		return { look: lookOf(id), pose: 'hail', label: DECISION_STATE.label };
+	}
+	const state = lineState(line.task);
+	return { look: lookOf(line.task.id), pose: poseOf(state), label: state.label };
 }

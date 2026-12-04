@@ -26,6 +26,8 @@ class Calls {
 	clearedUnseen = $state(0);
 	/** A call On deck should bring into view (and open Needs you for), once. */
 	jump = $state<string | null>(null);
+	/** A crew whose work On deck should bring forward (`all` for every crew), once: the chat's All hands card. */
+	muster = $state<string | null>(null);
 
 	private loaded = false;
 	private last: InboxCard[] | null = null;

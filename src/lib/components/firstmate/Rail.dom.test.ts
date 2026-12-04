@@ -6,6 +6,7 @@ import type { SecondMate, TaskSummary } from '$lib/types';
 import { prGreen, taskSummary } from '../../../../tests/helpers/task-summary';
 import { slideout } from '$lib/client/slideout.svelte';
 import { live } from '$lib/client/live.svelte';
+import { calls } from '$lib/client/calls.svelte';
 import type { FleetView } from '$lib/types';
 
 const nav = vi.hoisted(() => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
@@ -15,6 +16,7 @@ vi.mock('$app/state', () => ({
 vi.mock('$app/navigation', () => nav);
 
 const { default: Rail } = await import('./Rail.svelte');
+const { page } = await import('$app/state');
 // The slide-outs every page shares, as the layout draws them.
 const { default: SlideoutHost } = await import('$lib/components/wh/SlideoutHost.svelte');
 
@@ -615,5 +617,158 @@ describe('the bridge at a glance', () => {
 		);
 		const rows = [...document.querySelectorAll('[data-glance] li a')];
 		expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/projects/lumen']);
+	});
+});
+
+describe('On deck with All hands on', () => {
+	beforeEach(() => {
+		(page.data as Record<string, unknown>).features = { allHands: true };
+	});
+	afterEach(() => {
+		delete (page.data as Record<string, unknown>).features;
+		calls.muster = null;
+	});
+
+	const section = (id: string) =>
+		panel().querySelector<HTMLElement>(`[data-deck-section="${id}"]`)!;
+	/** A section's heading as read: its name and count (Under way's Up next toggle aside). */
+	const heading = (id: string) =>
+		section(id).querySelector('h3')!.firstChild!.textContent!.trim() +
+		section(id).querySelector('h3 span')!.textContent!.trim();
+	const linesIn = (id: string) =>
+		[...section(id).querySelectorAll<HTMLButtonElement>('[data-deck-line]')].map((b) =>
+			b.textContent!.replace(/\s+/g, ' ').trim()
+		);
+	const avatar = (line: HTMLElement) => line.querySelector<HTMLElement>('[data-crew-avatar]')!;
+
+	const review = { ...prGreen('chart'), shortTitle: 'Fleet chart' };
+	const building = taskSummary('build', 'working', { busy: true, shortTitle: 'Build the export' });
+	const broken = taskSummary('broken', 'failed', { shortTitle: 'Broken build' });
+	const landed = taskSummary('shipped', 'landed', {
+		shortTitle: 'Shipped work',
+		mergedAt: new Date().toISOString()
+	});
+
+	it('puts what needs the captain first, then what is under way, then what landed, in one list', () => {
+		inbox.value = view([]);
+		show('under', [landed, building, review]);
+		expect(
+			[...panel().querySelectorAll<HTMLElement>('[data-deck-section]')].map(
+				(s) => s.dataset.deckSection
+			)
+		).toEqual(['needs', 'under', 'landed']);
+		expect(heading('needs')).toBe('Needs you1');
+		expect(linesIn('needs')).toEqual([expect.stringContaining('Fleet chart')]);
+		expect(linesIn('under')).toEqual([expect.stringContaining('Build the export')]);
+		expect(linesIn('landed')).toEqual([expect.stringContaining('Shipped work')]);
+		// One list, so no tabs until a plugin brings one.
+		expect(document.querySelector('[role="tablist"]')).toBeNull();
+	});
+
+	it('leads each line with its crewmember, posed from its state, its words as its label', () => {
+		inbox.value = view([]);
+		show('under', [building]);
+		const crew = lines()[0].firstElementChild!;
+		expect(crew.matches('[data-crew-avatar][role="img"]')).toBe(true);
+		expect(crew.getAttribute('aria-label')).toBe('Working');
+		expect(crew.getAttribute('data-crew-avatar')).toBe('working');
+		expect(lines()[0].querySelector('.state-icon')).toBeNull();
+	});
+
+	it('makes a crewmember jump only while its line needs the captain', () => {
+		inbox.value = view([]);
+		show('under', [review, building, broken, landed]);
+		const pose = (text: string) =>
+			avatar(lines().find((l) => l.textContent!.includes(text))!).dataset.crewAvatar;
+		expect(pose('Fleet chart')).toBe('hail');
+		expect(pose('Build the export')).toBe('working');
+		expect(pose('Broken build')).toBe('fail');
+		expect(pose('Shipped work')).toBe('done');
+		expect(panel().querySelectorAll('.crew-bang')).toHaveLength(1);
+	});
+
+	it('moves a line to Needs you when its work comes to the captain', () => {
+		inbox.value = view([]);
+		show('under', [building]);
+		expect(linesIn('under')).toHaveLength(1);
+		remount([{ ...review, id: 'build', shortTitle: 'Build the export' }], []);
+		expect(linesIn('under')).toHaveLength(0);
+		expect(linesIn('needs')).toEqual([expect.stringContaining('Build the export')]);
+		expect(avatar(lines()[0]).dataset.crewAvatar).toBe('hail');
+	});
+
+	describe('crews', () => {
+		const own = taskSummary('own', 'working', { shortTitle: 'Own work' });
+		const north = onMate(
+			taskSummary('pdf', 'working', { shortTitle: 'North work' }),
+			'north-mate',
+			'north-box'
+		);
+		const southCall = onMate(
+			taskSummary('share', 'needs-decision', {
+				shortTitle: 'South call',
+				attention: { kind: 'decision', owner: 'captain', text: 'South asks?', url: null }
+			}),
+			'south-mate',
+			'south-box'
+		);
+		const mates = [
+			mate('north-mate', 'north-box'),
+			mate('south-mate', 'south-box', {
+				stateLabel: 'Needs your decision',
+				lastReport: { text: 'working: share links', ageSeconds: 60 }
+			})
+		];
+		const tasks = [own, north, southCall];
+
+		it('leads each crew pill with its captain and names a second mate’s lines, in place of crew headings', () => {
+			inbox.value = view([]);
+			show('under', tasks, mates);
+			expect(panel().querySelector('[data-crew-group]')).toBeNull();
+			expect(segment('north').querySelector('[data-crew-avatar="face"]')).not.toBeNull();
+			const [ownLine, northLine] = section('under').querySelectorAll('[data-deck-line]');
+			expect(ownLine.querySelector('[data-crew-tag]')).toBeNull();
+			const tag = northLine.querySelector('[data-crew-tag]')!;
+			expect(tag.textContent).toBe('north');
+			expect(tag.getAttribute('title')).toBe('north-mate, on north-box');
+			expect(section('needs').querySelector('[data-crew-tag]')!.textContent).toBe('south');
+		});
+
+		it('narrows to one crew, saying how that second mate is above its work', () => {
+			inbox.value = view([]);
+			show('under', tasks, mates);
+			segment('south').click();
+			flushSync();
+			expect(lineTexts()).toEqual([expect.stringContaining('South asks?')]);
+			expect(panel().querySelector('[data-crew-tag]')).toBeNull();
+			const about = panel().querySelector('[data-second-mate="south-mate"]')!;
+			expect(about.textContent).toContain('Needs your decision');
+			expect(about.textContent).toContain('working: share links');
+			expect(section('under').textContent).toContain('Nothing under way.');
+		});
+
+		it('brings a crew’s work forward when the chat’s All hands card asks', () => {
+			inbox.value = view([]);
+			show('under', tasks, mates);
+			calls.muster = 'north-mate';
+			flushSync();
+			expect(calls.muster).toBeNull();
+			expect(segment('north').getAttribute('aria-checked')).toBe('true');
+			expect(lineTexts()).toEqual([expect.stringContaining('North work')]);
+			calls.muster = 'all';
+			flushSync();
+			expect(segment('All').getAttribute('aria-checked')).toBe('true');
+		});
+	});
+});
+
+describe('On deck with All hands off (the default)', () => {
+	it('keeps its tabs and state icons, and no crew', () => {
+		inbox.value = view([]);
+		show('under', [taskSummary('build', 'working', { busy: true, shortTitle: 'Build it' })]);
+		expect(document.getElementById('rail-tab-under')!.getAttribute('aria-selected')).toBe('true');
+		expect(panel().querySelector('[data-deck-section]')).toBeNull();
+		expect(panel().querySelector('[data-crew-avatar]')).toBeNull();
+		expect(lines()[0].querySelector('.state-icon')).not.toBeNull();
 	});
 });

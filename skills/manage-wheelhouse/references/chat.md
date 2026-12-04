@@ -40,6 +40,17 @@ Which release should ship?
 - To ask a held decision in the chat, hold it first, then fence the form as ` ```decision-form id=<task-id> `: Wheelhouse shows that hold's own card, and the captain's answer arrives through the inbox, naming `Decision key: <task-id>`. A Dismiss asks you to close the held task as dismissed, not answered, with the captain's reason.
 - A message that starts `About decision <id> (“<title>”), not an answer yet:` is the captain discussing a card. Discuss it; it is not an answer.
 
+## The crew
+
+To show the captain the whole crew at a glance (a morning round-up, or when several things wait on them), add an empty fenced block on its own:
+
+````text
+```all-hands
+```
+````
+
+Wheelhouse shows it as the All hands card: every crew behind its captain, each crewmember posed from its work, whoever needs the captain jumping. It follows the fleet live, so post it once rather than again on each change. The card is an experimental feature: while the captain has All hands off (the default), Wheelhouse leaves the block out and shows nothing, so a block is harmless either way. A block with anything inside it shows as a code block.
+
 ## Secrets
 
 Ask for a missing secret with this block, which Wheelhouse shows as a button that opens a hidden input for the captain:

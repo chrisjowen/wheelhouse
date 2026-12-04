@@ -28,13 +28,13 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers only automatic switching: Fleet and the rest are part of Wheelhouse now, and Soundings is on the Health page', () => {
+	it('offers automatic switching and All hands: Fleet and the rest are part of Wheelhouse now, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
@@ -42,7 +42,7 @@ describe('Settings → Experimental features', () => {
 			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
 				i.getAttribute('aria-label')
 			)
-		).toEqual(['Enable Automatic provider switching']);
+		).toEqual(['Enable Automatic provider switching', 'Enable All hands']);
 		for (const gone of [
 			'Fleet',
 			'Remote access',
@@ -65,8 +65,8 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});
@@ -87,7 +87,7 @@ describe('Settings → Experimental features', () => {
 				enabled: false
 			});
 			return Response.json({
-				saved: { soundings: false, automaticProviderSwitching: false },
+				saved: { soundings: false, allHands: false, automaticProviderSwitching: false },
 				restartRequired: false
 			});
 		});
@@ -96,8 +96,8 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, automaticProviderSwitching: true }
+					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
+					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
 				}
 			} as never
 		});

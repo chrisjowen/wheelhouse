@@ -324,6 +324,36 @@ describe('wheelhouse open', () => {
 		expect(tmux.status).not.toBe(0);
 	});
 
+	it('renders On deck as one list while All hands is on, and as before once it is off', async () => {
+		const token =
+			/sessionToken:"([A-Za-z0-9_-]+)"/.exec(await (await fetch(`${base}/`)).text())?.[1] ?? '';
+		const allHands = (enabled: boolean) =>
+			fetch(`${base}/api/features`, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					origin: base,
+					'x-wheelhouse-session': token
+				},
+				body: JSON.stringify({ feature: 'allHands', enabled })
+			});
+		expect((await allHands(true)).status).toBe(200);
+		try {
+			const homeHtml = await (await fetch(`${base}/`)).text();
+			const sections = [...homeHtml.matchAll(/data-deck-section="(\w+)"/g)].map((m) => m[1]);
+			expect(sections).toEqual(['needs', 'under', 'landed']);
+			expect(homeHtml).toMatch(
+				/id="deck-head-needs"[^>]*>Needs you(?:<!--[^>]*-->)*<span[^>]*>1<\/span>/
+			);
+			expect(homeHtml).not.toContain('id="rail-tab-under"');
+		} finally {
+			expect((await allHands(false)).status).toBe(200);
+		}
+		const after = await (await fetch(`${base}/`)).text();
+		expect(after).toMatch(/id="rail-tab-under"[^>]*aria-selected="true"/);
+		expect(after).not.toContain('data-deck-section');
+	});
+
 	it('renders the home page with the rail, and the task page', async () => {
 		const home = await fetch(`${base}/`);
 		expect(home.status).toBe(200);
