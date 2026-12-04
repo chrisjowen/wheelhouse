@@ -15,7 +15,7 @@ export const defaultFeatures = (): FeatureSettings => ({
 	soundings: true,
 	// All hands: On deck as one list led by the crew, and its chat card. Off: On deck as it was.
 	allHands: false,
-	// At sea: the fleet as ships around Firstmate's flagship, each task's chat over them. Off: no page.
+	// At sea: the Firstmate page's rail toggles to the fleet as ships, each task's chat its stream.
 	atSea: false,
 	automaticProviderSwitching: true
 });
@@ -29,8 +29,6 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 		pathname !== '/api/soundings/monitor'
 	)
 		return 'soundings';
-	// At sea is a page of its own, there only while it is on.
-	if (pathname === '/sea') return 'atSea';
 	return null;
 }
 

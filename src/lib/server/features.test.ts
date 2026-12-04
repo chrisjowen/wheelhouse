@@ -163,10 +163,9 @@ describe('feature settings', () => {
 		expect(featureForPath('/api/soundings/settings')).toBe('soundings');
 		expect(featureForPath('/health')).toBeNull();
 		expect(featureForPath('/api/soundings/monitor')).toBeNull();
-		// At sea is its own page, there only while it is on; the chat it shows is everyone's.
-		expect(featureForPath('/sea')).toBe('atSea');
+		// At sea is part of the Firstmate page, so it owns no page or API of its own.
 		expect(featureForPath('/')).toBeNull();
-		expect(featureForPath('/api/chat')).toBeNull();
+		expect(featureForPath('/sea')).toBeNull();
 		// Live mode and live review are part of Wheelhouse.
 		expect(featureForPath('/api/live')).toBeNull();
 		expect(featureForPath('/settings/discussion')).toBeNull();

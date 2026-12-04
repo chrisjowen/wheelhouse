@@ -8,6 +8,15 @@ describe('the On deck rail side', () => {
 		expect(parseRailSide(null)).toBe('left');
 		expect(parseRailSide('sideways')).toBe('left');
 		expect(parseRailSide('right')).toBe('right');
+		expect(parseRailSide('left', 'right')).toBe('left');
+	});
+
+	it('starts on the right where asked (At sea on), until the captain moves it', () => {
+		homeLayout.load('right');
+		expect(homeLayout.side).toBe('right');
+		homeLayout.swap();
+		homeLayout.load('right');
+		expect(homeLayout.side).toBe('left');
 	});
 
 	it('swaps sides and remembers the choice in this browser', () => {

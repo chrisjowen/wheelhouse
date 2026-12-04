@@ -72,7 +72,7 @@
 		const near = tall && w < 520;
 		const spanX = near
 			? Math.max(rings.inner.rx, rings.astern.rx) * 2 + 240
-			: rings.outer.rx * 2 + 220;
+			: rings.outer.rx * 2 + 360;
 		const spanY = near ? rings.inner.ry + rings.astern.ry + 420 : rings.outer.ry * 2 + 300;
 		const top = hud + 20;
 		const k = clampK(Math.min(w / spanX, (h - top - BOTTOM) / spanY));
@@ -554,12 +554,14 @@
 		left: 0;
 		top: 0;
 		width: 120px;
-		height: 0;
+		/* The ship's box ends at its waterline (the point it is placed at), its name hanging below. */
+		height: 98px;
+		margin-top: -98px;
 		padding: 0;
 		border: 0;
 		background: transparent;
 		cursor: pointer;
-		transform-origin: 50% 0;
+		transform-origin: 50% 100%;
 	}
 	.ship:focus-visible {
 		outline: none;
@@ -681,7 +683,7 @@
 	.tag {
 		position: absolute;
 		left: 50%;
-		top: 6px;
+		top: calc(100% + 6px);
 		width: max-content;
 		max-width: 170px;
 		transform: translateX(-50%) scale(var(--ik));
@@ -727,6 +729,8 @@
 	}
 	.flagship {
 		width: 150px;
+		height: 118px;
+		margin-top: -118px;
 	}
 	.flagship .rig {
 		width: 150px;
@@ -743,7 +747,7 @@
 		bottom: 30px;
 	}
 	.flag-tag {
-		top: 8px;
+		top: calc(100% + 8px);
 		font-family: var(--font-title);
 		font-size: 19px;
 		line-height: 1.1;

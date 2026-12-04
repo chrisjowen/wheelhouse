@@ -39,7 +39,7 @@
 					: feature === 'allHands'
 						? 'Saved. Reload the Firstmate page to see it.'
 						: feature === 'atSea'
-							? 'Saved. Reload the page to see At sea in the menu.'
+							? 'Saved. Reload the Firstmate page to see At sea beside On deck.'
 							: 'Saved. Restart Wheelhouse to apply the change.';
 		} catch (error) {
 			problem = (error as Error).message;
@@ -63,7 +63,7 @@
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">
-			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }, { id: 'allHands' as const, title: 'All hands', detail: 'On deck as one list, most pressing first, each line led by its crewmember: a pixel pirate posed from its work, jumping when it needs you. Firstmate can show the whole crew in the chat with the All hands card.' }, { id: 'atSea' as const, title: 'At sea', detail: 'A page of its own in the menu: every task a ship around Firstmate’s flagship, sailing in close and signalling when it needs you. Pick a ship for that task’s own chat, its latest messages first, with everything the Firstmate chat has; the Firstmate chat stays as it is.' }] as feature (feature.id)}
+			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }, { id: 'allHands' as const, title: 'All hands', detail: 'On deck as one list, most pressing first, each line led by its crewmember: a pixel pirate posed from its work, jumping when it needs you. Firstmate can show the whole crew in the chat with the All hands card.' }, { id: 'atSea' as const, title: 'At sea', detail: 'On the Firstmate page, the right-hand column toggles between On deck and At sea: every task a ship around Firstmate’s flagship, sailing in close and signalling when it needs you. Pick a ship and the chat shows that task’s own stream, its latest messages first, with everything the chat has.' }] as feature (feature.id)}
 				<label class="flex cursor-pointer items-start gap-4 p-4">
 					<input
 						class="mt-1 size-4 accent-primary"

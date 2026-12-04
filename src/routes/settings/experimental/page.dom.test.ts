@@ -147,7 +147,7 @@ describe('Settings → Experimental features', () => {
 		expect(fetch).toHaveBeenCalledOnce();
 	});
 
-	it('turns At sea on, saying a reload brings it into the menu', async () => {
+	it('turns At sea on, saying a reload of the Firstmate page brings it', async () => {
 		const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
 			expect(JSON.parse(String(init?.body))).toEqual({ feature: 'atSea', enabled: true });
 			return Response.json({
@@ -181,6 +181,8 @@ describe('Settings → Experimental features', () => {
 		await settle();
 
 		expect(sea.checked).toBe(true);
-		expect(document.querySelector('[role="status"]')?.textContent).toContain('At sea in the menu');
+		expect(document.querySelector('[role="status"]')?.textContent).toContain(
+			'At sea beside On deck'
+		);
 	});
 });

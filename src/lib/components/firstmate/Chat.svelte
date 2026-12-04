@@ -1593,11 +1593,8 @@
 		<div
 			class="flex h-14 items-center gap-3 px-4 text-sm max-md:gap-2 max-md:px-3 sm:px-6 lg:px-10"
 		>
-			<!-- Embedded under a page's own header (At sea), the page has the menu and the bell. -->
-			{#if !head}
-				<MenuButton />
-				<NotificationsBell />
-			{/if}
+			<MenuButton />
+			<NotificationsBell />
 			<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
 			{#if !taskStream}
 				<button
@@ -1640,8 +1637,8 @@
 			<span class="min-w-0 truncate text-[1.08rem] font-bold {taskStream ? '' : 'max-md:hidden'}"
 				>Firstmate</span
 			>
-			{#if chat.title && !head}<span
-					class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline">{chat.title}</span
+			{#if chat.title}<span class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline"
+					>{chat.title}</span
 				>{/if}
 			<span class="ml-auto" aria-hidden="true"></span>
 			<span

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { currentFleet, live } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
@@ -8,7 +8,6 @@
 	import { harbour } from '$lib/harbour';
 	import { chatDecision, chatDraft, chatMention } from '$lib/chat/mention';
 	import Chat from '$lib/components/firstmate/Chat.svelte';
-	import Rail from '$lib/components/firstmate/Rail.svelte';
 	import ResizableRail from '$lib/components/wh/ResizableRail.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import { composerBus } from '$lib/components/firstmate/bus.svelte';
@@ -16,6 +15,8 @@
 	import { railInsights } from '$lib/client/insights.svelte';
 	import { calls } from '$lib/client/calls.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import RailColumn, { savedColumn, type Column } from '$lib/components/sea/RailColumn.svelte';
+	import StreamHead from '$lib/components/sea/StreamHead.svelte';
 
 	/**
 	 * The home page: one pane for talking to Firstmate and keeping an eye on the
@@ -24,6 +25,13 @@
 	 * The full board is the Harbour tab. The chat reads one thread at a time
 	 * from the header's project (`?project=`, which scopes the rail too) or a
 	 * topic or Unsorted (`?thread=`, the chat alone).
+	 *
+	 * With At sea on (Settings → Experimental features), the rail's column
+	 * toggles between On deck and At sea, the fleet as ships (Sea.svelte), the
+	 * choice remembered in this browser. Picking a ship (`?ship=<task id>`,
+	 * which opens At sea; `?task=` on any page is an old task link) reads the
+	 * chat as that task's stream: its latest messages, sent in its thread,
+	 * under a heading with its task page and the way back to the whole chat.
 	 */
 	let { data } = $props();
 
@@ -40,6 +48,28 @@
 		void goto(`/${q}`, { noScroll: true, keepFocus: true });
 	}
 	const tasks = $derived((fleet?.tasks ?? []).filter((t) => !scope || t.projectId === scope));
+
+	// At sea: the rail's column as ships, and a ship's task as the chat's stream.
+	const LATEST = 6;
+	const atSea = $derived(!!(page.data.features as { atSea?: boolean } | undefined)?.atSea);
+	const shipId = $derived(atSea ? page.url.searchParams.get('ship') : null);
+	const shipTask = $derived(
+		shipId ? ((fleet?.tasks ?? []).find((t) => t.id === shipId) ?? null) : null
+	);
+	let column = $state<Column>('deck');
+	// A ship in the address (`/?ship=`, as On deck's page links it) opens the column at sea.
+	$effect(() => {
+		if (shipId) untrack(() => (column = 'sea'));
+	});
+	/** Reads the chat as a ship's task's stream, or (null, or the flagship) the whole chat again. */
+	function pickShip(id: string | null) {
+		const url = new URL(page.url);
+		if (id && id !== 'firstmate') url.searchParams.set('ship', id);
+		else url.searchParams.delete('ship');
+		void goto(url, { noScroll: true, keepFocus: true, replaceState: true });
+		// On a narrow screen the sea is a sheet over the chat: the stream shows once it is put away.
+		if (id && id !== 'firstmate' && !wide) railOpen = false;
+	}
 	const h = $derived(harbour(tasks, live.now));
 	const waiting = $derived(h.needsYou.length + h.stepFailed.length);
 	const pluginEntries = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
@@ -91,10 +121,16 @@
 	$effect(() => {
 		if ((calls.jump || calls.muster) && !railOpen) railOpen = true;
 	});
+	// Those calls are drawn On deck: with At sea showing, the column turns back to it.
+	$effect(() => {
+		if ((calls.jump || calls.muster) && untrack(() => column === 'sea')) column = 'deck';
+	});
 
 	onMount(() => {
 		mounted = true;
-		homeLayout.load();
+		// With At sea on, the column with the ships starts on the right.
+		homeLayout.load(atSea ? 'right' : 'left');
+		if (savedColumn() === 'sea') column = 'sea';
 		const mq = window.matchMedia('(min-width: 1024px)');
 		const sync = () => {
 			wide = mq.matches;
@@ -129,6 +165,9 @@
 		onPickThread={pickThread}
 		onToggleRail={() => (railOpen = !railOpen)}
 		onSwapRail={() => homeLayout.swap()}
+		stream={shipTask ? { topic: shipTask.projectId, task: shipTask.id } : null}
+		latest={LATEST}
+		head={shipTask ? streamHead : undefined}
 	/>
 	{#if railOpen && wide}
 		<ResizableRail
@@ -138,15 +177,7 @@
 			side={homeLayout.side}
 			class="bg-panel"
 		>
-			<Rail
-				{tasks}
-				projects={fleet?.projects ?? []}
-				secondMates={fleet?.secondMates ?? []}
-				now={live.now}
-				{insights}
-				{scope}
-				{cards}
-			/>
+			{@render column_()}
 		</ResizableRail>
 	{/if}
 </main>
@@ -158,16 +189,30 @@
 		onclick={() => (railOpen = false)}
 	></button>
 	<div class="fixed inset-y-0 right-0 z-50 w-[min(24rem,90vw)] border-l bg-panel shadow-xl">
-		<Rail
-			{tasks}
-			projects={fleet?.projects ?? []}
-			secondMates={fleet?.secondMates ?? []}
-			now={live.now}
-			{insights}
-			{scope}
-			{cards}
-			onClose={() => (railOpen = false)}
-			onChat={() => (railOpen = false)}
-		/>
+		{@render column_(() => (railOpen = false))}
 	</div>
 {/if}
+
+{#snippet streamHead()}
+	{#if shipTask}<StreamHead task={shipTask} latest={LATEST} onBack={() => pickShip(null)} />{/if}
+{/snippet}
+
+<!-- The rail's column: On deck, or with At sea on, a toggle between it and the fleet at sea. -->
+{#snippet column_(onClose?: () => void)}
+	<RailColumn
+		{atSea}
+		bind:column
+		ship={shipId}
+		onPickShip={pickShip}
+		tall={!wide}
+		{tasks}
+		projects={fleet?.projects ?? []}
+		secondMates={fleet?.secondMates ?? []}
+		now={live.now}
+		{insights}
+		{scope}
+		{cards}
+		{onClose}
+		onChat={onClose}
+	/>
+{/snippet}
