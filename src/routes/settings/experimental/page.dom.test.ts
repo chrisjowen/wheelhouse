@@ -28,13 +28,23 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers automatic switching and All hands: Fleet and the rest are part of Wheelhouse now, and Soundings is on the Health page', () => {
+	it('offers automatic switching, All hands and At sea: Fleet and the rest are part of Wheelhouse now, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
+					saved: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					},
+					enabled: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					}
 				}
 			} as never
 		});
@@ -42,7 +52,8 @@ describe('Settings → Experimental features', () => {
 			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
 				i.getAttribute('aria-label')
 			)
-		).toEqual(['Enable Automatic provider switching', 'Enable All hands']);
+		).toEqual(['Enable Automatic provider switching', 'Enable All hands', 'Enable At sea']);
+		expect(checkbox('At sea').checked).toBe(false);
 		for (const gone of [
 			'Fleet',
 			'Remote access',
@@ -65,8 +76,18 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
+					saved: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					},
+					enabled: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					}
 				}
 			} as never
 		});
@@ -87,7 +108,12 @@ describe('Settings → Experimental features', () => {
 				enabled: false
 			});
 			return Response.json({
-				saved: { soundings: false, allHands: false, automaticProviderSwitching: false },
+				saved: {
+					soundings: false,
+					allHands: false,
+					atSea: false,
+					automaticProviderSwitching: false
+				},
 				restartRequired: false
 			});
 		});
@@ -96,8 +122,18 @@ describe('Settings → Experimental features', () => {
 			target: document.body,
 			props: {
 				data: {
-					saved: { soundings: false, allHands: false, automaticProviderSwitching: true },
-					enabled: { soundings: false, allHands: false, automaticProviderSwitching: true }
+					saved: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					},
+					enabled: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					}
 				}
 			} as never
 		});
@@ -109,5 +145,42 @@ describe('Settings → Experimental features', () => {
 		expect(switching.checked).toBe(false);
 		expect(document.querySelector('[role="status"]')?.textContent).toContain('updated immediately');
 		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it('turns At sea on, saying a reload brings it into the menu', async () => {
+		const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+			expect(JSON.parse(String(init?.body))).toEqual({ feature: 'atSea', enabled: true });
+			return Response.json({
+				saved: { soundings: false, allHands: false, atSea: true, automaticProviderSwitching: true },
+				restartRequired: false
+			});
+		});
+		vi.stubGlobal('fetch', fetch);
+		app = mount(Page, {
+			target: document.body,
+			props: {
+				data: {
+					saved: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					},
+					enabled: {
+						soundings: false,
+						allHands: false,
+						atSea: false,
+						automaticProviderSwitching: true
+					}
+				}
+			} as never
+		});
+		const sea = checkbox('At sea');
+
+		sea.click();
+		await settle();
+
+		expect(sea.checked).toBe(true);
+		expect(document.querySelector('[role="status"]')?.textContent).toContain('At sea in the menu');
 	});
 });

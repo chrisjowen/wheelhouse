@@ -33,6 +33,14 @@ describe('the main sections', () => {
 		expect(on('/crew')).toEqual(['Crew']);
 	});
 
+	it('lists At sea after Firstmate only while it is on', () => {
+		expect(mainSections('/sea', [], 0, false).map((s) => s.key)).not.toContain('sea');
+		const sections = mainSections('/sea', [], 0, false, true);
+		expect(sections.map((s) => s.label).slice(0, 3)).toEqual(['Firstmate', 'At sea', 'Harbour']);
+		expect(sections.find((s) => s.key === 'sea')).toMatchObject({ href: '/sea', on: true });
+		expect(mainSections('/', [], 0, false, true).find((s) => s.key === 'sea')!.on).toBe(false);
+	});
+
 	it('marks the section the page belongs to', () => {
 		expect(on('/')).toEqual(['Firstmate']);
 		expect(on('/harbour')).toEqual(['Harbour']);

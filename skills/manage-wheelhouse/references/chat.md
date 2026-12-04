@@ -18,7 +18,7 @@ Start a reply, or each section of a round-up, with an invisible marker on its ow
 <!-- project: <project-id>/<task-id> -->
 ```
 
-The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`.
+The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`. Name the task whenever a section is about one: while the captain has At sea on, each ship's chat there is that task's stream, built from these markers, so a reply about a task with only a project marker is missing from it.
 
 ## Decision forms
 

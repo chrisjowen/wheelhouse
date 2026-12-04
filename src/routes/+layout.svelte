@@ -31,11 +31,12 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 
 	let { children } = $props();
-	// The home page (Firstmate's chat and the rail), On deck, the Crew page, Decisions and a project's
-	// tab page (such as the Chart) fill the viewport exactly: the page never scrolls. On
+	// The home page (Firstmate's chat and the rail), At sea, On deck, the Crew page, Decisions and a
+	// project's tab page (such as the Chart) fill the viewport exactly: the page never scrolls. On
 	// phones it keeps clear of the home bar.
 	const fixed = $derived(
 		page.url.pathname === '/' ||
+			page.url.pathname === '/sea' ||
 			page.url.pathname === '/deck' ||
 			page.url.pathname === '/crew' ||
 			page.url.pathname === '/inbox' ||
@@ -67,7 +68,8 @@
 				.filter((e) => e.slot === 'nav.page')
 				.map((e) => ({ href: navPageHref(e), label: e.title, icon: e.icon, badge: e.badge })),
 			currentCrew()?.discussions.length ?? 0,
-			page.data.fleetJoined === true
+			page.data.fleetJoined === true,
+			!!(page.data.features as { atSea?: boolean } | undefined)?.atSea
 		)
 	);
 	const indicators = $derived(fleetEntries.filter((e) => e.slot === 'header.indicator'));

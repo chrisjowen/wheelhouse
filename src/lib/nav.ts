@@ -1,6 +1,7 @@
 /**
  * The main sections, in the left menu (and across the header on a narrow screen, where
- * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
+ * there is no room for the menu): Firstmate, At sea (only while that experimental page is on:
+ * the fleet as ships, each task's chat over them), Crew (only while a crew discussion is open,
  * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
  * (every task's report, the prototypes and the library), Fleet (everything beyond this computer, with its own pages under it: Overview, Remotes,
  * Second mates, Events), Health (what is running now, and Soundings' health check), the Logbook
@@ -12,6 +13,7 @@
 
 export type SectionKey =
 	| 'firstmate'
+	| 'sea'
 	| 'crew'
 	| 'harbour'
 	| 'decisions'
@@ -97,11 +99,16 @@ export function mainSections(
 	/** How many crew discussions are open. */
 	discussions = 0,
 	/** This ship has joined a fleet through a gateway, which Fleet's other pages reach through. */
-	fleetJoined = false
+	fleetJoined = false,
+	/** At sea is on (Settings → Experimental features). */
+	atSea = false
 ): Section[] {
 	const under = (p: string) => pathname.startsWith(`${p}/`);
 	const built: Section[] = [
 		{ href: '/', label: 'Firstmate', key: 'firstmate', on: pathname === '/' },
+		...(atSea
+			? [{ href: '/sea', label: 'At sea', key: 'sea' as const, on: pathname === '/sea' }]
+			: []),
 		...(discussions || pathname === '/crew'
 			? [{ href: '/crew', label: 'Crew', key: 'crew' as const, on: pathname === '/crew' }]
 			: []),

@@ -7,6 +7,7 @@ import {
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
+	Sailboat,
 	Ship,
 	ShipWheel,
 	UsersRound
@@ -15,6 +16,7 @@ import {
 /** Each main section's icon, in the left-hand menu and a phone's menu drawer. */
 export const sectionIcons: Record<SectionKey, Component> = {
 	firstmate: MessagesSquare,
+	sea: Sailboat,
 	crew: UsersRound,
 	harbour: Ship,
 	decisions: MessageCircleQuestionMark,

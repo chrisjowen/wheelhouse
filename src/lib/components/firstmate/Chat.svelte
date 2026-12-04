@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mateName } from '$lib/client/matenames.svelte';
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import {
 		ArrowDown,
@@ -171,6 +171,11 @@
 	 * sends from there is sent in that thread. The chat's threads, with their
 	 * counts, are offered there (lib/client/chatthreads.svelte.ts).
 	 *
+	 * At sea (routes/sea) reads it one task at a time, as that task's stream
+	 * (`stream`): only the task's messages and cards, its latest few (`latest`)
+	 * with the rest a "Show earlier" away, and what the captain sends from there
+	 * sent in that task's thread. Everything else is the chat as it is here.
+	 *
 	 * The chat runs on past Firstmate's restarts: scrolling to the top reads
 	 * back through Wheelhouse's chat archive (lib/server/chatarchive), earlier
 	 * sessions included, each after a divider, and the search in the session bar
@@ -188,13 +193,17 @@
 		tasks = [],
 		projects = [],
 		thread = null,
-		onPickThread
+		onPickThread,
+		stream: taskStream = null,
+		latest = 0,
+		head
 	}: {
 		token: string;
-		railOpen: boolean;
+		railOpen?: boolean;
 		/** Which side of the chat the On deck rail docks to. */
 		railSide?: 'left' | 'right';
-		onToggleRail: () => void;
+		/** Shows or hides On deck; without it there is no button. */
+		onToggleRail?: () => void;
 		/** Moves the rail to the chat's other side; without it there is no button. */
 		onSwapRail?: () => void;
 		/** Items waiting on the captain, for the rail button's dot. */
@@ -210,6 +219,12 @@
 		thread?: string | null;
 		/** Picks the thread to read; without it the chat keeps the choice itself. */
 		onPickThread?: (topic: string | null) => void;
+		/** One task's stream: the chat narrowed to that task (in its project's thread), without lanes. */
+		stream?: { topic: string; task: string } | null;
+		/** In a stream, how many of its latest messages and cards show before "Show earlier"; 0 for all. */
+		latest?: number;
+		/** Drawn under the session bar in place of the lanes: a stream's own heading. */
+		head?: Snippet;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -411,7 +426,7 @@
 		aliases.load();
 	});
 	let ownThread = $state<string | null>(null);
-	const current = $derived(onPickThread ? thread : ownThread);
+	const current = $derived(taskStream ? taskStream.topic : onPickThread ? thread : ownThread);
 	const pickThread = (topic: string | null) => {
 		if (onPickThread) onPickThread(topic);
 		else ownThread = topic;
@@ -423,7 +438,13 @@
 	});
 	/** The task a lane is narrowed to ('-' for its messages about no task), kept with its lane. */
 	let taskFilter = $state<{ topic: string; task: string } | null>(null);
-	const currentTask = $derived(taskFilter && taskFilter.topic === current ? taskFilter.task : null);
+	const currentTask = $derived(
+		taskStream
+			? taskStream.task
+			: taskFilter && taskFilter.topic === current
+				? taskFilter.task
+				: null
+	);
 	/** A tag's name shows its thread, and its task. */
 	function showThread(topic: string, task: string | null) {
 		taskFilter = task ? { topic, task } : null;
@@ -676,13 +697,32 @@
 		!opened.has(d.head.cardId) &&
 		!discussed.byCard.get(d.head.cardId)?.messages.length &&
 		!asking.get(d.head.cardId)?.length;
-	/** How an entry shows while a thread is read: in full, or not at all. */
-	function view(key: string): 'show' | 'hide' {
+	/** Whether an entry is in the thread (and task) being read. */
+	function inThread(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!current || !topics) return 'show';
 		if (currentTask)
 			return threadsOf.get(key)?.includes(`${current}/${currentTask}`) ? 'show' : 'hide';
 		return topics.includes(current) ? 'show' : 'hide';
+	}
+	// A stream shows its latest few entries; "Show earlier" adds as many again each time.
+	let streamMore = $state(0);
+	$effect(() => {
+		void taskStream?.task;
+		streamMore = 0;
+	});
+	const streamKeys = $derived(
+		taskStream ? entries.filter((e) => inThread(e.key) === 'show').map((e) => e.key) : []
+	);
+	const streamKept = $derived(
+		taskStream && latest > 0 ? new Set(streamKeys.slice(-(latest + streamMore))) : null
+	);
+	/** How many of the stream's entries are left out above its latest. */
+	const streamHidden = $derived(streamKept ? streamKeys.length - streamKept.size : 0);
+	/** How an entry shows while a thread is read: in full, or not at all. */
+	function view(key: string): 'show' | 'hide' {
+		if (inThread(key) === 'hide') return 'hide';
+		return streamKept && !streamKept.has(key) ? 'hide' : 'show';
 	}
 	/** The thread a message ends in, for whether the next one needs its own tag. */
 	function lastTopic(it: Item): string | null {
@@ -897,7 +937,10 @@
 	const hiddenBefore = $derived(
 		cleared.at && seenPast !== cleared.at ? clearedStart(items, cleared.at) : 0
 	);
-	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
+	// A stream draws everything the page holds: its latest few may be well back in the chat.
+	const drawnFrom = $derived(
+		taskStream ? 0 : Math.max(windowStart(items, shownFrom), hiddenBefore)
+	);
 	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
 	/** Whether the top of what is drawn is where the captain cleared the chat. */
 	const atClear = $derived(hiddenBefore > 0 && drawnFrom === hiddenBefore);
@@ -1038,11 +1081,14 @@
 		io.observe(sentinel);
 		return () => io.disconnect();
 	});
+	/** How many pages a stream reads back by itself looking for its latest few. */
+	const STREAM_PAGES = 4;
 	/** Records are being added above: one page at a time, each settled before the next. */
 	let placing = $state(false);
 	$effect(() => {
 		const state = firstmateChat.older;
-		if (!topNear || placing || !firstmateChat.synced) return;
+		// A stream reads back only when asked: its latest few rarely fill the screen.
+		if (taskStream || !topNear || placing || !firstmateChat.synced) return;
 		if (drawnFrom === 0 && state !== 'unknown' && state !== 'more') return;
 		// A cleared chat reads back only when asked.
 		if (atClear) return;
@@ -1051,6 +1097,22 @@
 			if (placing) return;
 			if (nearTop()) void keepPlace(earlier);
 			else topNear = false;
+		});
+	});
+	// A stream short of its latest few reads back through the archive for them, a few pages at most.
+	let streamPages = $state(0);
+	$effect(() => {
+		void taskStream?.task;
+		streamPages = 0;
+	});
+	$effect(() => {
+		const state = firstmateChat.older;
+		if (!taskStream || placing || !firstmateChat.synced) return;
+		if (streamKeys.length >= Math.max(latest, 1) || streamPages >= STREAM_PAGES) return;
+		if (state !== 'unknown' && state !== 'more') return;
+		untrack(() => {
+			streamPages++;
+			void keepPlace(earlier);
 		});
 	});
 	/** Runs `load`, which adds records above, and keeps what the captain was reading where it was. */
@@ -1531,48 +1593,55 @@
 		<div
 			class="flex h-14 items-center gap-3 px-4 text-sm max-md:gap-2 max-md:px-3 sm:px-6 lg:px-10"
 		>
-			<MenuButton />
-			<NotificationsBell />
+			<!-- Embedded under a page's own header (At sea), the page has the menu and the bell. -->
+			{#if !head}
+				<MenuButton />
+				<NotificationsBell />
+			{/if}
 			<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
-			<button
-				type="button"
-				class="lane-title md:hidden"
-				aria-haspopup="dialog"
-				aria-label="Lane: {laneTitle.name}{laneTitle.task
-					? ` › ${laneTitle.task}`
-					: ''}. Choose a lane"
-				onclick={() => {
-					if (swiped) swiped = false;
-					else lanesSheet = true;
-				}}
-				onpointerdown={(e) => (swipeFrom = e.clientX)}
-				onpointerup={(e) => {
-					if (swipeFrom === null) return;
-					const dx = e.clientX - swipeFrom;
-					swipeFrom = null;
-					if (Math.abs(dx) > 48) {
-						swiped = true;
-						stepLane(dx < 0 ? 1 : -1);
-					}
-				}}
-				onpointercancel={() => (swipeFrom = null)}
-				><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
-				></span><span class="flex min-w-0 flex-col items-start leading-tight"
-					><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
-						class="max-w-full truncate text-xs font-normal text-muted-foreground"
-						>{laneTitle.task ?? laneTitle.sub}</span
-					></span
-				>{#if laneTitle.elsewhere}<span
-						class="lane-count"
-						aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
-					>{/if}<ChevronDown
-					class="size-4 shrink-0 text-muted-foreground"
-					aria-hidden="true"
-				/></button
+			{#if !taskStream}
+				<button
+					type="button"
+					class="lane-title md:hidden"
+					aria-haspopup="dialog"
+					aria-label="Lane: {laneTitle.name}{laneTitle.task
+						? ` › ${laneTitle.task}`
+						: ''}. Choose a lane"
+					onclick={() => {
+						if (swiped) swiped = false;
+						else lanesSheet = true;
+					}}
+					onpointerdown={(e) => (swipeFrom = e.clientX)}
+					onpointerup={(e) => {
+						if (swipeFrom === null) return;
+						const dx = e.clientX - swipeFrom;
+						swipeFrom = null;
+						if (Math.abs(dx) > 48) {
+							swiped = true;
+							stepLane(dx < 0 ? 1 : -1);
+						}
+					}}
+					onpointercancel={() => (swipeFrom = null)}
+					><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
+					></span><span class="flex min-w-0 flex-col items-start leading-tight"
+						><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
+							class="max-w-full truncate text-xs font-normal text-muted-foreground"
+							>{laneTitle.task ?? laneTitle.sub}</span
+						></span
+					>{#if laneTitle.elsewhere}<span
+							class="lane-count"
+							aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
+						>{/if}<ChevronDown
+						class="size-4 shrink-0 text-muted-foreground"
+						aria-hidden="true"
+					/></button
+				>
+			{/if}
+			<span class="min-w-0 truncate text-[1.08rem] font-bold {taskStream ? '' : 'max-md:hidden'}"
+				>Firstmate</span
 			>
-			<span class="min-w-0 truncate text-[1.08rem] font-bold max-md:hidden">Firstmate</span>
-			{#if chat.title}<span class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline"
-					>{chat.title}</span
+			{#if chat.title && !head}<span
+					class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline">{chat.title}</span
 				>{/if}
 			<span class="ml-auto" aria-hidden="true"></span>
 			<span
@@ -1641,20 +1710,22 @@
 				</button>
 			{/if}
 			<!-- Phones have On deck as its own page instead, in the menu. -->
-			<button
-				class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
-				aria-label={railOpen ? 'Hide tasks and decisions' : 'Show tasks and decisions'}
-				aria-pressed={railOpen}
-				onclick={onToggleRail}
-			>
-				{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
-						class="size-4"
-					/>{/if}
-				{#if waiting && !railOpen}<span
-						class="absolute top-1.5 right-1.5 size-2 rounded-full bg-sea"
-						aria-label="{waiting} waiting on you"
-					></span>{/if}
-			</button>
+			{#if onToggleRail}
+				<button
+					class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
+					aria-label={railOpen ? 'Hide tasks and decisions' : 'Show tasks and decisions'}
+					aria-pressed={railOpen}
+					onclick={onToggleRail}
+				>
+					{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
+							class="size-4"
+						/>{/if}
+					{#if waiting && !railOpen}<span
+							class="absolute top-1.5 right-1.5 size-2 rounded-full bg-sea"
+							aria-label="{waiting} waiting on you"
+						></span>{/if}
+				</button>
+			{/if}
 		</div>
 	</div>
 
@@ -1666,19 +1737,23 @@
 		/>
 	{/if}
 
-	<Lanes
-		bind:sheet={lanesSheet}
-		{lanes}
-		{current}
-		onPick={(topic) => {
-			taskFilter = null;
-			pickThread(topic);
-		}}
-		tasks={laneTasks}
-		{currentTask}
-		onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
-		{allUnread}
-	/>
+	{#if head}{@render head()}{/if}
+
+	{#if !taskStream}
+		<Lanes
+			bind:sheet={lanesSheet}
+			{lanes}
+			{current}
+			onPick={(topic) => {
+				taskFilter = null;
+				pickThread(topic);
+			}}
+			tasks={laneTasks}
+			{currentTask}
+			onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
+			{allUnread}
+		/>
+	{/if}
 
 	<div class="relative min-h-0 flex-1">
 		<div
@@ -1706,7 +1781,17 @@
 					data-chat-history={firstmateChat.older}
 					data-drawn-from={drawnFrom}
 				>
-					{#if atClear}
+					{#if streamHidden > 0}
+						<button
+							class="history-edge cursor-pointer hover:text-foreground"
+							data-stream-earlier={streamHidden}
+							onclick={() => (streamMore += Math.max(latest, 1))}
+							>Show {Math.min(streamHidden, Math.max(latest, 1))} earlier in this stream{streamHidden >
+							Math.max(latest, 1)
+								? ` · ${streamHidden} in all`
+								: ''}</button
+						>
+					{:else if atClear}
 						<p class="history-edge" data-chat-cleared>
 							Chat cleared · {hiddenBefore}
 							{hiddenBefore === 1 ? 'message' : 'messages'} hidden ·
@@ -1791,6 +1876,11 @@
 							{#if startError}<p class="text-sm text-danger" role="alert">{startError}</p>{/if}
 						{/if}
 					</div>
+				{:else if taskStream && items.length && !streamKeys.length}
+					<p class="py-12 text-sm text-muted-foreground" data-stream-empty>
+						Nothing about this task in the chat yet. Ask Firstmate about it below: what you send
+						from here is sent in its thread.
+					</p>
 				{:else if !items.length || (atClear && drawnFrom === items.length && !placed.end.length)}
 					<p class="py-20 text-sm text-muted-foreground">
 						{items.length
