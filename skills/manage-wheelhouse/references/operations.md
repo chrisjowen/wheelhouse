@@ -93,8 +93,8 @@ Options:
                             $WHEELHOUSE_PREVIEW_URL, else /_p/{port} with the preview proxy on, else
                             Gitpod's or Codespaces' own, detected)
   --no-browser              do not open the browser
-  --enable <features>       turn features on for this launch: soundings, allHands, atSea (Soundings
-                            is on unless switched off)
+  --enable <features>       turn features on for this launch: soundings, allHands (Soundings is on
+                            unless switched off)
   --gateway <url>           register this Wheelhouse with a Gateway (default: the saved profile,
                             else https://fleetyard.io; requires Fleet enabled)
   --harness <name>          Firstmate tool: claude, codex, opencode, pi, grok (default: environment,

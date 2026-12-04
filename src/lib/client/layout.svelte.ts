@@ -1,25 +1,22 @@
 /**
  * Which side of the Firstmate page the On deck rail docks to, kept in this browser.
- * On the left (the default) it sits next to the left-hand menu with the chat on the right;
- * with At sea on, its column (On deck or the fleet at sea) starts on the right instead.
+ * On the left (the default) it sits next to the left-hand menu with the chat on the right.
  */
 export const RAIL_SIDE_KEY = 'wheelhouse-ondeck-side';
 
 export type RailSide = 'left' | 'right';
 
-/** The side as stored, else `fallback` (the left unless said otherwise). */
-export function parseRailSide(raw: string | null, fallback: RailSide = 'left'): RailSide {
-	return raw === 'right' || raw === 'left' ? raw : fallback;
+/** The side as stored: `right` only when set so, else the default left. */
+export function parseRailSide(raw: string | null): RailSide {
+	return raw === 'right' ? 'right' : 'left';
 }
 
 class HomeLayout {
 	side = $state<RailSide>('left');
 
-	/** Reads the side the captain chose, else `fallback`. */
-	load(fallback: RailSide = 'left') {
-		this.side = fallback;
+	load() {
 		try {
-			this.side = parseRailSide(localStorage.getItem(RAIL_SIDE_KEY), fallback);
+			this.side = parseRailSide(localStorage.getItem(RAIL_SIDE_KEY));
 		} catch {
 			// storage unavailable: the default side
 		}

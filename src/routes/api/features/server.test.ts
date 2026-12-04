@@ -32,12 +32,7 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('/api/features', () => {
-	const DEFAULTS = {
-		soundings: true,
-		allHands: false,
-		atSea: false,
-		automaticProviderSwitching: true
-	};
+	const DEFAULTS = { soundings: true, allHands: false, automaticProviderSwitching: true };
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
 		expect(await (await GET({} as never)).json()).toEqual({ saved: DEFAULTS, enabled: DEFAULTS });
@@ -53,7 +48,6 @@ describe('/api/features', () => {
 		expect(secondBody.saved).toEqual({
 			soundings: false,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: false
 		});
 		expect(secondBody.restartRequired).toBe(false);

@@ -4,19 +4,17 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { defaultConfigDir } from './plugins/config';
 
-export const FEATURE_FLAGS = ['soundings', 'allHands', 'atSea'] as const;
+export const FEATURE_FLAGS = ['soundings', 'allHands'] as const;
 export const FEATURE_SETTINGS = [...FEATURE_FLAGS, 'automaticProviderSwitching'] as const;
 export type FeatureFlag = (typeof FEATURE_SETTINGS)[number];
 export type FeatureSettings = Record<FeatureFlag, boolean>;
 
-/** A machine's defaults: Soundings and automatic provider switching start on, All hands and At sea off. */
+/** A machine's defaults: Soundings and automatic provider switching start on, All hands off. */
 export const defaultFeatures = (): FeatureSettings => ({
 	// Soundings is Health's health check: on unless switched off on the Health page.
 	soundings: true,
 	// All hands: On deck as one list led by the crew, and its chat card. Off: On deck as it was.
 	allHands: false,
-	// At sea: the Firstmate page's rail toggles to the fleet as ships, each task's chat its stream.
-	atSea: false,
 	automaticProviderSwitching: true
 });
 
@@ -82,7 +80,6 @@ export async function featureSettings(
 	return {
 		soundings: saved.soundings || forced.includes('soundings'),
 		allHands: saved.allHands || forced.includes('allHands'),
-		atSea: saved.atSea || forced.includes('atSea'),
 		automaticProviderSwitching: saved.automaticProviderSwitching
 	};
 }
@@ -127,7 +124,6 @@ async function readSavedFile(configDir: string): Promise<FeatureSettings> {
 		return {
 			soundings: typeof record.soundings === 'boolean' ? record.soundings : defaults.soundings,
 			allHands: typeof record.allHands === 'boolean' ? record.allHands : defaults.allHands,
-			atSea: typeof record.atSea === 'boolean' ? record.atSea : defaults.atSea,
 			automaticProviderSwitching:
 				typeof record.automaticProviderSwitching === 'boolean'
 					? record.automaticProviderSwitching

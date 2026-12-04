@@ -23,12 +23,11 @@ async function configDir() {
 }
 
 describe('feature settings', () => {
-	it('defaults Soundings and provider switching on, All hands and At sea off', async () => {
+	it('defaults Soundings and provider switching on, All hands off', async () => {
 		const config = await configDir();
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: true
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
@@ -42,22 +41,6 @@ describe('feature settings', () => {
 		);
 	});
 
-	it('keeps At sea off until it is turned on, by its setting or at launch', async () => {
-		const config = await configDir();
-		expect((await readSavedFeatures(config)).atSea).toBe(false);
-		expect(parseFeatureList('atSea')).toEqual(['atSea']);
-		expect((await featureSettings({}, config)).atSea).toBe(false);
-		expect((await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'atSea' }, config)).atSea).toBe(
-			true
-		);
-		await saveFeatureSettings(config, {
-			...(await readSavedFeatures(config)),
-			atSea: true
-		});
-		expect((await featureSettings({}, config)).atSea).toBe(true);
-		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8')).atSea).toBe(true);
-	});
-
 	it('reads an older launch’s flags: Fleet, what it gathered and what is always on mean nothing', async () => {
 		expect(parseFeatureList('fleet,remotes,events,hosted-second-mates')).toEqual([]);
 		expect(parseFeatureList('discussion,lanes,livereview')).toEqual([]);
@@ -66,12 +49,11 @@ describe('feature settings', () => {
 		await saveFeatureSettings(config, {
 			soundings: false,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: true
 		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
-		).toEqual({ soundings: true, allHands: false, atSea: false, automaticProviderSwitching: true });
+		).toEqual({ soundings: true, allHands: false, automaticProviderSwitching: true });
 	});
 
 	it('ignores a Fleet choice saved before Fleet was always on', async () => {
@@ -91,7 +73,6 @@ describe('feature settings', () => {
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: true
 		});
 	});
@@ -101,25 +82,21 @@ describe('feature settings', () => {
 		await saveFeatureSettings(config, {
 			soundings: false,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: true
 		});
 		await saveFeatureSettings(config, {
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: false
 		});
 	});
@@ -138,7 +115,6 @@ describe('feature settings', () => {
 		expect(await readSavedFeatures(config)).toMatchObject({
 			soundings: true,
 			allHands: false,
-			atSea: false,
 			automaticProviderSwitching: false
 		});
 	});
@@ -163,9 +139,6 @@ describe('feature settings', () => {
 		expect(featureForPath('/api/soundings/settings')).toBe('soundings');
 		expect(featureForPath('/health')).toBeNull();
 		expect(featureForPath('/api/soundings/monitor')).toBeNull();
-		// At sea is part of the Firstmate page, so it owns no page or API of its own.
-		expect(featureForPath('/')).toBeNull();
-		expect(featureForPath('/sea')).toBeNull();
 		// Live mode and live review are part of Wheelhouse.
 		expect(featureForPath('/api/live')).toBeNull();
 		expect(featureForPath('/settings/discussion')).toBeNull();
