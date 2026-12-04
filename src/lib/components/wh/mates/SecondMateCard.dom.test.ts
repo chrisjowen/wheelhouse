@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setMateNames } from '$lib/client/matenames.svelte';
 import type { MatePeek, SecondMate } from '$lib/types';
 import SecondMateCard from './SecondMateCard.svelte';
 
@@ -63,6 +64,7 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	document.body.innerHTML = '';
+	setMateNames({});
 	vi.unstubAllGlobals();
 });
 
@@ -99,6 +101,22 @@ describe('a second mate on the Second mates page', () => {
 			expect(document.body.textContent).toContain('could not reach tokyo-box.')
 		);
 		expect(fetch).toHaveBeenCalledWith('/api/second-mates/tokyo/peek?lines=40');
+	});
+
+	it('heads it by its id with its alias after, so its id finds it and its work', () => {
+		setMateNames({ tokyo: 'Captin Birdseye' });
+		app = mount(SecondMateCard, { target: document.body, props: { mate, now: Date.now() } });
+		flushSync();
+		const card = document.querySelector<HTMLElement>('#mate-tokyo')!;
+		expect(card.dataset.secondMate).toBe('tokyo');
+		expect(card.querySelector('h2')?.textContent).toBe('tokyo · Captin Birdseye');
+		const task = card.querySelector<HTMLAnchorElement>('[data-mate-task="tk-1"] a')!;
+		expect(task.textContent).toBe('Add the share API');
+		expect(task.getAttribute('href')).toBe(`/tasks/${encodeURIComponent('tk-1@tokyo')}`);
+
+		setMateNames({});
+		flushSync();
+		expect(card.querySelector('h2')?.textContent).toBe('tokyo');
 	});
 
 	it('shows a Fleetyard second mate’s link: the path, why it is down, the fix and a test', async () => {

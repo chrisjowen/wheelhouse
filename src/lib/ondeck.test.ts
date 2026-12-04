@@ -103,17 +103,17 @@ describe('crews', () => {
 		]);
 	});
 
-	it('goes by the display name the captain gave a second mate, in full and short', () => {
+	it('keeps a second mate’s id as its name, with the alias the captain gave it after', () => {
 		const crews = crewsOf(
-			[mate('hostinger-mate', 'hostinger'), mate('aws-mate', 'aws')],
+			[mate('docket-mate', 'hostinger'), mate('aws-mate', 'aws')],
 			[{ crew: 'gone-mate' }],
-			{ 'hostinger-mate': 'Hostinger box', 'gone-mate': 'Old box' }
+			{ 'docket-mate': 'Captin Birdseye', 'gone-mate': 'Old box' }
 		);
 		expect(crews.map((c) => [c.id, c.label, c.short])).toEqual([
 			[OWN_CREW, 'Firstmate', 'Firstmate'],
-			['hostinger-mate', 'Hostinger box', 'Hostinger box'],
+			['docket-mate', 'docket-mate · Captin Birdseye', 'docket'],
 			['aws-mate', 'aws-mate', 'aws'],
-			['gone-mate', 'Old box', 'Old box']
+			['gone-mate', 'gone-mate · Old box', 'gone']
 		]);
 	});
 

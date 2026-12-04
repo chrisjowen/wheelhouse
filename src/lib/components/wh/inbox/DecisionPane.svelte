@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName, mateNameTitle, withMateNames } from '$lib/client/matenames.svelte';
+	import { mateName, mateNameMention, withMateNames } from '$lib/client/matenames.svelte';
 	/**
 	 * One decision in full, the right of the Decisions inbox (on a
 	 * phone, the screen, with the way back), read like a letter: a line of
@@ -346,7 +346,7 @@
 			<p class="mt-3 text-sm text-muted-foreground" data-decision-from>
 				<span
 					class="font-medium text-foreground"
-					title={card.secondMate ? mateNameTitle(card.secondMate.id) : undefined}>{from}</span
+					title={card.secondMate ? mateNameMention(card.secondMate.id) : undefined}>{from}</span
 				>, on
 				<a href={cardTaskHref(card)} class="hover:text-foreground hover:underline">{taskName}</a>
 				{#if card.origin}

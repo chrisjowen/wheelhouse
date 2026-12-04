@@ -1,10 +1,10 @@
 import { SESSION_HEADER } from '$lib/client/messages';
-import { mateLabel, mateTitle, nameMates, type MateNames } from '$lib/matenames';
+import { mateLabel, mateMention, nameMates, type MateNames } from '$lib/matenames';
 
 /**
- * Second mates' display names in the browser (lib/matenames.ts): set from the
+ * Second mates' aliases in the browser (lib/matenames.ts): set from the
  * layout's data on every page, and changed in place when the captain renames
- * one, so every card, tag and list shows the new name at once.
+ * one, so every card, tag and list shows the new alias at once.
  */
 class MateNameStore {
 	names = $state<MateNames>({});
@@ -17,16 +17,16 @@ export function setMateNames(names: MateNames | null | undefined) {
 	mateNames.names = names ?? {};
 }
 
-/** What a second mate is called: its display name, else its id. */
+/** A second mate's name as a label: its id, then its alias (`docket · Captin Birdseye`). */
 export const mateName = (id: string) => mateLabel(id, mateNames.names);
 
-/** Its name and id together, for a tooltip: `Hostinger box (hostinger-mate)`. */
-export const mateNameTitle = (id: string) => mateTitle(id, mateNames.names);
+/** Its name in running words: `docket (Captin Birdseye)`. */
+export const mateNameMention = (id: string) => mateMention(id, mateNames.names);
 
-/** Server words about a second mate, with its display name for its id. */
+/** Server words about a second mate, with its alias after its id. */
 export const withMateNames = (text: string) => nameMates(text, mateNames.names);
 
-/** Saves a display name (empty clears it); null when saved, else why not. */
+/** Saves an alias (empty clears it); null when saved, else why not. */
 export async function renameMate(
 	sessionToken: string,
 	id: string,

@@ -329,7 +329,7 @@
 		>
 			{#if c.id !== OWN_CREW}
 				<Ship class="size-3.5 shrink-0 text-brass" aria-hidden="true" />
-				<span class="shrink-0 font-medium text-brass" title={c.id}>{c.label}</span>
+				<span class="min-w-0 truncate font-medium text-brass" title={c.label}>{c.label}</span>
 				{#if c.mate}<span class="min-w-0 truncate text-muted-foreground"
 						>{c.mate.where === 'remote' ? placeLabel(c.mate.host) : 'on this computer'}</span
 					>{/if}
@@ -484,9 +484,9 @@
 						c.id
 							? 'border-foreground bg-foreground font-medium text-background'
 							: 'text-foreground/85 hover:border-foreground/40 hover:text-foreground'}"
-						title="{c.label}{c.mate && c.label !== c.id ? ` (${c.id})` : ''}{c.mate?.host
-							? ` ${placeLabel(c.mate.host)}`
-							: ''}: {n} in play{you ? `, ${you} waiting on you` : ''}"
+						title="{c.label}{c.mate?.host ? ` ${placeLabel(c.mate.host)}` : ''}: {n} in play{you
+							? `, ${you} waiting on you`
+							: ''}"
 						onclick={() => pickCrew(c.id)}
 					>
 						{#if c.id !== OWN_CREW && c.id !== ALL_CREWS}<Ship

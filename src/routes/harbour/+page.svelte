@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName, mateNameTitle } from '$lib/client/matenames.svelte';
+	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -256,7 +256,7 @@
 							>
 								<span
 									class="min-w-0 truncate font-display text-[1.15rem] sm:w-56"
-									title={mateNameTitle(m.id)}>{mateName(m.id)}</span
+									title={mateNameMention(m.id)}>{mateName(m.id)}</span
 								>
 								<MateHealthPill health={m.health} />
 								<span class="min-w-0 flex-1 text-sm text-muted-foreground max-sm:basis-full">

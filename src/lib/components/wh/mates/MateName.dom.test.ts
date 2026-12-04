@@ -12,7 +12,7 @@ const { default: WhereBadge } = await import('./WhereBadge.svelte');
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-describe('a second mate’s display name', () => {
+describe('a second mate’s name and alias', () => {
 	let app: ReturnType<typeof mount> | null = null;
 	afterEach(() => {
 		if (app) unmount(app);
@@ -22,7 +22,7 @@ describe('a second mate’s display name', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('is set from the card, saved to Wheelhouse, and shown at once with the id beside it', async () => {
+	it('keeps its real name first, with an alias set from the card shown after it at once', async () => {
 		const calls: { url: string; init: RequestInit }[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -30,31 +30,34 @@ describe('a second mate’s display name', () => {
 				calls.push({ url, init });
 				const { name } = JSON.parse(String(init.body)) as { name: string };
 				// As the server saves it: cleaned, or cleared when empty.
-				return Response.json({ names: name ? { 'hostinger-mate': cleanMateName(name) } : {} });
+				return Response.json({ names: name ? { docket: cleanMateName(name) } : {} });
 			})
 		);
-		app = mount(MateName, { target: document.body, props: { id: 'hostinger-mate' } });
+		app = mount(MateName, { target: document.body, props: { id: 'docket' } });
 		const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-		expect(q('mate-name')?.textContent).toBe('hostinger-mate');
-		expect(q('mate-id')).toBeNull();
+		const heading = () => document.querySelector<HTMLElement>('h2');
+		expect(q('mate-name')?.textContent).toBe('docket');
+		expect(q('mate-alias')).toBeNull();
+		expect(heading()?.textContent).toBe('docket');
 
 		q('mate-rename')!.click();
 		flushSync();
 		const input = q('mate-rename-input') as HTMLInputElement;
-		input.value = '  Hostinger box ';
+		input.value = '  Captin Birdseye ';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		q('mate-rename-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 		await settle();
 		flushSync();
 
-		expect(calls[0].url).toBe('/api/second-mates/hostinger-mate/name');
+		expect(calls[0].url).toBe('/api/second-mates/docket/name');
 		expect(calls[0].init.method).toBe('PUT');
 		expect((calls[0].init.headers as Record<string, string>)['x-wheelhouse-session']).toBe(
 			'test-session'
 		);
-		expect(q('mate-name')?.textContent).toBe('Hostinger box');
-		expect(q('mate-name')?.title).toBe('Hostinger box (hostinger-mate)');
-		expect(q('mate-id')?.textContent).toBe('hostinger-mate');
+		expect(q('mate-name')?.textContent).toBe('docket');
+		expect(q('mate-alias')?.textContent).toBe(' · Captin Birdseye');
+		expect(heading()?.textContent).toBe('docket · Captin Birdseye');
+		expect(q('mate-rename')?.getAttribute('aria-label')).toBe('Rename docket');
 
 		q('mate-rename')!.click();
 		flushSync();
@@ -62,7 +65,8 @@ describe('a second mate’s display name', () => {
 		await settle();
 		flushSync();
 		expect(JSON.parse(String(calls[1].init.body))).toEqual({ name: '' });
-		expect(q('mate-name')?.textContent).toBe('hostinger-mate');
+		expect(heading()?.textContent).toBe('docket');
+		expect(q('mate-alias')).toBeNull();
 	});
 
 	it('says why when the name could not be saved, and keeps the form open', async () => {
@@ -82,7 +86,7 @@ describe('a second mate’s display name', () => {
 		expect(document.querySelector('[data-testid="mate-rename-input"]')).not.toBeNull();
 	});
 
-	it('names a task’s second mate on its card, keeping the id on hover and in the data', () => {
+	it('names a task’s second mate on its card by its id, its alias after', () => {
 		setMateNames({ 'hostinger-mate': 'Hostinger box' });
 		app = mount(WhereBadge, {
 			target: document.body,
@@ -90,9 +94,9 @@ describe('a second mate’s display name', () => {
 		});
 		const badge = document.querySelector<HTMLElement>('[data-second-mate-task]')!;
 		expect(badge.dataset.secondMateTask).toBe('hostinger-mate');
-		expect(badge.textContent).toBe('Hostinger box · box');
+		expect(badge.textContent).toBe('hostinger-mate · Hostinger box · box');
 		expect(badge.title).toBe(
-			'Runs on second mate Hostinger box (hostinger-mate), on box, through Fleetyard'
+			'Runs on second mate hostinger-mate (Hostinger box), on box, through Fleetyard'
 		);
 	});
 });

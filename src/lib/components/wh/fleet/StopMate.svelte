@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName } from '$lib/client/matenames.svelte';
+	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
 	import { LoaderCircle, Square } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { SESSION_HEADER } from '$lib/client/messages';
@@ -59,7 +59,7 @@
 		data-testid="mate-stop-confirm"
 	>
 		<span
-			>Stop {machine}? {mateName(mate.id)} stops with it until you wake it; its work stays there.</span
+			>Stop {machine}? {mateNameMention(mate.id)} stops with it until you wake it; its work stays there.</span
 		>
 		<button
 			class="inline-flex h-8 items-center gap-1.5 rounded-md border border-danger/50 px-2.5 text-danger hover:bg-danger/10 disabled:opacity-60"

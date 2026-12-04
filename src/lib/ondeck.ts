@@ -2,7 +2,7 @@ import { runStep } from '$lib/changes';
 import { showsChecks } from '$lib/checks';
 import { harbour, railUnderWay, type Harbour } from '$lib/harbour';
 import { answered, escalated, type InboxCard } from '$lib/inbox';
-import type { MateNames } from '$lib/matenames';
+import { mateLabel, type MateNames } from '$lib/matenames';
 import type { SecondMate, TaskSummary } from '$lib/types';
 
 /**
@@ -19,9 +19,9 @@ export const ALL_CREWS = 'all';
 
 export interface Crew {
 	id: string;
-	/** Its full name: "Firstmate", or the second mate's display name, else its id. */
+	/** Its full name: "Firstmate", or the second mate's id then its alias (`docket · Captin Birdseye`). */
 	label: string;
-	/** The toggle's short name (a suffix every second mate shares dropped). */
+	/** The toggle's short name: the id, a suffix every second mate shares dropped. */
 	short: string;
 	mate: SecondMate | null;
 }
@@ -50,8 +50,8 @@ export function sharedSuffix(ids: string[]): string {
 /**
  * Firstmate's own crew first, then each second mate in the fleet's order, then any
  * crew `lines` name that the fleet's second mates do not (say, a second mate the
- * latest read left out), so no line is ever without its group. A second mate the
- * captain named (`names`) goes by that name, in full and short.
+ * latest read left out), so no line is ever without its group. A second mate goes
+ * by its id; an alias the captain gave it (`names`) follows the id in its full label.
  */
 export function crewsOf(
 	mates: SecondMate[],
@@ -62,8 +62,8 @@ export function crewsOf(
 		(id) => id !== OWN_CREW && !mates.some((m) => m.id === id)
 	);
 	const suffix = sharedSuffix([...mates.map((m) => m.id), ...ids]);
-	const short = (id: string) => names[id] || (suffix ? id.slice(0, -suffix.length) : id);
-	const label = (id: string) => names[id] || id;
+	const short = (id: string) => (suffix ? id.slice(0, -suffix.length) : id);
+	const label = (id: string) => mateLabel(id, names);
 	return [
 		{ id: OWN_CREW, label: 'Firstmate', short: 'Firstmate', mate: null },
 		...mates.map((m) => ({ id: m.id, label: label(m.id), short: short(m.id), mate: m })),

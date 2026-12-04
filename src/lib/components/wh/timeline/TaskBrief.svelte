@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName } from '$lib/client/matenames.svelte';
+	import { mateNameMention } from '$lib/client/matenames.svelte';
 	import { browser } from '$app/environment';
 	import { ChevronRight } from '@lucide/svelte';
 	import { briefSize, type TaskBrief } from '$lib/brief';
@@ -90,7 +90,7 @@
 			{/if}
 			<span>{briefSize(b.bytes)}{b.truncated ? ', only its start shown here' : ''}</span>
 			{#if b.mate}<span
-					>from second mate <span title={b.mate}>{mateName(b.mate)}</span>’s home{b.remote
+					>from second mate <span title={b.mate}>{mateNameMention(b.mate)}</span>’s home{b.remote
 						? ', read from its host'
 						: ''}, read-only</span
 				>{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName } from '$lib/client/matenames.svelte';
+	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
 	/**
 	 * A task record at its permanent address: the report on a sheet of paper,
 	 * its linked images inline, any static HTML it links shown in a sandbox with
@@ -239,7 +239,7 @@
 						<dd class="font-mono break-all" data-task-id>{r.task}</dd>
 						<dt class="text-muted-foreground">Home</dt>
 						<dd title={r.mate ?? undefined}>
-							{r.mate ? `second mate ${mateName(r.mate)}` : 'this home'}
+							{r.mate ? `second mate ${mateNameMention(r.mate)}` : 'this home'}
 						</dd>
 						<dt class="text-muted-foreground">Kind</dt>
 						<dd>{r.kind === 'ship' ? 'ship summary' : 'report'}</dd>

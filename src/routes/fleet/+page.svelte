@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mateName } from '$lib/client/matenames.svelte';
+	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
 	import {
 		Anchor,
 		BookMarked,
@@ -58,7 +58,7 @@
 	const cloudWork = $derived(cloudMates.reduce((n, m) => n + m.inFlight.length, 0));
 	const matesLine = $derived(
 		cloudMates.length === 1
-			? `${mateName(cloudMates[0].id)} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
+			? `${mateNameMention(cloudMates[0].id)} runs on ${cloudMates[0].link?.status?.machine ?? cloudMates[0].link?.machine}.`
 			: `${cloudMates.length} run in the cloud: ${cloudMates.map((m) => mateName(m.id)).join(', ')}.`
 	);
 
