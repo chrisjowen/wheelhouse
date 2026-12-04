@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
-	 * One line on deck: its state as a nautical icon on the left (StateIcon: a ship
-	 * sailing while it works, a lighthouse while its checks run, a gold flag when it is
-	 * the captain's…, its words as tooltip and label), then what the work is (or the
-	 * question asked), and under it its project, what it is doing and its age, with
+	 * One line on deck: its crewmember on the left (CrewAvatar, posed from the
+	 * line's state: hauling while it works, jumping when it is the captain's, under
+	 * a cloud when it failed…, the state's words as tooltip and label), then what
+	 * the work is (or the question asked), and under it its project, its crew when
+	 * the list mixes crews, what it is doing and its age, with
 	 * Chat about this on hover or focus. Selecting a task's line slides the task
 	 * out over the page (`onOpen`, TaskSlideout; `selected` while it is out);
 	 * without `onOpen` it opens in place, showing what its card showed (its badges,
@@ -15,7 +16,15 @@
 	import { showsChecks } from '$lib/checks';
 	import { ago } from '$lib/format';
 	import { decisionHref } from '$lib/handled';
-	import { DECISION_STATE, lineState, shortAge, type DeckLine, type Tone } from '$lib/ondeck';
+	import {
+		DECISION_STATE,
+		crewmateOf,
+		lineState,
+		shortAge,
+		type DeckLine,
+		type Tone
+	} from '$lib/ondeck';
+	import { staggerOf } from '$lib/pirates';
 	import { goto } from '$app/navigation';
 	import { cardHref } from '$lib/inbox';
 	import CardPreview from '$lib/components/wh/CardPreview.svelte';
@@ -24,6 +33,7 @@
 	import EtaLine from '$lib/components/wh/insights/EtaLine.svelte';
 	import WhereBadge from '$lib/components/wh/mates/WhereBadge.svelte';
 	import type { TaskSummary } from '$lib/types';
+	import CrewAvatar from './CrewAvatar.svelte';
 	import StateIcon from './StateIcon.svelte';
 
 	let {
@@ -31,6 +41,7 @@
 		now,
 		open,
 		project,
+		crew = null,
 		dim = false,
 		selected = false,
 		onToggle,
@@ -42,6 +53,8 @@
 		open: boolean;
 		/** The work's project: its full name, and the short tag the line shows. */
 		project: { name: string; tag: string } | null;
+		/** Whose crew runs it, when the list mixes crews: its short name, and where it runs. */
+		crew?: { label: string; title: string } | null;
 		/** Queued or landed work reads quieter. */
 		dim?: boolean;
 		/** Its task is slid out now. */
@@ -63,6 +76,7 @@
 	};
 
 	const state = $derived(line.kind === 'task' ? lineState(line.task) : DECISION_STATE);
+	const mate = $derived(crewmateOf(line));
 	const t = $derived(line.kind === 'task' ? line.task : null);
 	const detailId = $derived(`deck-${line.key.replace(/[^\w-]/g, '-')}`);
 	// The other half of what the line says: the work under its question, or the question over its work.
@@ -78,6 +92,7 @@
 	const sub = $derived(
 		[
 			project ? { key: 'project', text: project.tag, title: project.name } : null,
+			crew ? { key: 'crew', text: crew.label, title: crew.title } : null,
 			(other ?? (nowText && nowText !== line.text ? nowText : null))
 				? { key: 'doing', text: (other ?? nowText)!, title: undefined }
 				: null,
@@ -114,7 +129,13 @@
 					? onOpen?.(t)
 					: onToggle()}
 	>
-		<StateIcon {state} class="size-5 shrink-0" />
+		<CrewAvatar
+			look={mate.look}
+			pose={mate.pose}
+			label={state.label}
+			stagger={staggerOf(line.key)}
+			class="h-[1.9rem] w-6"
+		/>
 		<span class="min-w-0 flex-1" title={other ? `${line.text} (${other})` : line.text}>
 			<span
 				class="block truncate text-[0.95rem] font-medium {dim
@@ -123,8 +144,11 @@
 			>
 			<span class="block truncate text-xs text-muted-foreground">
 				{#each sub as bit, i (bit.key)}{#if i}<span class="mx-1" aria-hidden="true">·</span
-						>{/if}<span title={bit.title} data-project-tag={bit.key === 'project' || undefined}
-						>{bit.text}</span
+						>{/if}<span
+						title={bit.title}
+						class={bit.key === 'crew' ? 'text-brass' : undefined}
+						data-project-tag={bit.key === 'project' || undefined}
+						data-crew-tag={bit.key === 'crew' || undefined}>{bit.text}</span
 					>{/each}
 			</span>
 		</span>

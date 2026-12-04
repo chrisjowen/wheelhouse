@@ -47,6 +47,7 @@
 	import { isBriefing } from '$lib/chat/briefing';
 	import { answerText, chatForms, dismissText } from '$lib/chat/forms';
 	import { storedText, vaultAsks, vaultRequests, type VaultRequest } from '$lib/chat/vaultrequest';
+	import { allHands } from '$lib/chat/allhands';
 	import { markdown } from '$lib/chat/markdown';
 	import { pendingLabel } from '$lib/chat/outbox';
 	import { previewCards, previewOf } from '$lib/chat/previews';
@@ -101,6 +102,7 @@
 	import MenuButton from '$lib/components/wh/MenuButton.svelte';
 	import NotificationsBell from '$lib/components/wh/bell/NotificationsBell.svelte';
 	import Activity from './Activity.svelte';
+	import AllHandsCard from './AllHandsCard.svelte';
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
@@ -368,13 +370,14 @@
 		),
 		end: allPlaced.end.filter((d) => !linkedIds.has(d.id))
 	});
-	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, or its thread markers. */
+	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, its All hands card, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
-		parseMarkers(vaultRequests(forms.get(part.id)?.words ?? part.text).words)
+		parseMarkers(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
 			.map((s) => s.text)
 			.join('\n\n');
-	/** Firstmate's Markdown, without the secret requests that show as cards under it. */
-	const md = (text: string) => markdown(vaultRequests(text).words, { docLinks: true });
+	/** Firstmate's Markdown, without the secret requests and All hands card that show as cards under it. */
+	const md = (text: string) =>
+		markdown(vaultRequests(allHands(text).words).words, { docLinks: true });
 
 	// Secrets Firstmate asked for in its replies (lib/chat/vaultrequest.ts), stored or not yet.
 	const asks = $derived(vaultAsks(items, firstmateChat.pending, currentMessages()?.messages ?? []));
@@ -2074,6 +2077,7 @@
 													>
 												</div>
 											{/each}
+											{#if allHands(part.text).shown}<AllHandsCard {tasks} now={live.now} />{/if}
 											{#each matchBridgeCards(part.text, pluginEntries) as { entry, card } (`${entry.key}:${card.key}`)}
 												<div
 													class="max-w-[80ch] rounded-xl border bg-card p-4"

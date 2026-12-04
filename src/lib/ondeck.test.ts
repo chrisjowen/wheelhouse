@@ -6,12 +6,13 @@ import {
 	ALL_CREWS,
 	DECISION_STATE,
 	OWN_CREW,
-	byCrew,
 	crewChoice,
 	crewOfCard,
 	crewOfTask,
+	crewmateOf,
 	crewsOf,
 	deckOf,
+	deckSections,
 	lineState,
 	sharedSuffix,
 	shortAge
@@ -294,25 +295,81 @@ describe('deckOf', () => {
 	});
 });
 
-describe('byCrew', () => {
-	const crews = crewsOf([mate('tokyo', 'box'), mate('paris', null)]);
+describe('deckSections', () => {
+	const review = prGreen('chart');
+	const asking = taskSummary('ask', 'with-firstmate', {
+		attention: { kind: 'decision', owner: 'firstmate', text: 'CSV or JSON?', url: null }
+	});
 	const d = deckOf(
-		[taskSummary('own', 'working'), onMate(taskSummary('pdf', 'working'), 'paris')],
+		[
+			taskSummary('shipped', 'landed', { mergedAt: minsAgo(30) }),
+			taskSummary('later', 'queued'),
+			onMate(taskSummary('pdf', 'working'), 'paris'),
+			taskSummary('own', 'working'),
+			asking,
+			review
+		],
 		NOW,
-		of([])
+		of([card({ id: 'q:captain-hold', taskId: 'q' })])
 	);
 
-	it('groups lines by crew in crew order, leaving out crews with none', () => {
-		expect(byCrew(d.under, crews, ALL_CREWS).map((g) => [g.crew.id, g.lines.length])).toEqual([
-			[OWN_CREW, 1],
-			['paris', 1]
+	it('lists Needs you first (calls, then work waiting on the captain, then Firstmate’s questions), then Under way, then Landed', () => {
+		const s = deckSections(d, ALL_CREWS);
+		expect(s.map((x) => [x.id, x.label, x.count])).toEqual([
+			['needs', 'Needs you', 2],
+			['under', 'Under way', 2],
+			['landed', 'Landed', 1]
 		]);
+		expect(s[0].lines.map((l) => l.key)).toEqual([
+			'decision:q:captain-hold',
+			'task:chart',
+			'task:ask'
+		]);
+		expect(s[1].lines.map((l) => l.key)).toEqual(['task:pdf@paris', 'task:own']);
+		expect(s[1].next.map((l) => l.key)).toEqual(['task:later']);
+		expect(s[2].lines.map((l) => l.key)).toEqual(['task:shipped']);
 	});
 
-	it('keeps the picked crew even when it has nothing here', () => {
-		expect(byCrew(d.under, crews, 'tokyo').map((g) => [g.crew.id, g.lines.length])).toEqual([
-			['tokyo', 0]
-		]);
+	it('keeps each section to the crew picked', () => {
+		const s = deckSections(d, 'paris');
+		expect(s.map((x) => x.lines.map((l) => l.key))).toEqual([[], ['task:pdf@paris'], []]);
+		expect(s[0].count).toBe(0);
+	});
+});
+
+describe('crewmateOf', () => {
+	const line = (t: TaskSummary) => deckOf([t], NOW, null);
+	it('makes a crewmember jump only while its line waits on the captain', () => {
+		expect(crewmateOf(line(prGreen('chart')).needs[0]).pose).toBe('hail');
+		const hold = deckOf(
+			[question('q', 'Flag?')],
+			NOW,
+			of([card({ id: 'q:captain-hold', taskId: 'q' })])
+		);
+		expect(crewmateOf(hold.needs[0])).toMatchObject({ pose: 'hail', label: DECISION_STATE.label });
+		const asking = taskSummary('ask', 'with-firstmate', {
+			attention: { kind: 'decision', owner: 'firstmate', text: 'CSV?', url: null }
+		});
+		expect(crewmateOf(line(asking).withFirstmate[0]).pose).toBe('idle');
+	});
+
+	it('poses the rest from how the work stands, its state’s words as its label', () => {
+		const busy = crewmateOf(line(taskSummary('b', 'working', { busy: true })).under[0]);
+		expect(busy).toMatchObject({ pose: 'working', label: 'Working' });
+		expect(crewmateOf(line(taskSummary('i', 'working', { busy: false })).under[0]).pose).toBe(
+			'idle'
+		);
+		expect(crewmateOf(line(taskSummary('f', 'failed')).under[0]).pose).toBe('fail');
+		expect(crewmateOf(line(taskSummary('s', 'blocked')).under[0]).pose).toBe('fail');
+		expect(
+			crewmateOf(line(taskSummary('l', 'landed', { mergedAt: minsAgo(5) })).landed[0]).pose
+		).toBe('done');
+	});
+
+	it('gives a worker the same look wherever it shows', () => {
+		const a = crewmateOf(line(taskSummary('same', 'working')).under[0]).look;
+		const b = crewmateOf(line(prGreen('same')).needs[0]).look;
+		expect(a).toBe(b);
 	});
 });
 

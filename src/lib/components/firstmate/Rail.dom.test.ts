@@ -6,6 +6,7 @@ import type { SecondMate, TaskSummary } from '$lib/types';
 import { prGreen, taskSummary } from '../../../../tests/helpers/task-summary';
 import { slideout } from '$lib/client/slideout.svelte';
 import { live } from '$lib/client/live.svelte';
+import { calls } from '$lib/client/calls.svelte';
 import type { FleetView } from '$lib/types';
 
 const nav = vi.hoisted(() => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
@@ -131,8 +132,7 @@ afterEach(() => {
 });
 
 let host: ReturnType<typeof mount> | null = null;
-const show = (which: string, tasks: TaskSummary[], secondMates: SecondMate[] = []) => {
-	localStorage.setItem('wheelhouse-rail-tab', which);
+const show = (tasks: TaskSummary[], secondMates: SecondMate[] = []) => {
 	app = mount(Rail, {
 		target: document.body,
 		props: { tasks, projects: [], secondMates, now: Date.now() }
@@ -149,9 +149,18 @@ const remount = (tasks: TaskSummary[], secondMates: SecondMate[]) => {
 	});
 	flushSync();
 };
-const tabText = (id: string) => document.getElementById(`rail-tab-${id}`)!.textContent!.trim();
 const panel = () => document.getElementById('rail-panel')!;
+const section = (id: string) => panel().querySelector<HTMLElement>(`[data-deck-section="${id}"]`)!;
+/** A section's heading as read: its name and count (Under way's Up next toggle aside). */
+const heading = (id: string) =>
+	section(id).querySelector('h3')!.firstChild!.textContent!.trim() +
+	section(id).querySelector('h3 span')!.textContent!.trim();
 const lines = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-deck-line]')];
+const linesIn = (id: string) =>
+	[...section(id).querySelectorAll<HTMLButtonElement>('[data-deck-line]')].map((b) =>
+		b.textContent!.replace(/\s+/g, ' ').trim()
+	);
+const avatar = (line: HTMLElement) => line.querySelector<HTMLElement>('[data-crew-avatar]')!;
 const lineTexts = () => lines().map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
 const segments = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
 const segment = (label: string) => segments().find((s) => s.textContent!.includes(label))!;
@@ -175,8 +184,8 @@ describe("On deck's Needs you", () => {
 					: new Promise<Response>(() => {})
 			)
 		);
-		show('needs', [held]);
-		expect(tabText('needs')).toBe('Needs you1');
+		show([held]);
+		expect(heading('needs')).toBe('Needs you1');
 		// Not a line of its own: the card itself, answerable here.
 		expect(lines()).toHaveLength(0);
 		const card = panel().querySelector<HTMLElement>('[data-rail-call="upload:captain-hold"]')!;
@@ -191,11 +200,11 @@ describe("On deck's Needs you", () => {
 		void inbox.answer(hold, 'approve', null, 'tok');
 		await settle();
 		expect(panel().querySelector('[data-rail-call]')).toBeNull();
-		expect(tabText('needs')).toBe('Needs you');
+		expect(heading('needs')).toBe('Needs you0');
 		expect(panel().textContent).toContain('Nothing needs you right now.');
 	});
 
-	it('draws every call Firstmate escalated, oldest first, and counts them on its tab', () => {
+	it('draws every call Firstmate escalated, oldest first, and counts them in its heading', () => {
 		const ahead = ['a', 'b', 'c'].map((id, i): InboxCard => ({
 			...hold,
 			id: `${id}:captain-hold`,
@@ -216,8 +225,8 @@ describe("On deck's Needs you", () => {
 			title: 'Navy or slate?'
 		};
 		inbox.value = view([hold, ...ahead, theirs]);
-		show('needs', [held]);
-		expect(tabText('needs')).toBe('Needs you4');
+		show([held]);
+		expect(heading('needs')).toBe('Needs you4');
 		expect(lines()).toHaveLength(0);
 		expect(
 			[...panel().querySelectorAll<HTMLElement>('[data-rail-call]')].map((c) => c.dataset.railCall)
@@ -236,7 +245,7 @@ describe("On deck's Needs you", () => {
 					})
 			)
 		);
-		show('needs', [held]);
+		show([held]);
 		await inbox.answer(hold, 'approve', null, 'tok');
 		await settle();
 		expect(panel().querySelector('[data-rail-call="upload:captain-hold"]')).not.toBeNull();
@@ -245,8 +254,8 @@ describe("On deck's Needs you", () => {
 
 	it('keeps the held task’s own line when the decision inbox cannot be read', () => {
 		inbox.value = { ...view([]), available: false, reason: 'Firstmate is not set up.' };
-		show('needs', [held]);
-		expect(tabText('needs')).toBe('Needs you1');
+		show([held]);
+		expect(heading('needs')).toBe('Needs you1');
 		expect(lineTexts()[0]).toContain('Ship the share links behind a flag, or to everyone?');
 	});
 
@@ -255,11 +264,11 @@ describe("On deck's Needs you", () => {
 		const asking = taskSummary('ask', 'with-firstmate', {
 			attention: { kind: 'decision', owner: 'firstmate', text: 'CSV or JSON?', url: null }
 		});
-		show('needs', [asking]);
+		show([asking]);
 		expect(lineTexts()).toEqual([expect.stringContaining('CSV or JSON?')]);
-		expect(lines()[0].querySelector('.state-icon')!.getAttribute('aria-label')).toBe(
-			'Firstmate deciding'
-		);
+		expect(avatar(lines()[0]).getAttribute('aria-label')).toBe('Firstmate deciding');
+		// Firstmate's to answer, not the captain's: the crewmember stands at ease.
+		expect(avatar(lines()[0]).dataset.crewAvatar).toBe('idle');
 	});
 });
 
@@ -275,9 +284,10 @@ describe("On deck's lines", () => {
 		const asking = taskSummary('ask', 'with-firstmate', { shortTitle: 'Pick the export format' });
 		const working = taskSummary('build', 'working', { shortTitle: 'Build the export' });
 		const closed = taskSummary('drop', 'closed', { shortTitle: 'An abandoned try' });
-		show('under', [asking, working, closed]);
-		expect(lineTexts()).toEqual([expect.stringContaining('Build the export')]);
-		expect(tabText('under')).toBe('Under way1');
+		show([asking, working, closed]);
+		expect(linesIn('under')).toEqual([expect.stringContaining('Build the export')]);
+		expect(heading('under')).toBe('Under way1');
+		expect(panel().textContent).not.toContain('An abandoned try');
 	});
 
 	it('slides the task out with its overview, Open full page and Chat about this', async () => {
@@ -295,10 +305,10 @@ describe("On deck's lines", () => {
 				close() {}
 			}
 		);
-		show('needs', [review]);
+		show([review]);
 		const line = lines()[0];
 		expect(line.textContent).toContain('Fleet chart');
-		expect(line.querySelector('.state-icon')!.getAttribute('aria-label')).toBe('Your review');
+		expect(avatar(line).getAttribute('aria-label')).toBe('Your review');
 		expect(line.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(document.querySelector('[data-task-slideout]')).toBeNull();
 		line.click();
@@ -335,7 +345,7 @@ describe("On deck's lines", () => {
 				close() {}
 			}
 		);
-		show('needs', [review]);
+		show([review]);
 		lines()[0].click();
 		await settle();
 		expect(slideout.taskId).toBe('chart');
@@ -349,7 +359,7 @@ describe("On deck's lines", () => {
 
 	it('moves between lines with the arrow keys', () => {
 		inbox.value = view([]);
-		show('under', [
+		show([
 			taskSummary('a', 'working', { shortTitle: 'First' }),
 			taskSummary('b', 'working', { shortTitle: 'Second' })
 		]);
@@ -362,16 +372,61 @@ describe("On deck's lines", () => {
 
 	it('folds up next away until asked for', () => {
 		inbox.value = view([]);
-		show('under', [
-			taskSummary('a', 'working'),
-			taskSummary('later', 'queued', { shortTitle: 'Later on' })
-		]);
+		show([taskSummary('a', 'working'), taskSummary('later', 'queued', { shortTitle: 'Later on' })]);
 		expect(panel().textContent).not.toContain('Later on');
 		[...panel().querySelectorAll('button')]
 			.find((b) => b.textContent!.includes('Up next'))!
 			.click();
 		flushSync();
 		expect(panel().textContent).toContain('Later on');
+	});
+});
+
+describe('On deck as one list', () => {
+	const review = { ...prGreen('chart'), shortTitle: 'Fleet chart' };
+	const building = taskSummary('build', 'working', { busy: true, shortTitle: 'Build the export' });
+	const broken = taskSummary('broken', 'failed', { shortTitle: 'Broken build' });
+	const landed = taskSummary('shipped', 'landed', {
+		shortTitle: 'Shipped work',
+		mergedAt: new Date().toISOString()
+	});
+
+	it('puts what needs the captain first, then what is under way, then what landed', () => {
+		inbox.value = view([]);
+		show([landed, building, review]);
+		expect(
+			[...panel().querySelectorAll<HTMLElement>('[data-deck-section]')].map(
+				(s) => s.dataset.deckSection
+			)
+		).toEqual(['needs', 'under', 'landed']);
+		expect(linesIn('needs')).toEqual([expect.stringContaining('Fleet chart')]);
+		expect(linesIn('under')).toEqual([expect.stringContaining('Build the export')]);
+		expect(linesIn('landed')).toEqual([expect.stringContaining('Shipped work')]);
+		// One list, so no tabs until a plugin brings one.
+		expect(document.querySelector('[role="tablist"]')).toBeNull();
+	});
+
+	it('makes a crewmember jump only while its line needs the captain', () => {
+		inbox.value = view([]);
+		show([review, building, broken, landed]);
+		const pose = (text: string) =>
+			avatar(lines().find((l) => l.textContent!.includes(text))!).dataset.crewAvatar;
+		expect(pose('Fleet chart')).toBe('hail');
+		expect(avatar(lines()[0]).querySelector('.crew-bang')).not.toBeNull();
+		expect(pose('Build the export')).toBe('working');
+		expect(pose('Broken build')).toBe('fail');
+		expect(pose('Shipped work')).toBe('done');
+		expect(panel().querySelectorAll('.crew-bang')).toHaveLength(1);
+	});
+
+	it('moves a line to Needs you when its work comes to the captain', () => {
+		inbox.value = view([]);
+		show([building]);
+		expect(linesIn('under')).toHaveLength(1);
+		remount([{ ...review, id: 'build', shortTitle: 'Build the export' }], []);
+		expect(linesIn('under')).toHaveLength(0);
+		expect(linesIn('needs')).toEqual([expect.stringContaining('Build the export')]);
+		expect(avatar(lines()[0]).dataset.crewAvatar).toBe('hail');
 	});
 });
 
@@ -399,17 +454,19 @@ describe("On deck's crews", () => {
 	];
 	const tasks = [own, north, southCall];
 
-	it('groups the work by crew: Firstmate’s own first, then each second mate with its host', () => {
+	it('names a second mate’s lines by its crew and where it runs, while every crew shows', () => {
 		inbox.value = view([]);
-		show('under', tasks, mates);
-		const groups = [...panel().querySelectorAll('[data-crew-group]')];
-		expect(groups.map((g) => g.getAttribute('data-crew-group'))).toEqual([
-			':firstmate',
-			'north-mate'
+		show(tasks, mates);
+		expect(linesIn('under')).toEqual([
+			expect.stringContaining('Own work'),
+			expect.stringContaining('North work')
 		]);
-		expect(groups[1].querySelector('h3')!.textContent).toContain('north-mate');
-		expect(groups[1].querySelector('h3')!.textContent).toContain('on north-box');
-		expect(groups[1].textContent).toContain('North work');
+		const [own, north] = section('under').querySelectorAll('[data-deck-line]');
+		expect(own.querySelector('[data-crew-tag]')).toBeNull();
+		const tag = north.querySelector('[data-crew-tag]')!;
+		expect(tag.textContent).toBe('north');
+		expect(tag.getAttribute('title')).toBe('north-mate, on north-box');
+		expect(section('needs').querySelector('[data-crew-tag]')!.textContent).toBe('south');
 	});
 
 	it('names a Fleetyard second mate’s place by its machine, never its host alias', () => {
@@ -419,19 +476,16 @@ describe("On deck's crews", () => {
 			'cloud-mate',
 			'fy-mate-demo'
 		);
-		show('under', [cloud], [mate('cloud-mate', 'fy-mate-demo')]);
-		const head = panel().querySelector('[data-crew="cloud-mate"]')!;
-		expect(head.textContent).toContain('via Fleetyard · mate-demo');
-		expect(head.querySelector('button')!.getAttribute('aria-label')).toContain(
-			'via Fleetyard · mate-demo'
-		);
+		show([cloud], [mate('cloud-mate', 'fy-mate-demo')]);
+		const tag = panel().querySelector('[data-crew-tag]')!;
+		expect(tag.getAttribute('title')).toContain('via Fleetyard · mate-demo');
 		expect(segment('cloud').getAttribute('title')).toContain('via Fleetyard · mate-demo');
 		expect(panel().innerHTML).not.toContain('fy-mate-demo');
 	});
 
 	it('has a toggle with All and one segment per crew, short names and counts, blue for what waits on you', () => {
 		inbox.value = view([]);
-		show('under', tasks, mates);
+		show(tasks, mates);
 		expect(
 			segments().map((s) => s.textContent!.replace(/:.*/, '').replace(/\s+/g, ' ').trim())
 		).toEqual(['All', 'Firstmate', 'north', 'south']);
@@ -444,26 +498,42 @@ describe("On deck's crews", () => {
 
 	it('narrows the rail to one crew, says how that second mate is, and remembers the choice', () => {
 		inbox.value = view([]);
-		show('needs', tasks, mates);
+		show(tasks, mates);
 		segment('south').click();
 		flushSync();
 		expect(segment('south').getAttribute('aria-checked')).toBe('true');
 		expect(localStorage.getItem('wheelhouse-rail-crew')).toBe('south-mate');
 		expect(lineTexts()).toEqual([expect.stringContaining('South asks?')]);
-		expect(tabText('needs')).toBe('Needs you1');
+		expect(heading('needs')).toBe('Needs you1');
+		// One crew showing: its lines need not name it.
+		expect(panel().querySelector('[data-crew-tag]')).toBeNull();
 		const about = panel().querySelector('[data-second-mate="south-mate"]')!;
 		expect(about.textContent).toContain('Online');
 		expect(about.textContent).toContain('Needs your decision');
 		expect(about.textContent).toContain('working: share links');
 		expect(about.querySelector('a')!.getAttribute('href')).toBe('/second-mates#mate-south-mate');
 		// Under way for that crew is empty, and says so under its heading.
+		expect(section('under').textContent).toContain('Nothing under way.');
 		remount(tasks, mates);
 		expect(segment('south').getAttribute('aria-checked')).toBe('true');
 	});
 
+	it('brings a crew’s work forward when the chat’s All hands card asks', () => {
+		inbox.value = view([]);
+		show(tasks, mates);
+		calls.muster = 'north-mate';
+		flushSync();
+		expect(calls.muster).toBeNull();
+		expect(segment('north').getAttribute('aria-checked')).toBe('true');
+		expect(lineTexts()).toEqual([expect.stringContaining('North work')]);
+		calls.muster = 'all';
+		flushSync();
+		expect(segment('All').getAttribute('aria-checked')).toBe('true');
+	});
+
 	it('moves between crews with the arrow keys', () => {
 		inbox.value = view([]);
-		show('under', tasks, mates);
+		show(tasks, mates);
 		segment('All').focus();
 		segment('All').dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
@@ -482,16 +552,16 @@ describe("On deck's crews", () => {
 	it('forgets a crew that has left the fleet', () => {
 		inbox.value = view([]);
 		localStorage.setItem('wheelhouse-rail-crew', 'gone-mate');
-		show('under', tasks, mates);
+		show(tasks, mates);
 		expect(segment('All').getAttribute('aria-checked')).toBe('true');
-		expect(lines()).toHaveLength(2);
+		expect(lines()).toHaveLength(3);
 	});
 
-	it('has no toggle or crew headings when Firstmate runs no second mates', () => {
+	it('has no toggle or crew names when Firstmate runs no second mates', () => {
 		inbox.value = view([]);
-		show('under', [own]);
+		show([own]);
 		expect(segments()).toHaveLength(0);
-		expect(panel().querySelector('h3')).toBeNull();
+		expect(panel().querySelector('[data-crew-tag]')).toBeNull();
 		expect(lineTexts()).toEqual([expect.stringContaining('Own work')]);
 	});
 });
@@ -576,15 +646,15 @@ describe('the bridge at a glance', () => {
 		expect(gauge('/harbour').textContent).toContain('Nothing in play');
 	});
 
-	it('leads each line with its state as an icon, its words as its label', () => {
-		show('under', [taskSummary('build', 'working', { busy: true, shortTitle: 'Build it' })]);
+	it('leads each line with its crewmember, posed from its state, its words as its label', () => {
+		show([taskSummary('build', 'working', { busy: true, shortTitle: 'Build it' })]);
 		const line = lines()[0];
-		const icon = line.firstElementChild!.querySelector('svg')!;
-		expect(icon.matches('.state-icon[role="img"]')).toBe(true);
-		expect(icon.getAttribute('aria-label')).toBe('Working');
-		expect(icon.getAttribute('data-icon')).toBe('sailing');
-		expect(icon.getAttribute('data-tone')).toBe('busy');
-		expect(line.firstElementChild!.querySelector('.tip')!.textContent).toBe('Working');
+		const crew = line.firstElementChild!;
+		expect(crew.matches('[data-crew-avatar][role="img"]')).toBe(true);
+		expect(crew.getAttribute('aria-label')).toBe('Working');
+		expect(crew.getAttribute('title')).toBe('Working');
+		expect(crew.getAttribute('data-crew-avatar')).toBe('working');
+		expect(crew.querySelector('svg')).not.toBeNull();
 		expect(line.textContent).toContain('Build it');
 	});
 
