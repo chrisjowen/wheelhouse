@@ -329,10 +329,13 @@ describe('wheelhouse open', () => {
 		expect(home.status).toBe(200);
 		const homeHtml = await home.text();
 		expect(homeHtml).toContain('aria-label="Firstmate"');
-		// On deck opens on Under way; the ready pull request counts on the Needs you tab.
+		// On deck is one list, Needs you first; the ready pull request counts in its heading.
 		expect(homeHtml).toContain('1 thing needs you.');
-		expect(homeHtml).toMatch(/id="rail-tab-under"[^>]*aria-selected="true"/);
-		expect(homeHtml).toMatch(/>Needs you(?:<!--[^>]*-->)*<span[^>]*>1<\/span>/);
+		const sections = [...homeHtml.matchAll(/data-deck-section="(\w+)"/g)].map((m) => m[1]);
+		expect(sections).toEqual(['needs', 'under', 'landed']);
+		expect(homeHtml).toMatch(
+			/id="deck-head-needs"[^>]*>Needs you(?:<!--[^>]*-->)*<span[^>]*>1<\/span>/
+		);
 		const taskPage = await fetch(`${base}/tasks/wh-1`);
 		expect(taskPage.status).toBe(200);
 		const taskHtml = await taskPage.text();
