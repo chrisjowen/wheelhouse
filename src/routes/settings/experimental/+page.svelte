@@ -36,7 +36,9 @@
 			message =
 				feature === 'automaticProviderSwitching'
 					? 'Saved. Automatic provider switching is updated immediately.'
-					: 'Saved. Restart Wheelhouse to apply the change.';
+					: feature === 'allHands'
+						? 'Saved. Reload the Firstmate page to see it.'
+						: 'Saved. Restart Wheelhouse to apply the change.';
 		} catch (error) {
 			problem = (error as Error).message;
 			input.checked = saved[feature];
@@ -53,12 +55,13 @@
 		<SettingsNav />
 		<h1 class="mt-6 text-2xl">Experimental features</h1>
 		<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-			Automatic provider switching is on by default and can be disabled here. Fleet, live mode, live
-			review sessions and chat lanes are now part of Wheelhouse, always on.
+			Automatic provider switching is on by default and can be disabled here; All hands is off until
+			you turn it on. Fleet, live mode, live review sessions and chat lanes are now part of
+			Wheelhouse, always on.
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">
-			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }] as feature (feature.id)}
+			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }, { id: 'allHands' as const, title: 'All hands', detail: 'On deck as one list, most pressing first, each line led by its crewmember: a pixel pirate posed from its work, jumping when it needs you. Firstmate can show the whole crew in the chat with the All hands card.' }] as feature (feature.id)}
 				<label class="flex cursor-pointer items-start gap-4 p-4">
 					<input
 						class="mt-1 size-4 accent-primary"

@@ -375,6 +375,10 @@
 		parseMarkers(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
 			.map((s) => s.text)
 			.join('\n\n');
+	// The All hands card shows only while All hands is on (Settings → Experimental); its block never shows as text.
+	const allHandsOn = $derived(
+		!!(page.data.features as { allHands?: boolean } | undefined)?.allHands
+	);
 	/** Firstmate's Markdown, without the secret requests and All hands card that show as cards under it. */
 	const md = (text: string) =>
 		markdown(vaultRequests(allHands(text).words).words, { docLinks: true });
@@ -2077,7 +2081,10 @@
 													>
 												</div>
 											{/each}
-											{#if allHands(part.text).shown}<AllHandsCard {tasks} now={live.now} />{/if}
+											{#if allHandsOn && allHands(part.text).shown}<AllHandsCard
+													{tasks}
+													now={live.now}
+												/>{/if}
 											{#each matchBridgeCards(part.text, pluginEntries) as { entry, card } (`${entry.key}:${card.key}`)}
 												<div
 													class="max-w-[80ch] rounded-xl border bg-card p-4"

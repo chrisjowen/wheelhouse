@@ -1,10 +1,12 @@
 <script lang="ts">
 	/**
-	 * One line on deck: its crewmember on the left (CrewAvatar, posed from the
-	 * line's state: hauling while it works, jumping when it is the captain's, under
-	 * a cloud when it failed…, the state's words as tooltip and label), then what
-	 * the work is (or the question asked), and under it its project, its crew when
-	 * the list mixes crews, what it is doing and its age, with
+	 * One line on deck: its state as a nautical icon on the left (StateIcon: a ship
+	 * sailing while it works, a lighthouse while its checks run, a gold flag when it is
+	 * the captain's…, its words as tooltip and label), or with All hands on its
+	 * crewmember (CrewAvatar, posed from that state: hauling while it works, jumping
+	 * when it is the captain's, under a cloud when it failed…), then what the work
+	 * is (or the question asked), and under it its project, its crew when the list
+	 * mixes crews, what it is doing and its age, with
 	 * Chat about this on hover or focus. Selecting a task's line slides the task
 	 * out over the page (`onOpen`, TaskSlideout; `selected` while it is out);
 	 * without `onOpen` it opens in place, showing what its card showed (its badges,
@@ -42,6 +44,7 @@
 		open,
 		project,
 		crew = null,
+		crewLook = false,
 		dim = false,
 		selected = false,
 		onToggle,
@@ -55,6 +58,8 @@
 		project: { name: string; tag: string } | null;
 		/** Whose crew runs it, when the list mixes crews: its short name, and where it runs. */
 		crew?: { label: string; title: string } | null;
+		/** All hands: lead with the crewmember, not the state's icon. */
+		crewLook?: boolean;
 		/** Queued or landed work reads quieter. */
 		dim?: boolean;
 		/** Its task is slid out now. */
@@ -129,13 +134,17 @@
 					? onOpen?.(t)
 					: onToggle()}
 	>
-		<CrewAvatar
-			look={mate.look}
-			pose={mate.pose}
-			label={state.label}
-			stagger={staggerOf(line.key)}
-			class="h-[1.9rem] w-6"
-		/>
+		{#if crewLook}
+			<CrewAvatar
+				look={mate.look}
+				pose={mate.pose}
+				label={state.label}
+				stagger={staggerOf(line.key)}
+				class="h-[1.9rem] w-6"
+			/>
+		{:else}
+			<StateIcon {state} class="size-5 shrink-0" />
+		{/if}
 		<span class="min-w-0 flex-1" title={other ? `${line.text} (${other})` : line.text}>
 			<span
 				class="block truncate text-[0.95rem] font-medium {dim

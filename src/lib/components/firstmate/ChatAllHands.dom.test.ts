@@ -9,6 +9,7 @@ import { prGreen, taskSummary } from '../../../../tests/helpers/task-summary';
 vi.mock('$app/state', () => ({ page: { data: {} } }));
 
 const { default: Chat } = await import('./Chat.svelte');
+const { page } = await import('$app/state');
 
 const record = (uuid: string, at: string, rest: Record<string, unknown>) => ({
 	uuid,
@@ -58,6 +59,11 @@ beforeEach(() => {
 		firstmate('a1', '11', 'Here is the crew as it stands:\n\n```all-hands\n```'),
 		record('d1', '11', { type: 'system', subtype: 'turn_duration', durationMs: 1000 })
 	];
+});
+
+/** The chat, with All hands on (Settings → Experimental) or off. */
+function mountChat(on: boolean) {
+	(page.data as Record<string, unknown>).features = { allHands: on };
 	document.body.innerHTML = '';
 	app = mount(Chat, {
 		target: document.body,
@@ -72,9 +78,10 @@ beforeEach(() => {
 		}
 	});
 	flushSync();
-});
+}
 
 afterEach(() => {
+	delete (page.data as Record<string, unknown>).features;
 	unmount(app);
 	firstmateChat.records = [];
 	firstmateChat.session = null;
@@ -85,13 +92,17 @@ afterEach(() => {
 
 const card = () => document.querySelector<HTMLElement>('[data-all-hands]')!;
 
+const bubble = () =>
+	[...document.querySelectorAll('[data-bubble]')].find((b) =>
+		b.getAttribute('data-bubble')?.startsWith('a1')
+	)!;
+
 describe('the All hands card', () => {
+	beforeEach(() => mountChat(true));
+
 	it('shows under Firstmate’s reply in place of its block', () => {
-		const bubble = [...document.querySelectorAll('[data-bubble]')].find((b) =>
-			b.getAttribute('data-bubble')?.startsWith('a1')
-		)!;
-		expect(bubble.textContent).toContain('Here is the crew as it stands:');
-		expect(bubble.textContent).not.toContain('all-hands');
+		expect(bubble().textContent).toContain('Here is the crew as it stands:');
+		expect(bubble().textContent).not.toContain('all-hands');
 		expect(document.querySelectorAll('[data-all-hands]')).toHaveLength(1);
 		expect(card().querySelector('[data-all-hands-headline]')!.textContent).toContain(
 			'1 thing needs you.'
@@ -122,5 +133,15 @@ describe('the All hands card', () => {
 		expect(calls.muster).toBe('north-mate');
 		[...card().querySelectorAll('button')].find((b) => b.textContent === 'Open On deck')!.click();
 		expect(calls.muster).toBe('all');
+	});
+});
+
+describe('the All hands block with All hands off (the default)', () => {
+	beforeEach(() => mountChat(false));
+
+	it('shows no card, and leaves the block out of the reply', () => {
+		expect(document.querySelector('[data-all-hands]')).toBeNull();
+		expect(bubble().textContent).toContain('Here is the crew as it stands:');
+		expect(bubble().textContent).not.toContain('all-hands');
 	});
 });

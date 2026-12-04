@@ -2,30 +2,35 @@
 	/**
 	 * The home page's rail, On deck: two gauges (Claude's headroom this week, and
 	 * how much of the work in play has nothing failing), then every piece of work
-	 * as one line (DeckLine) led by its crewmember, posed from its state (a pixel
-	 * pirate hauling while it works, jumping while it needs the captain, under a
-	 * cloud when it failed). A row of crew pills (All, then one per crew, each
-	 * with its captain and a count; remembered in this browser) narrows the rail
-	 * to one crew; with every crew showing, a second mate's lines name it. The
-	 * lines sit in one list, most pressing first (lib/ondeck.ts deckSections):
-	 * Needs you (the questions Firstmate escalated, failed steps, reviews and
-	 * calls, the workers' questions Firstmate is handling, then the decisions
-	 * Firstmate made for the captain), Under way (with what is up next, folded),
-	 * then Landed (with where today's time went). Each plugin home.card (such as
-	 * Harness) is a tab beside it.
+	 * as one line (DeckLine), grouped by whose crew runs it: Firstmate's own, then
+	 * each second mate, with its host. A row of crew pills (All, then one per crew,
+	 * each with a count; remembered in this browser) narrows the rail to one crew. The lines
+	 * sit in tabs, one at a time, each with its count: Needs you (the questions
+	 * Firstmate escalated, failed steps, reviews and calls, the workers'
+	 * questions Firstmate is handling, then the decisions Firstmate made for the
+	 * captain), Under way (with what is up next, folded), Landed (with where
+	 * today's time went), and a tab per plugin home.card (such as Harness).
 	 * Selecting a task's line slides the task out over the page (TaskSlideout),
 	 * and Chat about this mentions it in the message box. The calls Firstmate
 	 * escalated are not lines: Needs you draws each in full, the one full copy
 	 * of it on screen (ChatDecision; the chat only points here), in the order
 	 * they arrived, a new one at the end marked New, and a call the captain saw
 	 * that cleared itself stays, saying so, until put away (ClearedCall). The
-	 * chat's "With you ›" and the header's unseen count bring one into view, and the
-	 * chat's All hands card brings the list forward for a crew. Claude headroom
+	 * chat's "With you ›" and the header's unseen count bring one into view. Claude headroom
 	 * sits in the header too; the watch report's headline is the rail's description.
 	 * Landed and closed work leaves Under way by itself. At the foot, the way on to
 	 * the Harbour and the second mates, and Harbour at a glance (see bridge.ts).
+	 *
+	 * With All hands on (an experimental feature, off by default), the three tabs
+	 * become one list, most pressing first (lib/ondeck.ts deckSections): Needs you,
+	 * Under way (up next folded in its heading), then Landed, each plugin card a
+	 * tab beside it. Each line is led by its crewmember (CrewAvatar: a pixel
+	 * pirate posed from its state, jumping while it waits on the captain), the
+	 * crew pills by each crew's captain, and while every crew shows a second
+	 * mate's lines name it, in place of the crew headings. The chat's All hands
+	 * card brings the list forward for a crew.
 	 */
-	import { ArrowRight, Check, ChevronRight, Gauge, Scale, X } from '@lucide/svelte';
+	import { Anchor, ArrowRight, Check, ChevronRight, Gauge, Scale, Ship, X } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { dev } from '$app/environment';
@@ -39,6 +44,7 @@
 	import {
 		ALL_CREWS,
 		OWN_CREW,
+		byCrew,
 		crewChoice,
 		crewsOf,
 		deckOf,
@@ -170,23 +176,33 @@
 		[...deck.needs, ...deck.withFirstmate, ...deck.under].filter((l) => inCrew(id, l.crew)).length;
 	const forYou = (id: string) => deck.needs.filter((l) => inCrew(id, l.crew)).length;
 
-	// ---- one list, most pressing first; each plugin home.card a tab beside it (the tab picked is remembered) ----
+	// ---- tabs: one list at a time; the tab picked is remembered in this browser ----
+	// With All hands on, one list ('deck') in place of the three, with each plugin card a tab beside it.
+	const allHands = $derived(!!(page.data.features as { allHands?: boolean } | undefined)?.allHands);
 	const sections = $derived(deckSections(deck, crew));
 	const TAB_KEY = 'wheelhouse-rail-tab';
 	const tabs = $derived([
-		{ id: 'deck', label: 'All hands', count: sections[0].count, strong: true },
+		...(allHands
+			? [{ id: 'deck', label: 'All hands', count: sections[0].count, strong: true }]
+			: [
+					{ id: 'under', label: 'Under way', count: mine(deck.under).length, strong: false },
+					{ id: 'needs', label: 'Needs you', count: mine(deck.needs).length, strong: true },
+					{ id: 'landed', label: 'Landed', count: mine(deck.landed).length, strong: false }
+				]),
 		...cards.map((e) => ({ id: e.key, label: e.title, count: e.badge ?? 0, strong: false }))
 	]);
-	let picked = $state('deck');
-	const tab = $derived(tabs.some((t) => t.id === picked) ? picked : 'deck');
+	let picked = $state('under');
+	const tab = $derived(tabs.some((t) => t.id === picked) ? picked : allHands ? 'deck' : 'under');
+	/** The tabs show unless All hands' one list stands alone. */
+	const tabbed = $derived(!allHands || tabs.length > 1);
 	const plugin = $derived(cards.find((e) => e.key === tab) ?? null);
 	onMount(() => {
 		aliases.load();
 		try {
-			picked = localStorage.getItem(TAB_KEY) || 'deck';
+			picked = localStorage.getItem(TAB_KEY) || 'under';
 			savedCrew = localStorage.getItem(CREW_KEY);
 		} catch {
-			// storage unavailable: start on the list, every crew
+			// storage unavailable: start on Under way, every crew
 		}
 	});
 	function pickTab(id: string) {
@@ -231,7 +247,7 @@
 		calls.jump = null;
 		if (!mine(deck.needs).some((l) => l.kind === 'decision' && l.card.id === id))
 			pickCrew(ALL_CREWS);
-		pickTab('deck');
+		pickTab(allHands ? 'deck' : 'needs');
 		void tick().then(() => {
 			const el = panel?.querySelector<HTMLElement>(`[data-rail-call="${CSS.escape(id)}"]`);
 			if (!el || !panel) return;
@@ -242,6 +258,20 @@
 			});
 		});
 	});
+	const tabLines = $derived(
+		tab === 'needs'
+			? [...deck.needs, ...deck.withFirstmate].filter((l) => l.kind !== 'decision')
+			: tab === 'under'
+				? [...deck.under, ...(showQueued ? deck.next : [])]
+				: tab === 'landed'
+					? deck.landed
+					: []
+	);
+	const groups = $derived(byCrew(tabLines, crews, crew));
+	const queuedHere = $derived(mine(deck.next).length);
+	const ownCrewShown = $derived(crew === ALL_CREWS || crew === OWN_CREW);
+
+	// ---- All hands (Settings → Experimental): one list led by the crew ----
 	// The chat's All hands card: the list brought forward for a crew (or every crew), from its top.
 	$effect(() => {
 		const muster = calls.muster;
@@ -267,7 +297,6 @@
 			: showQueued
 				? [...s.lines, ...s.next]
 				: s.lines;
-	const ownCrewShown = $derived(crew === ALL_CREWS || crew === OWN_CREW);
 	const crewById = $derived(new Map(crews.map((c) => [c.id, c])));
 	const placeOf = (c: Crew) =>
 		c.mate ? (c.mate.where === 'remote' ? placeLabel(c.mate.host) : 'on this computer') : null;
@@ -338,12 +367,63 @@
 		)
 	);
 
-	const EMPTY: Record<'needs' | 'under' | 'landed', string> = {
+	const EMPTY: Record<string, string> = {
 		needs: 'Nothing needs you right now.',
 		under: 'Nothing under way.',
 		landed: 'Nothing landed in the last day.'
 	};
 </script>
+
+<!-- One crew's heading: who runs the work and where; selecting it shows only that crew. -->
+{#snippet crewHead(c: Crew, n: number)}
+	<h3 class="mt-3 mb-0.5 first:mt-0" data-crew={c.id}>
+		<button
+			type="button"
+			class="flex h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-ring {crew ===
+			c.id
+				? 'cursor-default'
+				: 'cursor-pointer hover:bg-muted/50'}"
+			aria-label="{c.label}{c.mate
+				? `, ${c.mate.where === 'remote' ? placeLabel(c.mate.host) : 'on this computer'}`
+				: ''}: {n}{crew === c.id ? '' : '. Show only this crew'}"
+			onclick={() => pickCrew(c.id)}
+		>
+			{#if c.id !== OWN_CREW}
+				<Ship class="size-3.5 shrink-0 text-brass" aria-hidden="true" />
+				<span class="shrink-0 font-medium text-brass" title={c.id}>{c.label}</span>
+				{#if c.mate}<span class="min-w-0 truncate text-muted-foreground"
+						>{c.mate.where === 'remote' ? placeLabel(c.mate.host) : 'on this computer'}</span
+					>{/if}
+			{:else}
+				<Anchor class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+				<span class="shrink-0 font-medium text-foreground">{c.label}</span>
+			{/if}
+			<span class="shrink-0 text-muted-foreground tabular-nums">{n}</span>
+			<span class="min-w-2 flex-1 border-t border-hair" aria-hidden="true"></span>
+			{#if c.mate && (c.mate.health.online !== 'online' || c.mate.health.cached)}<MateHealthPill
+					health={c.mate.health}
+				/>{/if}
+		</button>
+	</h3>
+	{#if c.mate && crew === c.id}
+		<p
+			class="mb-1 flex items-center gap-2 px-1.5 text-xs text-muted-foreground"
+			data-second-mate={c.mate.id}
+		>
+			<MateHealthPill health={c.mate.health} />
+			<span class="min-w-0 truncate" title={c.mate.lastReport?.text}
+				>{c.mate.stateLabel}{c.mate.queued.length ? ` · ${c.mate.queued.length} queued` : ''}{c.mate
+					.lastReport
+					? ` · “${c.mate.lastReport.text}”`
+					: ''}</span
+			>
+			<a
+				href="/second-mates#mate-{encodeURIComponent(c.mate.id)}"
+				class="ml-auto shrink-0 hover:text-foreground hover:underline">More</a
+			>
+		</p>
+	{/if}
+{/snippet}
 
 <!-- The second mate picked: how it is and what it last said, with the way to more. -->
 {#snippet mateNote(m: SecondMate)}
@@ -490,11 +570,17 @@
 							: ''}: {n} in play{you ? `, ${you} waiting on you` : ''}"
 						onclick={() => pickCrew(c.id)}
 					>
-						{#if c.id !== ALL_CREWS}<CrewAvatar
+						{#if allHands && c.id !== ALL_CREWS}<CrewAvatar
 								look={captainOf(c.id)}
 								pose="idle"
 								face
 								class="-my-1 -ml-1.5 h-[1.15rem] w-5"
+							/>{:else if c.id !== OWN_CREW && c.id !== ALL_CREWS}<Ship
+								class="size-3 shrink-0 text-brass"
+								aria-hidden="true"
+							/>{:else if c.id === OWN_CREW}<Anchor
+								class="size-3 shrink-0"
+								aria-hidden="true"
 							/>{/if}
 						<span>{c.short}</span>
 						<span class="sr-only">: {n} in play{you ? `, ${you} waiting on you` : ''}</span>
@@ -510,7 +596,7 @@
 		</div>
 	{/if}
 
-	{#if tabs.length > 1}<div
+	{#if tabbed}<div
 			class="mt-3 no-scrollbar flex shrink-0 gap-5 overflow-x-auto border-b px-4"
 			role="tablist"
 			aria-label="On deck"
@@ -550,15 +636,15 @@
 
 	<div
 		id="rail-panel"
-		role={tabs.length > 1 ? 'tabpanel' : undefined}
-		aria-labelledby={tabs.length > 1 ? `rail-tab-${tab}` : undefined}
-		aria-label={tabs.length > 1 ? undefined : 'All hands'}
+		role={tabbed ? 'tabpanel' : undefined}
+		aria-labelledby={tabbed ? `rail-tab-${tab}` : undefined}
+		aria-label={tabbed ? undefined : 'All hands'}
 		class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3"
 		bind:this={panel}
 	>
 		{#if plugin}
 			<div class="px-1.5" data-slot="home.card"><SlotContent entry={plugin} {now} /></div>
-		{:else}
+		{:else if allHands}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div onkeydown={moveLine}>
 				{#if pickedMate}{@render mateNote(pickedMate)}{/if}
@@ -625,6 +711,7 @@
 											open={opened.has(l.key)}
 											project={projectOf(l)}
 											crew={crewTag(l)}
+											crewLook
 											dim={l.kind === 'task' &&
 												(l.task.status === 'queued' || l.task.status === 'landed')}
 											selected={l.kind === 'task' && l.task.id === slid}
@@ -692,6 +779,129 @@
 					</section>
 				{/each}
 			</div>
+		{:else}
+			{#if tab === 'under' && queuedHere}
+				<button
+					type="button"
+					class="float-right -mt-1 ml-2 flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-md:float-none max-md:mt-0 max-md:ml-auto max-md:min-h-11 max-md:text-sm"
+					aria-expanded={showQueued}
+					onclick={() => (showQueued = !showQueued)}
+					><ChevronRight
+						class="size-3.5 transition-transform {showQueued ? 'rotate-90' : ''}"
+						aria-hidden="true"
+					/>Up next · {queuedHere}</button
+				>
+			{/if}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div onkeydown={moveLine}>
+				{#if tab === 'needs' && needsDecisions}
+					<div class="mb-3 flex flex-col gap-3" data-needs-decisions>
+						{#each callCards as c (c.id)}
+							{@const gone = clearedOf(c.id)}
+							<div class="rounded-lg" data-rail-call={c.id} in:rise>
+								{#if gone}
+									<ClearedCall cleared={gone} project={projectName(c.projectId)} />
+								{:else}
+									<ChatDecision
+										decision={openDecision(c)}
+										project={projectName(c.projectId)}
+										{now}
+										variant="rail"
+										onRetry={() => {}}
+										onDismiss={() => {}}
+									/>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
+				{#each groups as g (g.crew.id)}
+					<section aria-label={g.crew.label} data-crew-group={g.crew.id}>
+						{#if crews.length > 1}{@render crewHead(g.crew, g.lines.length)}{/if}
+						{#if g.lines.length}
+							<ul>
+								{#each g.lines as l (l.key)}
+									<li
+										in:rise
+										out:stampOut={{
+											word: l.kind === 'decision' ? inbox.stampFor(l.card.id) : null
+										}}
+									>
+										<DeckLine
+											line={l}
+											{now}
+											open={opened.has(l.key)}
+											project={projectOf(l)}
+											dim={l.kind === 'task' &&
+												(l.task.status === 'queued' || l.task.status === 'landed')}
+											selected={l.kind === 'task' && l.task.id === slid}
+											onToggle={() => toggle(l.key)}
+											onOpen={(t) => slideout.openTask(t.id)}
+											onChat={chat}
+										/>
+									</li>
+								{/each}
+							</ul>
+						{:else if !(tab === 'needs' && needsDecisions)}
+							<p class="px-1.5 py-1 text-xs text-muted-foreground">{EMPTY[tab]}</p>
+						{/if}
+					</section>
+				{:else}
+					{#if !(tab === 'needs' && needsDecisions)}<p
+							class="flex items-center gap-2 px-1.5 py-1 text-sm text-muted-foreground"
+						>
+							{#if tab === 'needs'}<Check
+									class="size-4 text-success"
+									aria-hidden="true"
+								/>{/if}{EMPTY[tab]}
+						</p>{/if}
+				{/each}
+			</div>
+
+			{#if tab === 'needs' && decided.length && ownCrewShown}
+				<div class="mt-4 mb-0.5 flex items-center gap-2 px-1.5 text-xs">
+					<h3 class="flex items-center gap-1.5 font-medium text-muted-foreground">
+						<Scale class="size-3.5" aria-hidden="true" />Decided for you
+					</h3>
+					<span class="flex-1 border-t border-hair" aria-hidden="true"></span>
+					<a href="/decisions" class="text-muted-foreground hover:text-foreground">See all</a>
+				</div>
+				<ul>
+					{#each decided.slice(0, 3) as d (d.id)}
+						<li>
+							<a
+								href="/decisions#{d.id}"
+								class="flex h-8 items-center gap-2 rounded-md px-1.5 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+								title={d.question}
+							>
+								<span class="min-w-0 flex-1 truncate text-[0.875rem] text-muted-foreground"
+									>{d.taskTitle}</span
+								>
+								<span class="shrink-0 text-xs font-medium">{d.verdict}</span>
+								<span
+									class="w-7 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+									title={ago(d.decidedAt, now)}>{shortAge(d.decidedAt, now)}</span
+								>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if tab === 'landed' && todayTotal > 0 && ownCrewShown}
+				<a href="/time" class="mt-4 block rounded-md px-1.5 py-1 hover:bg-muted/50">
+					<span class="block text-xs text-muted-foreground"
+						><span class="font-medium text-foreground">{duration(todayTotal)}</span>
+						of crew time today on {todayTasks}
+						{todayTasks === 1 ? 'task' : 'tasks'}</span
+					>
+					<span class="mt-1.5 block"><TimeBar seconds={today} label="Today" /></span>
+					<span class="mt-1.5 block text-xs text-muted-foreground"
+						>{share('build')}% building · {share('review')}% automated review · {share('captain')}%
+						waiting on you</span
+					>
+				</a>
+			{/if}
 		{/if}
 
 		<nav class="mt-5 flex flex-col" aria-label="More on deck">

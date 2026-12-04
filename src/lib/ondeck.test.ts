@@ -6,6 +6,7 @@ import {
 	ALL_CREWS,
 	DECISION_STATE,
 	OWN_CREW,
+	byCrew,
 	crewChoice,
 	crewOfCard,
 	crewOfTask,
@@ -292,6 +293,28 @@ describe('deckOf', () => {
 		expect(d.under.map((l) => [l.key, l.at])).toEqual([['task:build', minsAgo(3)]]);
 		expect(d.next.map((l) => l.key)).toEqual(['task:later']);
 		expect(d.landed.map((l) => [l.key, l.at])).toEqual([['task:done', minsAgo(60)]]);
+	});
+});
+
+describe('byCrew', () => {
+	const crews = crewsOf([mate('tokyo', 'box'), mate('paris', null)]);
+	const d = deckOf(
+		[taskSummary('own', 'working'), onMate(taskSummary('pdf', 'working'), 'paris')],
+		NOW,
+		of([])
+	);
+
+	it('groups lines by crew in crew order, leaving out crews with none', () => {
+		expect(byCrew(d.under, crews, ALL_CREWS).map((g) => [g.crew.id, g.lines.length])).toEqual([
+			[OWN_CREW, 1],
+			['paris', 1]
+		]);
+	});
+
+	it('keeps the picked crew even when it has nothing here', () => {
+		expect(byCrew(d.under, crews, 'tokyo').map((g) => [g.crew.id, g.lines.length])).toEqual([
+			['tokyo', 0]
+		]);
 	});
 });
 

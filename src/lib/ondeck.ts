@@ -269,6 +269,14 @@ export function deckOf(
 	};
 }
 
+/** Lines split by crew, in crew order; a crew with none drops out unless it is the one picked. */
+export function byCrew(lines: DeckLine[], crews: Crew[], crew: string) {
+	return crews
+		.filter((c) => inCrew(crew, c.id))
+		.map((c) => ({ crew: c, lines: lines.filter((l) => l.crew === c.id) }))
+		.filter((g) => g.lines.length || crew !== ALL_CREWS);
+}
+
 /** Where a line sits in On deck's one list. */
 export type SectionId = 'needs' | 'under' | 'landed';
 
