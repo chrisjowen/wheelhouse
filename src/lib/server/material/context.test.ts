@@ -25,6 +25,14 @@ afterEach(() => {
 
 const longest = sessionContext({
 	reviewSurface: { id: 'a-review-plugin', name: 'R'.repeat(200), repository: 'org/repo' },
+	knowledge: {
+		team: 'T'.repeat(200),
+		server: `docket-${'t'.repeat(63)}`,
+		others: [],
+		search: true,
+		file: true,
+		report: true
+	},
 	version: '10.20.30',
 	url: 'http://127.0.0.1:65535/'
 });
@@ -41,6 +49,30 @@ describe('the session context', () => {
 			});
 			expect(Buffer.byteLength(text)).toBeLessThan(CONTEXT_MAX_BYTES);
 		}
+	});
+
+	it('names the team this ship works for, and whether crews file into it', () => {
+		const rule = {
+			team: 'Core',
+			server: 'docket-core',
+			others: [],
+			search: true,
+			file: false,
+			report: true
+		};
+		const ctx = (file: boolean) =>
+			sessionContext({
+				reviewSurface: null,
+				knowledge: { ...rule, file },
+				version: '1.2.3',
+				url: null
+			});
+		expect(ctx(false)).toContain('this ship works for Core (MCP server `docket-core`)');
+		expect(ctx(false)).toContain('crews may only read it');
+		expect(ctx(true)).toContain('`docket_remember`');
+		expect(sessionContext({ reviewSurface: null, version: '1.2.3', url: null })).not.toContain(
+			'Team knowledge'
+		);
 	});
 
 	it('names the Wheelhouse, the review surface and the formats it renders', () => {

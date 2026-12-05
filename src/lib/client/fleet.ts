@@ -1,5 +1,6 @@
 import { SESSION_HEADER } from '$lib/client/messages';
 import type { FleetView } from '$lib/fleet';
+import type { KnowledgeSetupView } from '$lib/knowledge';
 
 /**
  * The fleet this ship is in, asked again of this Wheelhouse (GET /api/fleet/membership),
@@ -57,5 +58,26 @@ export async function fleetAction(
 			error: 'Wheelhouse could not be reached. Try again.',
 			note: ''
 		};
+	}
+}
+
+/** Change the captain's team knowledge choices (Fleet → Knowledge): the setup as it now stands, or why not. */
+export async function knowledgeChange(
+	sessionToken: string,
+	change: Record<string, unknown>
+): Promise<{ ok: true; setup: KnowledgeSetupView } | { ok: false; error: string }> {
+	try {
+		const r = await fetch('/api/fleet/knowledge', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', [SESSION_HEADER]: sessionToken },
+			body: JSON.stringify(change)
+		});
+		const body = (await r.json().catch(() => null)) as
+			(KnowledgeSetupView & { message?: string }) | null;
+		if (!r.ok || !body)
+			return { ok: false, error: body?.message ?? `Wheelhouse could not save that (${r.status}).` };
+		return { ok: true, setup: body };
+	} catch {
+		return { ok: false, error: 'Wheelhouse could not be reached. Try again.' };
 	}
 }

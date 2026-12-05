@@ -11,6 +11,7 @@ import {
 } from '$lib/server/runtime';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
+import { readKnowledgeChip } from '$lib/server/cloud/knowledge-setup';
 import { remoteView, viaRelay } from '$lib/server/cloud/remote';
 import { sessionToken } from '$lib/server/session';
 import { featureSettings } from '$lib/server/features';
@@ -44,6 +45,8 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		// This ship has joined a fleet through a gateway (it is paired there), which Fleet's pages
 		// other than its Overview reach through: until then the menu shows them locked.
 		fleetJoined: viaRelay(request) || !!(await cloudSettings().read()).settings.device,
+		// The header's team chip: the team this ship works for, while it reaches a team's knowledge.
+		knowledgeTeam: await readKnowledgeChip(cloudSettings()).catch(() => null),
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.

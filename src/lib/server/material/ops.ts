@@ -101,7 +101,11 @@ export async function skillsCli(o: {
 				'Wheelhouse is not connected to a Firstmate yet. Open Wheelhouse (`wheelhouse open`) first'
 		};
 	const inputs: SyncInputs = m?.render
-		? { reviewSurface: m.render.reviewSurface, harness: m.render.harness }
+		? {
+				reviewSurface: m.render.reviewSurface,
+				harness: m.render.harness,
+				knowledge: m.render.knowledge ?? null
+			}
 		: { reviewSurface: null, harness: await savedHarness(o.configDir) };
 	return {
 		ok: true,

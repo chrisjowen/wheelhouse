@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { switchedOff, type FleetView } from '$lib/fleet';
-import { localDevPortal } from '$lib/server/cloud/local';
+import { cloudSettings, localDevPortal } from '$lib/server/cloud/local';
+import { readKnowledgeSetup } from '$lib/server/cloud/knowledge-setup';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -8,7 +9,8 @@ import type { LayoutServerLoad } from './$types';
  * is on for this ship. Switched off by the fleet, it says why instead; with no fleet
  * document that has it, it is not there.
  */
-export const load: LayoutServerLoad = async ({ parent }) => {
+export const load: LayoutServerLoad = async ({ parent, depends }) => {
+	depends('wh:knowledge');
 	const { membership } = await parent();
 	const view = membership as FleetView | null;
 	const shown = await localDevPortal()
@@ -19,6 +21,8 @@ export const load: LayoutServerLoad = async ({ parent }) => {
 	return {
 		knowledgeOff: off,
 		// The crew reads the dev portal here but does not file into it.
-		filingOff: shown ? switchedOff(view, 'knowledge.write') : null
+		filingOff: shown ? switchedOff(view, 'knowledge.write') : null,
+		// This ship's connection to its teams' knowledge, the captain's choices, usage and setup.
+		knowledge: shown ? await readKnowledgeSetup(cloudSettings()) : null
 	};
 };

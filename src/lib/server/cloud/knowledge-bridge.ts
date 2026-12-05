@@ -1,6 +1,8 @@
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
+import type { KnowledgeUsageEvent } from '../../knowledge';
 import type { KnowledgeGrant, KnowledgeStore } from './knowledge';
+import { classifyCall } from './knowledge-usage';
 
 /**
  * `wheelhouse knowledge mcp <team>`: the MCP server Claude Code starts for a
@@ -15,6 +17,9 @@ import type { KnowledgeGrant, KnowledgeStore } from './knowledge';
  * replaced it since; if it has not, the bridge asks the connector's process
  * for fresh ones and waits a little for them. Access that went (403), or a
  * team the gateway does not know, answers the call with an error saying so.
+ *
+ * Each tool call it passes on is counted through `usage` (knowledge-usage.ts):
+ * the kind of call and whether it found or filed anything, never its content.
  */
 
 export interface BridgeOptions {
@@ -32,6 +37,8 @@ export interface BridgeOptions {
 	/** How long one call may take. */
 	callTimeoutMs?: number;
 	now?: () => number;
+	/** Counts a tool call it passed on; a failure to count never fails the call. */
+	usage?: (e: KnowledgeUsageEvent) => Promise<void> | void;
 }
 
 type Obj = Record<string, unknown>;
@@ -182,6 +189,18 @@ export class KnowledgeBridge {
 		return answers;
 	}
 
+	/** Counts one call and its answers, when it is a tool call worth counting. */
+	private count(message: Obj, answers: Obj[]) {
+		if (!this.o.usage) return;
+		const e = classifyCall(this.o.team, message, answers, new Date(this.o.now?.() ?? Date.now()));
+		if (!e) return;
+		try {
+			void Promise.resolve(this.o.usage(e)).catch(() => {});
+		} catch {
+			/* counting is best effort */
+		}
+	}
+
 	/** Serve Claude Code until its end of stdin closes. */
 	async serve(): Promise<void> {
 		const lines = createInterface({ input: this.o.stdin, crlfDelay: Infinity });
@@ -200,7 +219,10 @@ export class KnowledgeBridge {
 				if (!isObj(m)) continue;
 				// Calls run side by side, as Claude Code may send them; each answer is one line.
 				const p = this.handle(m)
-					.then((out) => out.forEach(write))
+					.then((out) => {
+						out.forEach(write);
+						this.count(m, out);
+					})
 					.catch((e: unknown) => this.log(`a call failed: ${(e as Error).message}`))
 					.finally(() => pending.delete(p));
 				pending.add(p);

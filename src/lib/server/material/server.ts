@@ -2,6 +2,8 @@ import path from 'node:path';
 import { version } from '../../../../package.json';
 import { parseHarness, type Harness } from '../../harness';
 import type { FirstmateInstall } from '../firstmate/install';
+import { cloudSettings } from '../cloud/local';
+import { readKnowledgeRule } from '../cloud/knowledge-setup';
 import { defaultConfigDir } from '../plugins/config';
 import type { PluginRegistry } from '../plugins/registry';
 import { HOOK_RECORD, sessionScope } from '../sessions/firstmate';
@@ -57,6 +59,11 @@ export function serverHarness(env: NodeJS.ProcessEnv): Harness {
 	}
 }
 
+/** What the material says about team knowledge now; nothing when it cannot be read. */
+function knowledgeOf(env: NodeJS.ProcessEnv) {
+	return readKnowledgeRule(cloudSettings(env)).catch(() => null);
+}
+
 /** Sync once now, with the review surface the plugins name (setup's connection and finish). */
 export async function syncForServer(
 	install: Pick<FirstmateInstall, 'firstmateDir' | 'homeDir'>,
@@ -68,7 +75,8 @@ export async function syncForServer(
 		: null;
 	return syncMaterial(materialContext(install, env), {
 		reviewSurface,
-		harness: serverHarness(env)
+		harness: serverHarness(env),
+		knowledge: await knowledgeOf(env)
 	});
 }
 
@@ -86,7 +94,8 @@ export async function serverMaterial(
 				await plugins.roleProvider('review.surface'),
 				plugins.status()
 			),
-			harness: serverHarness(env)
+			harness: serverHarness(env),
+			knowledge: await knowledgeOf(env)
 		},
 		dir: materialDir(ctx.configDir)
 	};
@@ -94,6 +103,8 @@ export async function serverMaterial(
 
 /** Firstmate's commit is read at most once a minute, though the fleet is collected far more often. */
 const COMMIT_MS = 60_000;
+/** The team knowledge rule is read again at most this often. */
+const KNOWLEDGE_MS = 30_000;
 
 export function materialSync(
 	install: Pick<FirstmateInstall, 'firstmateDir' | 'homeDir'>,
@@ -102,6 +113,8 @@ export function materialSync(
 	log: (line: string) => void
 ): MaterialSync {
 	const commit = cached(() => gitHead(install.firstmateDir), COMMIT_MS);
+	// A team given or taken away, or the captain's habits changed, reach the material within a minute.
+	const knowledge = cached(() => knowledgeOf(env), KNOWLEDGE_MS);
 	const ctx: MaterialContext = { ...materialContext(install, env), commit: () => commit() };
 	return new MaterialSync(
 		async () => ({
@@ -110,6 +123,7 @@ export function materialSync(
 				plugins.status()
 			),
 			harness: serverHarness(env),
+			knowledge: await knowledge(),
 			firstmateCommit: await commit()
 		}),
 		(inputs) => syncMaterial(ctx, inputs),

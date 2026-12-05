@@ -60,6 +60,7 @@ describe('the agent token allowlist', () => {
 			'/api/projects/:id/passage/test',
 			'/api/cloud',
 			'/api/fleet/membership',
+			'/api/fleet/knowledge',
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',

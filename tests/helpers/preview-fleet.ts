@@ -6,6 +6,7 @@ import { localPreviewPorts } from '../../cli/remote';
 import { keepDevice, pollPairing, startPairing } from '../../src/lib/server/cloud/pairing';
 import { fingerprint, newDeviceKey } from '../../src/lib/server/cloud/protocol';
 import { KnowledgeBridge } from '../../src/lib/server/cloud/knowledge-bridge';
+import { appendUsage } from '../../src/lib/server/cloud/knowledge-usage';
 import { KnowledgeStore } from '../../src/lib/server/cloud/knowledge';
 import { CloudService } from '../../src/lib/server/cloud/service';
 import { CloudSettings, cloudDir } from '../../src/lib/server/cloud/settings';
@@ -269,6 +270,8 @@ else if (command === 'knowledge-mcp')
 		team: args[1],
 		stdin: process.stdin,
 		stdout: process.stdout,
-		log: (line) => console.error(line)
+		log: (line) => console.error(line),
+		// Counted as `wheelhouse knowledge mcp` counts, for Fleet → Knowledge's usage.
+		usage: (e) => appendUsage(cloudDir(args[0]), e)
 	}).serve();
 else throw new Error(`unknown command ${command ?? '(none)'}`);

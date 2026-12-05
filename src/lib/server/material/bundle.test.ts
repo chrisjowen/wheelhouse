@@ -71,3 +71,42 @@ describe('the worker block', () => {
 		}
 	);
 });
+
+describe('the worker block’s team knowledge', () => {
+	const rule = {
+		team: 'Core Wheelhouse',
+		server: 'docket-wheelhouse',
+		others: ['docket-test'],
+		search: true,
+		file: true,
+		report: true
+	};
+
+	it('says nothing about it without a team', () => {
+		expect(briefBlock({ reviewSurface: null })).not.toContain('Team knowledge');
+		expect(briefBlock({ reviewSurface: null, knowledge: null })).not.toContain('docket_');
+	});
+
+	it('tells crews to search before work, file after with evidence, and say what they used', () => {
+		const block = briefBlock({ reviewSurface: null, knowledge: rule });
+		expect(block).toContain('this ship works for Core Wheelhouse');
+		expect(block).toContain('`docket-wheelhouse`');
+		expect(block).toContain('`docket-test`');
+		expect(block).toContain('If your session has no such server, skip this.');
+		expect(block).toContain('`docket_search`');
+		expect(block).toContain('`docket_remember`');
+		expect(block).toContain('never values');
+		expect(block).toContain('`Knowledge used:`');
+		expect(block).not.toMatch(/Delivery contract/);
+	});
+
+	it('tells crews not to file where the team only lets them read', () => {
+		const block = briefBlock({
+			reviewSurface: null,
+			knowledge: { ...rule, file: false, report: false }
+		});
+		expect(block).toContain('may only read it here');
+		expect(block).not.toContain('docket_remember');
+		expect(block).not.toContain('Knowledge used');
+	});
+});

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Harness } from '../../harness';
+import type { KnowledgeRule } from '../../knowledge';
 import type { MaterialHealth } from '../../types';
 import type { PluginStatus, RoleProvider } from '../../plugins/types';
 import { parseBlock, renderBlock, withBlock } from './block';
@@ -96,6 +97,8 @@ export interface MaterialResult {
 export interface SyncInputs {
 	reviewSurface: ReviewSurface | null;
 	harness: Harness;
+	/** What the worker block and session context say about the team's knowledge. */
+	knowledge?: KnowledgeRule | null;
 }
 
 export interface MaterialContext {
@@ -421,6 +424,7 @@ async function syncContext(
 	const text = hookOutput(
 		sessionContext({
 			reviewSurface: inputs.reviewSurface,
+			knowledge: inputs.knowledge ?? null,
 			version: ctx.version,
 			url: ctx.url ?? null
 		})
@@ -641,7 +645,8 @@ export async function syncMaterial(
 			m.render = {
 				reviewSurface: inputs.reviewSurface,
 				harness: inputs.harness,
-				url: ctx.url ?? null
+				url: ctx.url ?? null,
+				knowledge: inputs.knowledge ?? null
 			};
 			const changes = items
 				.filter((i) => i.state === 'installed' || i.state === 'updated')
@@ -713,7 +718,11 @@ export class MaterialSync {
 			if (!force && key === this.last) return null;
 			const f = this.failed;
 			if (!force && f?.key === key && this.now() - f.at < RETRY_MS) return null;
-			const r = await this.run({ reviewSurface: inputs.reviewSurface, harness: inputs.harness });
+			const r = await this.run({
+				reviewSurface: inputs.reviewSurface,
+				harness: inputs.harness,
+				knowledge: inputs.knowledge ?? null
+			});
 			this.latest = r;
 			if (r.state === 'error') {
 				this.last = undefined;
