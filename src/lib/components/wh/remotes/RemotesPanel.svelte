@@ -20,10 +20,20 @@
 	 * Wheelhouse opens again. These pages answer only on this machine, never
 	 * through the cloud.
 	 */
-	let { view: initial }: { view: CloudView } = $props();
+	let {
+		view: initial,
+		onchange
+	}: {
+		view: CloudView;
+		/** Told each newer view this panel reads or gets back from an action (Fleet panels' summary). */
+		onchange?: (view: CloudView) => void;
+	} = $props();
 
 	let fresh = $state<CloudView | null>(null);
 	const view = $derived(fresh ?? initial);
+	$effect(() => {
+		if (fresh) onchange?.(fresh);
+	});
 	let error = $state('');
 	let note = $state('');
 	let busy = $state<string | null>(null);

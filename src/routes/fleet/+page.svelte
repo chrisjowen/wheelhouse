@@ -26,6 +26,9 @@
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
 	import FleetPairing from '$lib/components/wh/settings/FleetPairing.svelte';
 	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
+	import FleetJoinPanels from '$lib/components/wh/fleet/panels/FleetJoinPanels.svelte';
+	import FleetOverviewPanels from '$lib/components/wh/fleet/panels/FleetOverviewPanels.svelte';
+	import { fleetPanelsOn } from '$lib/fleetpanels';
 
 	/**
 	 * Fleet → Overview: not in a fleet, how to join one; in one, which fleet and the captain's
@@ -53,6 +56,7 @@
 	const remotesOff = $derived(switchedOff(view, 'remotes'));
 	const remoteOn = $derived(!!remote && remote.enabled && remote.started && !!remote.device);
 	const knowledge = $derived(fleetKnowledgeCard(view));
+	const panels = $derived(fleetPanelsOn(page.data));
 	const snapshot = $derived(currentFleet());
 	const cloudMates = $derived((snapshot?.secondMates ?? []).filter((m) => m.link));
 	const cloudWork = $derived(cloudMates.reduce((n, m) => n + m.inFlight.length, 0));
@@ -107,6 +111,17 @@
 {#if !view}
 	<h1 class="text-2xl">Fleet</h1>
 	{#if data.relayGateway}<AlreadyRemote gateway={data.relayGateway} />{/if}
+{:else if view.state === 'not-joined' && panels}
+	<FleetJoinPanels
+		{view}
+		{pairing}
+		{busy}
+		{gatewayName}
+		host={host(view.gateway)}
+		onact={act}
+		onchange={(v) => (fresh = v)}
+		{problems}
+	/>
 {:else if view.state === 'not-joined'}
 	<p class="mono-label">Fleet</p>
 	<h1 class="mt-2 text-[2.1rem] leading-tight">Beyond this <em class="text-gold">computer</em></h1>
@@ -195,6 +210,20 @@
 		</section>
 	</div>
 	<FleetPanel {view} onchange={(v) => (fresh = v)} />
+{:else if panels}
+	<FleetOverviewPanels
+		{view}
+		{remote}
+		{now}
+		{busy}
+		{gatewayName}
+		{remotesOff}
+		{knowledge}
+		onact={act}
+		onchange={(v) => (fresh = v)}
+		notes={overviewNotes}
+		{locked}
+	/>
 {:else}
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div class="min-w-0">
@@ -376,6 +405,28 @@
 				>{off.reason}</code
 			>{/if}
 	</a>
+{/snippet}
+
+{#snippet overviewNotes()}
+	{#if view && view.state !== 'joined' && view.state !== 'not-joined'}
+		<p
+			class="mt-4 max-w-prose text-sm {view.state === 'refused'
+				? 'text-danger'
+				: 'text-muted-foreground'}"
+			data-testid="fleet-state-note"
+		>
+			{STATES[view.state]}
+		</p>
+	{/if}
+	{#if view?.error}
+		<p
+			class="mt-3 text-sm {view.state === 'joined' ? 'text-muted-foreground' : 'text-danger'}"
+			role={view.state === 'joined' ? 'status' : 'alert'}
+		>
+			{view.state === 'joined' ? `Showing the last answer. ${view.error}` : view.error}
+		</p>
+	{/if}
+	{@render problems()}
 {/snippet}
 
 {#snippet problems()}

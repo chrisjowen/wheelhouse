@@ -23,17 +23,21 @@ async function configDir() {
 }
 
 describe('feature settings', () => {
-	it('defaults Soundings and provider switching on, All hands off', async () => {
+	it('defaults Soundings and provider switching on, All hands and Fleet panels off', async () => {
 		const config = await configDir();
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: true
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
 		expect(parseFeatureList('allHands')).toEqual(['allHands']);
 		expect(
 			(await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'allHands' }, config)).allHands
+		).toBe(true);
+		expect(
+			(await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleetPanels' }, config)).fleetPanels
 		).toBe(true);
 		expect(() => parseFeatureList('soundings,other')).toThrow('Unknown feature "other"');
 		expect(() => parseFeatureList('automaticProviderSwitching')).toThrow(
@@ -49,11 +53,17 @@ describe('feature settings', () => {
 		await saveFeatureSettings(config, {
 			soundings: false,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: true
 		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
-		).toEqual({ soundings: true, allHands: false, automaticProviderSwitching: true });
+		).toEqual({
+			soundings: true,
+			allHands: false,
+			fleetPanels: false,
+			automaticProviderSwitching: true
+		});
 	});
 
 	it('ignores a Fleet choice saved before Fleet was always on', async () => {
@@ -73,6 +83,7 @@ describe('feature settings', () => {
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: true
 		});
 	});
@@ -82,21 +93,25 @@ describe('feature settings', () => {
 		await saveFeatureSettings(config, {
 			soundings: false,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: true
 		});
 		await saveFeatureSettings(config, {
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: false
 		});
 	});
@@ -115,6 +130,7 @@ describe('feature settings', () => {
 		expect(await readSavedFeatures(config)).toMatchObject({
 			soundings: true,
 			allHands: false,
+			fleetPanels: false,
 			automaticProviderSwitching: false
 		});
 	});
@@ -133,6 +149,7 @@ describe('feature settings', () => {
 		expect(featureForPath('/api/tasks/task%40tokyo/output')).toBeNull();
 		expect(featureForPath('/tasks/task@tokyo/doc')).toBeNull();
 		expect(featureForPath('/second-mates/add')).toBeNull();
+		expect(featureForPath('/second-mates/docket')).toBe('fleetPanels');
 		expect(featureForPath('/api/second-mate-setup')).toBeNull();
 		// Soundings owns its API; the Health page and what is running now on it are always there.
 		expect(featureForPath('/api/soundings')).toBe('soundings');

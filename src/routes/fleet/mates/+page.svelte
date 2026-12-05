@@ -3,6 +3,10 @@
 	import SecondMateCard from '$lib/components/wh/mates/SecondMateCard.svelte';
 	import ComingSoon from '$lib/components/wh/fleet/ComingSoon.svelte';
 	import StopMate from '$lib/components/wh/fleet/StopMate.svelte';
+	import { page } from '$app/state';
+	import MatePanelCard from '$lib/components/wh/fleet/panels/MatePanelCard.svelte';
+	import PanelHead from '$lib/components/wh/fleet/panels/PanelHead.svelte';
+	import { fleetPanelsOn } from '$lib/fleetpanels';
 
 	/**
 	 * Fleet → Second mates: second mates on demand. Launching one, on a cloud machine of its
@@ -15,17 +19,26 @@
 	const all = $derived(snapshot?.secondMates ?? []);
 	const cloud = $derived(all.filter((m) => m.link));
 	const others = $derived(all.length - cloud.length);
+	const panels = $derived(fleetPanelsOn(page.data));
 </script>
 
 <svelte:head><title>Second mates · Fleet · Wheelhouse</title></svelte:head>
 
-<p class="mono-label">Fleet · Second mates</p>
-<h1 class="mt-2 text-2xl">Second mates on <em class="text-gold">demand</em></h1>
-<p class="mt-2 max-w-prose text-sm text-muted-foreground">
-	A Firstmate on a cloud machine of its own. It runs its own crew, keeps working while this computer
-	sleeps, and joins the second mates in the menu; its questions come to Decisions.
-</p>
-
+{#if panels}
+	<PanelHead
+		kicker="Fleet · Second mates"
+		title="Second mates on"
+		gold="demand"
+		sub="A Firstmate on a cloud machine of its own: it runs its own crew, keeps working while this computer sleeps, and its questions come to Decisions."
+	/>
+{:else}
+	<p class="mono-label">Fleet · Second mates</p>
+	<h1 class="mt-2 text-2xl">Second mates on <em class="text-gold">demand</em></h1>
+	<p class="mt-2 max-w-prose text-sm text-muted-foreground">
+		A Firstmate on a cloud machine of its own. It runs its own crew, keeps working while this
+		computer sleeps, and joins the second mates in the menu; its questions come to Decisions.
+	</p>
+{/if}
 <span id="launch"></span>
 <ComingSoon title="Launching second mates" testid="fleet-mates-coming-soon">
 	Second mates on a Fleetyard machine of their own, or on one of your own hosts over SSH, arrive in
@@ -43,13 +56,26 @@
 		{#if snapshot?.stale && snapshot.staleReason}
 			<p class="mt-2 text-sm text-warning">{snapshot.staleReason}</p>
 		{/if}
-		<div class="mt-4 flex flex-col gap-6">
-			{#each cloud as m (m.id)}
-				<SecondMateCard mate={m} now={live.now}>
-					{#snippet actions()}<StopMate mate={m} />{/snippet}
-				</SecondMateCard>
-			{/each}
-		</div>
+		{#if panels}
+			<div
+				class="mt-4 grid gap-5 sm:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]"
+				data-testid="panel-mates"
+			>
+				{#each cloud as m (m.id)}
+					<MatePanelCard mate={m}>
+						{#snippet actions()}<StopMate mate={m} />{/snippet}
+					</MatePanelCard>
+				{/each}
+			</div>
+		{:else}
+			<div class="mt-4 flex flex-col gap-6">
+				{#each cloud as m (m.id)}
+					<SecondMateCard mate={m} now={live.now}>
+						{#snippet actions()}<StopMate mate={m} />{/snippet}
+					</SecondMateCard>
+				{/each}
+			</div>
+		{/if}
 	</section>
 {/if}
 
