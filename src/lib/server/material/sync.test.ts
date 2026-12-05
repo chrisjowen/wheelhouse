@@ -417,7 +417,8 @@ describe('the review surface it tells Firstmate about', () => {
 		expect((await manifest())!.render).toEqual({
 			reviewSurface: human,
 			harness: 'claude',
-			url: null
+			url: null,
+			knowledge: null
 		});
 		expect((await withSurface(human)).state).toBe('current');
 		expect((await withSurface(null)).state).toBe('updated');
