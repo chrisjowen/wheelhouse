@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '$lib/chat/fold';
-import { aboutUpdate, liveUpdates } from './updates';
+import { aboutUpdate, firstWords, liveUpdates } from './updates';
 
 const at = (m: number) => `2026-11-27T10:${String(m).padStart(2, '0')}:00.000Z`;
 const turn = (id: string, m: number, text: string, done = true): Item => ({
@@ -53,5 +53,17 @@ describe('Live mode’s updates', () => {
 		expect(
 			aboutUpdate({ ...u, from: 'task', title: 'Sync scout', text: 'Reading the logs' })
 		).toContain('“Sync scout”: Reading the logs');
+	});
+});
+
+describe('firstWords', () => {
+	it('reads a reply’s first line as plain words, cut short', () => {
+		expect(firstWords('\n- **Merged** [#142](https://x)\nmore')).toBe('Merged #142');
+		expect(firstWords('```\ncode\n```\n# Heading')).toBe('Heading');
+		expect(firstWords('x'.repeat(200))).toHaveLength(120);
+	});
+
+	it('leaves out the hidden thread marker', () => {
+		expect(firstWords('<!-- project: wheelhouse/wh-fleet -->\nMerged #142')).toBe('Merged #142');
 	});
 });

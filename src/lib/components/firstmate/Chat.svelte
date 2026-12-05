@@ -107,7 +107,6 @@
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
 	import { calls } from '$lib/client/calls.svelte';
-	import { progressRuns, type ProgressRun } from '$lib/chat/progress';
 	import { escalated } from '$lib/inbox';
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
@@ -160,9 +159,7 @@
 	 * deck: here it is a pointer line ("Asked you: … With you ›") that brings
 	 * it into view there, unless the captain brought it into the chat (Chat
 	 * about this, or talking about it here), or Firstmate asked it here with
-	 * its own options. Firstmate's routine progress (its supervision
-	 * rounds' reports) folds, a run at a time, into one line that opens in
-	 * place (lib/chat/progress.ts).
+	 * its own options.
 	 *
 	 * Every message and card is tagged with its thread, a project or a topic
 	 * (lib/chat/topics.ts), and the tag moves it to another. Picking a thread
@@ -650,20 +647,6 @@
 		];
 		return topics.map((topic) => ({ topic, name: threadName(topic), hue: threadHue(topic) }));
 	});
-	// Routine progress, folded a run at a time; a run opened stays open.
-	const progress = $derived(
-		progressRuns(
-			items,
-			(id) => !discussed.hidden.has(id) && view(id) === 'show',
-			(partId) => forms.has(partId),
-			(i) =>
-				!!placed.before.get(i)?.length ||
-				!!batches.before.get(i)?.length ||
-				!!sounded.before.get(i)?.length ||
-				!!soundingsAsks.before.get(i)?.length
-		)
-	);
-	let openProgress = $state<Record<string, boolean>>({});
 	/**
 	 * A call waiting on the captain is a pointer here, to its one full copy On deck,
 	 * unless they brought it into the chat (from Decisions, or by talking about it).
@@ -1405,27 +1388,6 @@
 	</p>
 {/snippet}
 
-{#snippet progressLine(run: ProgressRun)}
-	<button
-		class="thread-fold"
-		aria-expanded={!!openProgress[run.first]}
-		data-progress-fold={run.first}
-		onclick={() => (openProgress = { ...openProgress, [run.first]: !openProgress[run.first] })}
-	>
-		<ChevronRight
-			class="size-3.5 shrink-0 transition-transform {openProgress[run.first] ? 'rotate-90' : ''}"
-			aria-hidden="true"
-		/>
-		<span class="min-w-0 truncate"
-			>{run.ids.length}
-			{run.ids.length === 1 ? 'update' : 'updates'}{run.latest
-				? ` · latest: ${run.latest}`
-				: ''}</span
-		>
-		<span class="tabular ml-auto shrink-0">{time(run.at)}</span>
-	</button>
-{/snippet}
-
 {#snippet decisionEntry(d: Decision)}
 	{@const key = `d:${d.id}`}
 	{@const v = view(key)}
@@ -1809,14 +1771,8 @@
 					{#each batches.before.get(i) ?? [] as b (b.id)}{@render batchEntry(b)}{/each}
 					{#each sounded.before.get(i) ?? [] as c (c.id)}{@render soundingsEntry(c)}{/each}
 					{#each soundingsAsks.before.get(i) ?? [] as a (a.id)}{@render askEntry(a)}{/each}
-					{@const pr = progress.get(item.id)}
-					{#if discussed.hidden.has(item.id)}
-						<!-- In its decision's thread. -->
-					{:else if pr?.first === item.id}
-						{@render progressLine(pr)}
-					{/if}
-					{#if discussed.hidden.has(item.id) || v === 'hide' || (pr && !openProgress[pr.first])}
-						<!-- In its decision's thread, another thread's, or folded routine progress. -->
+					{#if discussed.hidden.has(item.id) || v === 'hide'}
+						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
 						{@const reply = parseReply(item.text)}
 						{@const sent = parseAttachments(parseThread(reply.body).text)}

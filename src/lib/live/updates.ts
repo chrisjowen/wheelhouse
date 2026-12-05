@@ -1,6 +1,5 @@
 import type { CalmEntry } from '$lib/calls';
 import { QUIET_REPLY, type Item } from '$lib/chat/fold';
-import { firstWords } from '$lib/chat/progress';
 
 /**
  * What Live mode streams in while the captain talks: Firstmate's own reports
@@ -16,6 +15,26 @@ export interface LiveUpdate {
 	text: string;
 	at: string;
 	taskId: string | null;
+}
+
+const MAX = 120;
+
+/** A reply's first line, as plain words (a hidden thread marker left out). */
+export function firstWords(text: string): string {
+	const line =
+		text
+			.replace(/```[\s\S]*?```/g, ' ')
+			.replace(/<!--[\s\S]*?-->/g, ' ')
+			.split('\n')
+			.map((l) =>
+				l
+					.replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+/, '')
+					.replace(/[*_`>]/g, '')
+					.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+					.trim()
+			)
+			.find(Boolean) ?? '';
+	return line.length > MAX ? `${line.slice(0, MAX - 1).trimEnd()}…` : line;
 }
 
 export function liveUpdates(
