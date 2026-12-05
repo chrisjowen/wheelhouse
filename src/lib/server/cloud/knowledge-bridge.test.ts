@@ -163,4 +163,43 @@ describe('the knowledge bridge', () => {
 		);
 		expect(chunks.join('')).not.toContain(OLD);
 	});
+
+	it('counts each tool call it passes on by kind and outcome, never by what was asked', async () => {
+		answer = (_t, body) => {
+			const params = body.params as { name: string };
+			const found =
+				params.name === 'docket_search'
+					? { content: [{ type: 'text', text: JSON.stringify({ matches: [] }) }] }
+					: { content: [{ type: 'text', text: 'ok' }] };
+			return json({ jsonrpc: '2.0', id: body.id, result: found });
+		};
+		const counted: unknown[] = [];
+		const stdin = new PassThrough();
+		const stdout = new PassThrough();
+		stdout.resume();
+		const { b } = bridge({ stdin, stdout, usage: (e) => void counted.push(e), now: () => 0 });
+		const served = b.serve();
+		const call = (id: number, name: string) =>
+			stdin.write(
+				JSON.stringify({
+					jsonrpc: '2.0',
+					id,
+					method: 'tools/call',
+					params: { name, arguments: { query: 'secret question' } }
+				}) + '\n'
+			);
+		call(1, 'docket_search');
+		call(2, 'docket_remember');
+		stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) + '\n');
+		stdin.end();
+		await served;
+		expect(counted).toEqual(
+			expect.arrayContaining([
+				{ at: new Date(0).toISOString(), team: 'payments', kind: 'search', outcome: 'miss' },
+				{ at: new Date(0).toISOString(), team: 'payments', kind: 'file', outcome: 'filed' }
+			])
+		);
+		expect(counted).toHaveLength(2);
+		expect(JSON.stringify(counted)).not.toContain('secret question');
+	});
 });

@@ -1,6 +1,7 @@
 import { readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Harness } from '../../harness';
+import type { KnowledgeRule } from '../../knowledge';
 import type { ReviewSurface } from './bundle';
 import { present, readTree, replaceTree, writeAtomic, type Hashes, type Tree } from './files';
 
@@ -68,7 +69,13 @@ export interface Manifest {
 	wheelhouse: { version: string };
 	firstmate: FirstmateRecord | null;
 	/** What the bundled text was last rendered with; the CLI renders with the same. */
-	render: { reviewSurface: ReviewSurface | null; harness: Harness; url?: string | null };
+	render: {
+		reviewSurface: ReviewSurface | null;
+		harness: Harness;
+		url?: string | null;
+		/** What the worker block and session context said about the team's knowledge. */
+		knowledge?: KnowledgeRule | null;
+	};
 	items: Record<string, ManifestItem>;
 	history: HistoryEntry[];
 }

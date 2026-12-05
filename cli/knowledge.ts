@@ -1,7 +1,14 @@
 import path from 'node:path';
 import { Command } from 'commander';
-import { KNOWLEDGE_SCOPES, type KnowledgeView } from '../src/lib/knowledge';
+import {
+	KNOWLEDGE_SCOPES,
+	USAGE_WINDOW_DAYS,
+	type KnowledgeSetupView,
+	type KnowledgeView
+} from '../src/lib/knowledge';
 import { KnowledgeBridge } from '../src/lib/server/cloud/knowledge-bridge';
+import { appendUsage } from '../src/lib/server/cloud/knowledge-usage';
+import { readKnowledgeSetup } from '../src/lib/server/cloud/knowledge-setup';
 import {
 	KnowledgeStore,
 	readKnowledgeView,
@@ -52,6 +59,20 @@ export function knowledgeLines(v: KnowledgeView): string[] {
 	return lines;
 }
 
+/** The team this ship works for, the last week's use and the setup's next step, after the status. */
+export function setupLines(s: KnowledgeSetupView): string[] {
+	const lines: string[] = [];
+	if (s.team) lines.push(`Works for: ${s.team.name} (${s.team.server}).`);
+	const u = s.usage;
+	lines.push(
+		`Last ${USAGE_WINDOW_DAYS} days: ${u.searches} searches (${u.answered} found something), ${u.filed} facts filed.`
+	);
+	const next =
+		s.steps.find((x) => x.state === 'todo') ?? s.steps.find((x) => x.state === 'blocked');
+	if (next) lines.push(`Setup: ${next.title}: ${next.detail} See Fleet → Knowledge.`);
+	return lines;
+}
+
 export function knowledgeCommand(): Command {
 	const cmd = new Command('knowledge')
 		.description(
@@ -70,9 +91,15 @@ export function knowledgeCommand(): Command {
 		.description('Which teams’ knowledge this ship may use, and the MCP server for each.')
 		.option('--json', 'as JSON')
 		.action(async (o: { json?: boolean }, c: Command) => {
-			const v = await readKnowledgeView(new CloudSettings(dirOf(c), cloudKeychain()));
+			const settings = new CloudSettings(dirOf(c), cloudKeychain());
+			const v = await readKnowledgeView(settings);
 			if (o.json) console.log(JSON.stringify(v, null, 2));
-			else for (const line of knowledgeLines(v)) console.log(line);
+			else
+				for (const line of [
+					...knowledgeLines(v),
+					...setupLines(await readKnowledgeSetup(settings))
+				])
+					console.log(line);
 		});
 	cmd
 		.command('mcp')
@@ -81,13 +108,16 @@ export function knowledgeCommand(): Command {
 		)
 		.argument('<team>', 'the team’s slug, such as payments')
 		.action(async (team: string, _o: unknown, c: Command) => {
-			const store = new KnowledgeStore(dirOf(c), cloudKeychain());
+			const dir = dirOf(c);
+			const store = new KnowledgeStore(dir, cloudKeychain());
 			await new KnowledgeBridge({
 				store,
 				team,
 				stdin: process.stdin,
 				stdout: process.stdout,
-				log: (line) => console.error(line)
+				log: (line) => console.error(line),
+				// What Fleet → Knowledge counts: the kind of each call, never its content.
+				usage: (e) => appendUsage(dir, e)
 			}).serve();
 		});
 	return cmd;

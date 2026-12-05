@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { KnowledgeRule } from '../../knowledge';
 import { readTree, type Tree } from './files';
 
 /**
@@ -25,6 +26,8 @@ export interface ReviewSurface {
 /** Everything a bundled file's text depends on besides the package itself. */
 export interface RenderInputs {
 	reviewSurface: ReviewSurface | null;
+	/** What to tell agents about the team's knowledge (lib/knowledge.ts), or null/absent for nothing. */
+	knowledge?: KnowledgeRule | null;
 }
 
 /** What the session context also says: the Wheelhouse that started the session. */
@@ -65,13 +68,13 @@ export const BRIEF_ASSUMPTIONS: readonly Assumption[] = [
 	{ file: 'bin/fm-brief.sh', marker: 'config/brief-include.md' }
 ];
 
-/** A plugin's name as the skill may quote it: one short line of plain characters. */
-const plain = (s: string) =>
+/** A plugin's (or team's) name as the skill may quote it: one short line of plain characters. */
+const plain = (s: string, fallback = 'the plugin') =>
 	s
 		.replace(/[^\p{L}\p{N} ._()-]+/gu, ' ')
 		.replace(/\s+/g, ' ')
 		.trim()
-		.slice(0, 60) || 'the plugin';
+		.slice(0, 60) || fallback;
 
 /**
  * What the skill tells Firstmate and its crew about the review surface: the
@@ -122,6 +125,38 @@ function reviewSurfaceLine(surface: ReviewSurface | null): string {
 	return `${name} (the \`${surface.id}\` plugin), which the captain chose: use it instead of Lavish for anything shown to the captain; the wheelhouse-preview skill says how.`;
 }
 
+/** The other teams' servers, in words. */
+const othersLine = (r: KnowledgeRule) =>
+	r.others.length
+		? ` Your other teams’ knowledge is on ${r.others.map((s) => `\`${s}\``).join(', ')}.`
+		: '';
+
+/**
+ * The worker block's lines about the team's knowledge: search it before reading code,
+ * file what was learned after (only where the team lets crews file), and say what was
+ * used. A worker whose harness has no such MCP server skips them.
+ */
+function knowledgeBriefLines(r: KnowledgeRule | null | undefined): string[] {
+	if (!r) return [];
+	const lines = [
+		`- Team knowledge: this ship works for ${plain(r.team, 'your team')}, whose knowledge (its services, APIs, repositories and how they connect, each fact with its evidence) is the MCP server \`${r.server}\`.${othersLine(r)} If your session has no such server, skip this.`
+	];
+	if (r.search)
+		lines.push(
+			'  - Before reading code about a system, search it (`docket_search`, then `docket_get` for one record) and start from what it says.'
+		);
+	lines.push(
+		r.file
+			? '  - Before you report done, file what you learned with `docket_remember`: one fact a call, each with its evidence (the repository and path, or the page). Names of secrets and variables only, never values.'
+			: '  - Its crews may only read it here: do not try to file into it.'
+	);
+	if (r.report)
+		lines.push(
+			'  - End your report with `Knowledge used:` (the facts that helped, or none) and `Knowledge filed:` (what you filed, or none).'
+		);
+	return lines;
+}
+
 /**
  * The rules every worker brief carries, kept by Wheelhouse in a marked block of
  * the Firstmate home's `config/brief-include.md`, which Firstmate appends to
@@ -140,8 +175,23 @@ export function briefBlock(inputs: RenderInputs): string {
 		'- Keep a preview running until the work merges or closes. After any relaunch, start it again on the same port, check it with `curl`, and append the note again.',
 		`- Review surface: ${reviewSurfaceLine(inputs.reviewSurface)}`,
 		'- Secrets: only through `wh-vault run --only <NAME> -- <command>`. Never print, decode or ask for a value.',
-		'- Never stop or restart Wheelhouse (no `pkill` or `kill` of its server). Stop only processes you started, by their saved PID.'
+		'- Never stop or restart Wheelhouse (no `pkill` or `kill` of its server). Stop only processes you started, by their saved PID.',
+		...knowledgeBriefLines(inputs.knowledge)
 	].join('\n');
+}
+
+/** The session context's one line about the team's knowledge. */
+function knowledgeContextLine(r: KnowledgeRule | null | undefined): string[] {
+	if (!r || !(r.search || r.file)) return [];
+	const search = r.search
+		? `search it (\`docket_search\`) when you plan a task and put what helps in the brief`
+		: 'it is there to search';
+	const file = r.file
+		? '; crews file what they learn with `docket_remember`'
+		: '; crews may only read it';
+	return [
+		`- Team knowledge: this ship works for ${plain(r.team, 'your team')} (MCP server \`${r.server}\`): ${search}${file}.`
+	];
 }
 
 /**
@@ -161,6 +211,7 @@ export function sessionContext(inputs: ContextInputs): string {
 		'- Write plain outcomes, not internals.',
 		'- Answer a note Wheelhouse relayed with `fm-inbox.sh reply <note-id> -`.',
 		`- Review surface: ${reviewSurfaceLine(inputs.reviewSurface)}`,
+		...knowledgeContextLine(inputs.knowledge),
 		'Load the manage-wheelhouse, wheelhouse-preview or wheelhouse-passage skill when its trigger applies.'
 	].join('\n');
 }
