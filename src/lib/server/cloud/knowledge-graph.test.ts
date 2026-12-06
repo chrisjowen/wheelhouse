@@ -70,15 +70,18 @@ describe('a team’s graph', () => {
 		const g = await readTeamGraph({ dir, keychain: null }, 'payments', ['service', 'api'], {
 			fetch: fakeFetch
 		});
-		expect(calls.filter((c) => c.method === 'tools/call').map((c) => c.query)).toEqual([
-			'service',
-			'api'
-		]);
+		// Searches run side by side, so in either order.
+		expect(
+			calls
+				.filter((c) => c.method === 'tools/call')
+				.map((c) => c.query)
+				.sort()
+		).toEqual(['api', 'service']);
 		expect(g?.nodes.map((n) => n.id).sort()).toEqual(['api.one', 'service.one', 'service.shared']);
 		// A link to a record it does not have, or with a rel that is not one, is left out.
-		expect(g?.links).toEqual([
-			{ source: 'service.one', rel: 'calls', target: 'service.shared' },
-			{ source: 'api.one', rel: 'calls', target: 'service.shared' }
+		expect(g?.links.map((l) => `${l.source} ${l.rel} ${l.target}`).sort()).toEqual([
+			'api.one calls service.shared',
+			'service.one calls service.shared'
 		]);
 		// Asked again soon, it is the same graph, without asking the gateway.
 		const before = calls.length;
