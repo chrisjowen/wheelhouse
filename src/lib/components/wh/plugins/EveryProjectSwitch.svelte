@@ -61,7 +61,9 @@
 	<Switch
 		checked={now === 'on'}
 		mixed={now === 'mixed'}
-		label="{view.plugin.name} on for every project"
+		label="{view.plugin.name} on for {view.plugin.perProject === false
+			? 'all of Wheelhouse'
+			: 'every project'}"
 		{disabled}
 		onchange={(on) => (now === 'mixed' || replaces ? (choosing = true) : onchange(on))}
 	/>

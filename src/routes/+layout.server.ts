@@ -7,7 +7,8 @@ import {
 	currentAddressRewrites,
 	currentHostedPreviews,
 	currentPullRequestTabs,
-	currentReviewSurface
+	currentReviewSurface,
+	currentNavSections
 } from '$lib/server/runtime';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
@@ -20,7 +21,11 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ request }) => {
 	const features = await featureSettings();
+	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off.
+	const navSections = await currentNavSections();
+	const fleet = navSections.includes('fleet/menu');
 	return {
+		navSections,
 		features,
 		fleet: await currentFleet(),
 		// Second mates' display names (Wheelhouse's own config; ids stay as they are).
@@ -45,8 +50,9 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		// This ship has joined a fleet through a gateway (it is paired there), which Fleet's pages
 		// other than its Overview reach through: until then the menu shows them locked.
 		fleetJoined: viaRelay(request) || !!(await cloudSettings().read()).settings.device,
-		// The header's team chip: the team this ship works for, while it reaches a team's knowledge.
-		knowledgeTeam: await readKnowledgeChip(cloudSettings()).catch(() => null),
+		// The header's team chip (the Fleet plugin's): the team this ship works for, while it
+		// reaches a team's knowledge and Fleet is on.
+		knowledgeTeam: fleet ? await readKnowledgeChip(cloudSettings()).catch(() => null) : null,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.

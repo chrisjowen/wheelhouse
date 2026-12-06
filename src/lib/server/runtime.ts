@@ -55,6 +55,7 @@ import {
 import { BuildReader } from './buildlog/reader';
 import { usableRoots, type FileRoots } from './files/docfile';
 import { BUILTIN_PLUGINS } from './plugins/builtin';
+import { FLEET_PLUGIN } from './plugins/fleet';
 import {
 	changePlugin,
 	chooseRole,
@@ -1134,6 +1135,23 @@ export async function currentPlugins(): Promise<PluginsView> {
 		suggested: [],
 		roles: []
 	};
+}
+
+/** The menu sections of the bundled plugins that are on (lib/nav.ts PLUGIN_SECTIONS), in order. */
+export async function currentNavSections(): Promise<string[]> {
+	const r = await getRuntime();
+	return r.configured ? r.plugins.navSections() : [];
+}
+
+/**
+ * Whether the Fleet plugin, bundled with Wheelhouse, is on: its menu section,
+ * pages, header chip and the team knowledge Firstmate and its crews reach
+ * through it. Off, there is no Fleet anywhere; the pairing with the gateway
+ * and remote access, which are Wheelhouse's own, stay as they are.
+ */
+export async function fleetOn(): Promise<boolean> {
+	const r = await getRuntime();
+	return r.configured && r.plugins.isOn(FLEET_PLUGIN);
 }
 
 /** One plugin's page, or null when Wheelhouse knows no such plugin. */

@@ -11,7 +11,7 @@
 	 * shows it: whether it is started and connected, Start and
 	 * Stop, the pairing Start runs when this machine is not paired yet (a code
 	 * to type on the gateway's own pair page and this machine's fingerprint to
-	 * pick there), the gateway (set once, in Fleet → Overview), the
+	 * pick there), the gateway (chosen under Pairing in Settings → Remote access), the
 	 * passkeys this machine trusts to sign each session, with their
 	 * fingerprints, and any change of them the gateway
 	 * asked for, to approve or reject here, the relay sessions, and revoking
@@ -204,8 +204,9 @@
 			<div class="min-w-0 text-sm">
 				<p class="break-all" data-testid="gateway">{view.gateway}</p>
 				<p class="mt-1 text-xs text-muted-foreground" data-testid="gateway-from-overview">
-					{view.device ? 'This machine is paired there. ' : ''}The gateway is set once, in
-					<a class="underline" href="/fleet">Fleet → Overview</a>, for every Fleet page.
+					{view.device ? 'This machine is paired there. ' : ''}The gateway is chosen under
+					<a class="underline" href="/settings/remote#remote-pairing">Pairing</a>, and Fleet uses it
+					too.
 				</p>
 			</div>
 		</div>

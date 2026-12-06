@@ -1,0 +1,31 @@
+import path from 'node:path';
+import { defaultConfigDir, isEnabled, PLUGINS_FILE, PluginConfigFile } from './config';
+
+/**
+ * Fleet, the plugin bundled with Wheelhouse (plugins/fleet): Fleet's menu
+ * section and pages, the header's team chip and the team knowledge Firstmate
+ * and its crews reach. It has one switch for the whole of Wheelhouse and is on
+ * by default. The pairing with the gateway and remote access are Wheelhouse's
+ * own (Settings → Remote access) and never depend on it.
+ */
+export const FLEET_PLUGIN = 'fleet';
+
+/** Its manifest's enable rule (plugins/fleet/.wheelhouse-plugin/plugin.json). */
+const RULE = { id: FLEET_PLUGIN, enabledByDefault: true };
+
+const files = new Map<string, PluginConfigFile>();
+
+/**
+ * Whether the captain's plugins file leaves Fleet on, read straight from the
+ * file (re-read as it changes): for what runs outside the web server, which
+ * has no plugin registry, such as the cloud connector registering the team
+ * knowledge servers and the agent material. An unreadable file keeps the
+ * default, as the registry does.
+ */
+export async function fleetSwitchedOn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+	const file = path.join(defaultConfigDir(env), PLUGINS_FILE);
+	let f = files.get(file);
+	if (!f) files.set(file, (f = new PluginConfigFile(file)));
+	const { config } = await f.current();
+	return isEnabled(config, RULE, '', true);
+}

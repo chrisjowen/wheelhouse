@@ -32,10 +32,10 @@
 
 	/**
 	 * Fleet → Overview: not in a fleet, how to join one; in one, which fleet and the captain's
-	 * place in it, this ship's own pages (Remotes, Second mates), and what this ship may use,
+	 * place in it, this ship's remote access (Settings → Remote access) and Second mates, and what this ship may use,
 	 * with why anything is off. Launching second mates is coming soon (lib/fleet.ts): the
 	 * Second mates card says so, unless some already run in the cloud. Below, the gateways (the one in use is the one every Fleet page
-	 * uses) and leaving. Only on this machine, never through the gateway, as Settings → Fleet.
+	 * uses) and leaving. Only on this machine, never through the gateway, as Settings → Remote access.
 	 */
 	let { data } = $props();
 
@@ -68,7 +68,7 @@
 
 	const STATES: Record<'refused' | 'unknown' | 'no-fleets', string> = {
 		refused:
-			'The gateway no longer lets this ship in its fleet. Leave in Settings → Fleet, then join again.',
+			'The gateway no longer lets this ship in its fleet. Leave in Settings → Remote access, then join again.',
 		unknown: 'Paired. Asking the gateway which fleet this ship is in…',
 		'no-fleets':
 			'This gateway has no fleets, so there is nothing more to show here. Remote access works through it as before.'
@@ -271,15 +271,21 @@
 	<h2 class="section-label mt-8">This ship</h2>
 	<div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 		{#if remotesOff}
-			{@render locked('/fleet/remotes', RadioTower, 'Remotes', remotesOff, 'fleet-card-remotes')}
+			{@render locked(
+				'/settings/remote',
+				RadioTower,
+				'Remote access',
+				remotesOff,
+				'fleet-card-remotes'
+			)}
 		{:else if remote}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
-				href="/fleet/remotes"
+				href="/settings/remote"
 				data-testid="fleet-card-remotes"
 			>
 				<span class="flex items-center gap-2.5 font-medium">
-					<RadioTower class="size-4 text-muted-foreground" aria-hidden="true" />Remotes
+					<RadioTower class="size-4 text-muted-foreground" aria-hidden="true" />Remote access
 				</span>
 				<span class="mt-2 block text-sm"
 					>{remoteOn

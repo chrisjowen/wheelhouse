@@ -14,6 +14,7 @@ const SLOT_WORDS: Record<Slot, string> = {
 	'home.card': 'a tab beside the Firstmate chat',
 	'header.indicator': 'a sign in the header',
 	'nav.page': 'a page of its own in the menu',
+	'nav.section': 'a section of its own in the menu',
 	'preview.action': 'a button on live previews'
 };
 
@@ -63,6 +64,8 @@ export const roleWords = (roles: Role[]): string[] => roles.map((r) => ROLE_WORD
 /** Where a plugin is on when the captain has not said: its own rule. */
 export function defaultWords(p: PluginStatus): string {
 	if (p.enabledWhenHomeFile) return 'On while Firstmate uses it';
+	if (p.perProject === false)
+		return p.enabledByDefault ? 'On for all of Wheelhouse' : 'Off until you turn it on';
 	if (p.enabledWhenFile) return `On for projects that have a ${p.enabledWhenFile} file`;
 	return p.enabledByDefault ? 'On for every project' : 'Off until you turn it on';
 }

@@ -4,7 +4,7 @@ import type { KnowledgeSetupView } from '$lib/knowledge';
 
 /**
  * The fleet this ship is in, asked again of this Wheelhouse (GET /api/fleet/membership),
- * for Settings → Fleet and Fleet → Overview; null when it could not be asked.
+ * for Settings → Remote access and Fleet → Overview; null when it could not be asked.
  */
 export async function readFleet(): Promise<FleetView | null> {
 	try {

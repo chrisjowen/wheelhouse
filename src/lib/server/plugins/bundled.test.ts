@@ -18,9 +18,15 @@ import { PluginRegistry } from './registry';
 /** The plugins bundled with Wheelhouse, loaded from `plugins/` as the server loads them. */
 
 const BUNDLED = path.resolve('plugins');
-// The bundled Vault plugin (vault.test.ts) is off here, so these slots are Project links' alone.
+// The bundled Vault (vault.test.ts) and Fleet plugins are off here, so these slots are Project links’ alone.
 const on = async () => ({
-	config: { plugins: { 'project-links': { enabled: true }, vault: { enabled: false } } },
+	config: {
+		plugins: {
+			'project-links': { enabled: true },
+			vault: { enabled: false },
+			fleet: { enabled: false }
+		}
+	},
 	error: null
 });
 
@@ -243,5 +249,50 @@ describe('Project links, when the remote lookup fails', () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('Fleet, bundled, with one switch for the whole of Wheelhouse', () => {
+	const fleet = { projects: [] as Project[], tasks: [] as TaskSummary[] };
+	let bundled: LoadedPlugins;
+	const registry = (plugins: Record<string, { enabled?: boolean }>) =>
+		new PluginRegistry(
+			[],
+			{
+				fleet: () => fleet,
+				worktree: () => null,
+				config: async () => ({ config: { plugins }, error: null })
+			},
+			{ plugins: bundled.installed, problems: bundled.problems }
+		);
+
+	beforeAll(async () => {
+		bundled = await loadBundledPlugins(BUNDLED);
+	});
+
+	it('is on by default, with no project at all, and adds the Fleet section and the team chip', async () => {
+		const reg = registry({ vault: { enabled: false } });
+		expect(reg.status().find((s) => s.id === 'fleet')).toMatchObject({
+			state: 'loaded',
+			source: 'builtin',
+			enabledByDefault: true,
+			perProject: false,
+			slots: ['nav.section', 'header.indicator']
+		});
+		expect(await reg.isOn('fleet')).toBe(true);
+		expect(await reg.navSections()).toEqual(['fleet/menu']);
+		const entries = (await reg.slots({ scope: 'fleet' })).entries;
+		// The section is drawn from Wheelhouse's own pages: no slot entry is fetched for it.
+		expect(entries.map((e) => `${e.slot} ${JSON.stringify(e.render)}`)).toEqual([
+			'header.indicator {"component":"fleet/team-chip"}'
+		]);
+		expect((await reg.page('fleet'))!.projects).toEqual([]);
+	});
+
+	it('is nowhere once the captain turns it off', async () => {
+		const reg = registry({ vault: { enabled: false }, fleet: { enabled: false } });
+		expect(await reg.isOn('fleet')).toBe(false);
+		expect(await reg.navSections()).toEqual([]);
+		expect((await reg.slots({ scope: 'fleet' })).entries).toEqual([]);
 	});
 });

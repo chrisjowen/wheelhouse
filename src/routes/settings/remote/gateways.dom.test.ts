@@ -6,7 +6,7 @@ import type { FleetView } from '$lib/fleet';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session' },
-		url: new URL('http://127.0.0.1:4310/settings/fleet')
+		url: new URL('http://127.0.0.1:4310/settings/remote')
 	}
 }));
 
@@ -81,32 +81,29 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function mountPage(view: FleetView) {
-	app = mount(Page, { target: document.body, props: { data: { view } } as never });
+/** Settings → Remote access with only the pairing to show (no remote access view to draw). */
+function mountPage(membership: FleetView) {
+	app = mount(Page, {
+		target: document.body,
+		props: { data: { membership, view: null, gateway: null } } as never
+	});
 	flushSync();
 }
 
-describe('Settings → Fleet', () => {
-	it('points a ship not in a fleet to Fleet to join, keeping the gateways here', () => {
+describe('Settings → Remote access: the pairing', () => {
+	it('keeps the gateways for a ship that is not paired, with no Join of Fleet’s own', () => {
 		vi.stubGlobal('fetch', vi.fn());
 		mountPage(notJoined);
-		expect(document.querySelector('h1')?.textContent).toBe('Fleet');
-		expect(document.querySelector('a[aria-current="page"]')?.textContent).toBe('Fleet');
-		expect(document.querySelector('[data-testid="fleet-moved"]')?.textContent).toContain(
-			'how to join'
-		);
+		expect(document.querySelector('a[aria-current="page"]')?.textContent).toBe('Remote access');
+		expect(document.querySelector('[data-testid="remote-pairing"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-gateways"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-join"]')).toBeNull();
 		expect(document.querySelector('[data-testid="fleet-leave"]')).toBeNull();
 	});
 
-	it('points a ship in a fleet to Fleet, and keeps only the gateways and leaving', () => {
+	it('keeps the gateways and leaving for a paired ship, without the fleet’s own pages', () => {
 		vi.stubGlobal('fetch', vi.fn());
 		mountPage(joined);
-		expect(document.querySelector('[data-testid="fleet-moved"]')?.textContent).toContain(
-			'which fleet you’re in'
-		);
-		expect(document.querySelector('a[href="/fleet"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-gateways"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-leave"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-features"]')).toBeNull();

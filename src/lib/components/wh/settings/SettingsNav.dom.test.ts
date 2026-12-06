@@ -24,11 +24,11 @@ function render() {
 }
 
 describe('Settings navigation', () => {
-	it('shows Fleet to everyone, first, with Experimental features reachable', () => {
+	it('shows Remote access to everyone, first, with Experimental features reachable', () => {
 		render();
 		const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-		expect(links[0]).toBe('/settings/fleet');
-		expect(document.querySelector('a[href="/settings/fleet"]')?.textContent).toBe('Fleet');
+		expect(links[0]).toBe('/settings/remote');
+		expect(document.querySelector('a[href="/settings/remote"]')?.textContent).toBe('Remote access');
 		expect(document.querySelector('a[href="/settings/gateway"]')).toBeNull();
 		expect(document.querySelector('a[href="/settings/cloud"]')).toBeNull();
 		expect(document.querySelector('a[href="/settings/experimental"]')).not.toBeNull();
@@ -48,6 +48,6 @@ describe('Settings navigation', () => {
 		state.data.features.fleet = true;
 		render();
 		expect(document.querySelector('a[href="/settings/events"]')).toBeNull();
-		expect(document.querySelectorAll('a[href="/settings/fleet"]')).toHaveLength(1);
+		expect(document.querySelectorAll('a[href="/settings/remote"]')).toHaveLength(1);
 	});
 });

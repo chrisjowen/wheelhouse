@@ -3,7 +3,7 @@
 
 	/**
 	 * Reached only when the request came through the relay (see +page.server.ts):
-	 * a direct, local visit redirects to Settings → Fleet before this ever renders.
+	 * a direct, local visit redirects to Settings → Remote access before this ever renders.
 	 */
 	let { data } = $props();
 </script>
@@ -14,8 +14,8 @@
 	<div class="surface px-5 py-6 sm:px-8 sm:py-8">
 		<h1 class="text-2xl">Gateway settings moved</h1>
 		<p class="mt-2 text-sm text-muted-foreground">
-			The gateway and this ship's pairing are now in <a class="underline" href="/settings/fleet"
-				>Settings → Fleet</a
+			The gateway and this ship's pairing are now in <a class="underline" href="/settings/remote"
+				>Settings → Remote access</a
 			>.
 		</p>
 		{#if data.gateway}<AlreadyRemote gateway={data.gateway} />{/if}

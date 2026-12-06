@@ -44,7 +44,7 @@
 	Second mates on a Fleetyard machine of their own, or on one of your own hosts over SSH, arrive in
 	a coming release. Until then, Fleetyard reaches this ship from anywhere: <a
 		class="underline"
-		href="/fleet/remotes">Fleet → Remotes</a
+		href="/settings/remote">Settings → Remote access</a
 	>.
 </ComingSoon>
 

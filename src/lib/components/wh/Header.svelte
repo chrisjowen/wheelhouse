@@ -4,6 +4,7 @@
 	import { currentFleet, currentHealth, live } from '$lib/client/live.svelte';
 	import type { SlotEntry } from '$lib/plugins/types';
 	import BarePanel from '$lib/components/wh/plugins/BarePanel.svelte';
+	import { TEAM_CHIP } from '$lib/plugins/panels';
 	import { needsYou } from '$lib/harbour';
 	import { Popover } from 'bits-ui';
 	import { statsByProject } from '$lib/picker';
@@ -32,7 +33,6 @@
 	import UpdateMenu from './UpdateMenu.svelte';
 	import MenuButton from './MenuButton.svelte';
 	import NotificationsBell from './bell/NotificationsBell.svelte';
-	import TeamChip from './knowledge/TeamChip.svelte';
 	import NavDrawer from './NavDrawer.svelte';
 	import { navDrawer } from '$lib/client/navdrawer.svelte';
 	import type { Section } from '$lib/nav';
@@ -93,16 +93,11 @@
 	}
 
 	const fleetyard = $derived((page.data.fleetyard as string | null | undefined) ?? null);
-	// The team this ship works for, while it reaches a team's knowledge (Fleet → Knowledge).
-	const knowledgeTeam = $derived(
-		(page.data.knowledgeTeam as
-			| {
-					team: { slug: string; name: string; role: string };
-					teams: { slug: string; name: string; role: string }[];
-			  }
-			| null
-			| undefined) ?? null
-	);
+	// The Fleet plugin's team chip (the team this ship works for) sits beside the home's name;
+	// every other indicator on the right.
+	const isChip = (e: SlotEntry) => 'component' in e.render && e.render.component === TEAM_CHIP;
+	const chips = $derived(indicators.filter(isChip));
+	const rightIndicators = $derived(indicators.filter((e) => !isChip(e)));
 	const fleet = $derived(currentFleet());
 	const health = $derived(currentHealth());
 	const sup = $derived(health?.supervisor);
@@ -345,10 +340,10 @@
 				data-fleetyard><ArrowLeft class="size-3.5" aria-hidden="true" />Fleetyard</a
 			>
 		{/if}
-		{#if knowledgeTeam}<TeamChip team={knowledgeTeam.team} teams={knowledgeTeam.teams} />{/if}
+		{#each chips as e (e.key)}<BarePanel entry={e} />{/each}
 
 		<div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-			{#each indicators as e (e.key)}<BarePanel entry={e} />{/each}
+			{#each rightIndicators as e (e.key)}<BarePanel entry={e} />{/each}
 			{#if atRisk}
 				<a
 					href="/headroom"

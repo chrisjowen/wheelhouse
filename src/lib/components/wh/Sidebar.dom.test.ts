@@ -66,7 +66,7 @@ let app: ReturnType<typeof mount> | null = null;
 const open = (path = '/', decisionsOpen = 0, fleetJoined = false) => {
 	app = mount(Sidebar, {
 		target: document.body,
-		props: { sections: mainSections(path, pages, 0, fleetJoined), decisionsOpen }
+		props: { sections: mainSections(path, pages, 0, fleetJoined, ['fleet/menu']), decisionsOpen }
 	});
 	flushSync();
 };
@@ -92,7 +92,6 @@ describe('the left-hand menu', () => {
 		const name = (a: HTMLAnchorElement) => a.querySelector('span')?.textContent?.trim();
 		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
 			['Overview', '/fleet'],
-			['Remotes', '/fleet/remotes'],
 			['Second mates', '/fleet/mates'],
 			['Knowledge', '/fleet/knowledge'],
 			['Events', '/fleet/events']
@@ -113,7 +112,6 @@ describe('the left-hand menu', () => {
 			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
 		];
 		expect(locked.map((a) => a.textContent?.trim())).toEqual([
-			'Remotes',
 			'Second mates',
 			'Knowledge',
 			'Events'

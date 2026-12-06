@@ -34,6 +34,8 @@
 	let fresh = $state<PluginPageView | null>(null);
 	const view = $derived(fresh ?? data.view);
 	const p = $derived(view.plugin);
+	// One switch for the whole of Wheelhouse (Fleet), never one per project.
+	const whole = $derived(p.perProject === false);
 	const token = () => page.data.sessionToken as string;
 
 	let saving = $state(false);
@@ -56,6 +58,8 @@
 		if (!r.ok) return say(r.error, false);
 		fresh = r.value;
 		say(`${typeof done === 'string' ? done : done(r.value)} ${LIVE}`);
+		// What a plugin adds to every page (the menu, the header) follows at once.
+		void invalidateAll();
 	}
 
 	// The settings form: its answers start from what the plugins file has, else each default.
@@ -192,13 +196,25 @@
 				>
 					<div class="min-w-0 text-sm">
 						<p class="font-medium">
-							Every project <span class="font-normal text-muted-foreground" data-where
+							{whole ? 'All of Wheelhouse' : 'Every project'}
+							<span class="font-normal text-muted-foreground" data-where
 								>· {whereOnWords(view)}</span
 							>
 						</p>
 						<p class="text-xs text-muted-foreground" data-testid="every-project">
 							{#if view.enabled === null}
-								By default: {midSentence(defaultWords(p))}. A project below can differ.
+								By default: {midSentence(defaultWords(p))}.{whole
+									? ' It has one switch, never one per project.'
+									: ' A project below can differ.'}
+							{:else if whole}
+								{view.on ? 'On' : 'Off'} for all of Wheelhouse.
+								<button
+									type="button"
+									class="cursor-pointer text-sea hover:underline disabled:cursor-not-allowed"
+									disabled={blocked}
+									onclick={() => change({ enabled: null }, backToDefaultWords)}
+									>Back to the default</button
+								>
 							{:else}
 								{view.on ? 'On' : 'Off'} for every project, except where a project below says otherwise.
 								<button
@@ -215,10 +231,13 @@
 						{view}
 						disabled={blocked}
 						onchange={(on) =>
-							change({ enabled: on }, `${p.name} is ${on ? 'on' : 'off'} for every project.`)}
+							change(
+								{ enabled: on },
+								`${p.name} is ${on ? 'on' : 'off'} for ${whole ? 'all of Wheelhouse' : 'every project'}.`
+							)}
 					/>
 				</div>
-				{#if view.projects.length}
+				{#if whole}{:else if view.projects.length}
 					<ul class="mt-2 divide-y rounded-md border bg-background" aria-label="Projects">
 						{#each view.projects as proj (proj.id)}
 							<li

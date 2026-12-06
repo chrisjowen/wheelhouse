@@ -3,7 +3,7 @@
 
 	// Settings' own row of pages; a plugin's own page is part of Plugins.
 	const pages = [
-		{ href: '/settings/fleet', label: 'Fleet' },
+		{ href: '/settings/remote', label: 'Remote access' },
 		{ href: '/settings/firstmate', label: 'Firstmate' },
 		{ href: '/settings/plugins', label: 'Plugins' },
 		{ href: '/settings/material', label: 'Agent material' },

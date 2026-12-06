@@ -35,14 +35,27 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 	return null;
 }
 
-/** Pages that moved into Fleet: their old addresses go to Fleet → Remotes, Events and Second mates. */
+/**
+ * Pages that moved: remote access and the pairing to Settings → Remote access (Wheelhouse's
+ * own, whether or not the Fleet plugin is on), and the old addresses of Events and Second
+ * mates into Fleet.
+ */
 export function fleetMoved(url: URL): string | null {
-	if (url.pathname === '/remotes') return `/fleet/remotes${url.search}`;
+	if (['/remotes', '/fleet/remotes', '/settings/fleet'].includes(url.pathname))
+		return `/settings/remote${url.search}`;
 	if (url.pathname === '/events' || url.pathname === '/settings/events')
 		return `/fleet/events${url.search}`;
 	if (url.pathname === '/second-mates/add') return '/fleet/mates#launch';
 	return null;
 }
+
+/**
+ * What belongs to the Fleet plugin (plugins/fleet), which is not there while it is off: its
+ * pages (whose layout says so) and the team knowledge API. The pairing's API
+ * (/api/fleet/membership) and the fleet document (/api/fleet) are Wheelhouse's own.
+ */
+export const fleetApi = (pathname: string): boolean =>
+	pathname === '/api/fleet/knowledge' || pathname.startsWith('/api/fleet/knowledge/');
 
 /** Names an older launch may still pass: Fleet and what it gathered, and the rest now always on, mean nothing. */
 const RETIRED_FLAGS: Record<string, FeatureFlag | null> = {

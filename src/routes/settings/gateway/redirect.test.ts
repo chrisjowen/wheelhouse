@@ -23,14 +23,14 @@ afterEach(async () => {
 });
 
 describe('legacy Settings → Gateway route', () => {
-	it('redirects to Settings → Fleet', () => {
+	it('redirects to Settings → Remote access', () => {
 		let caught: unknown;
 		try {
 			load({ request: request() } as never);
 		} catch (error) {
 			caught = error;
 		}
-		expect(caught).toMatchObject({ status: 307, location: '/settings/fleet' });
+		expect(caught).toMatchObject({ status: 307, location: '/settings/remote' });
 	});
 
 	it('shows the no-controls status for a request that came through the cloud, like every other relayed page', async () => {

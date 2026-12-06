@@ -5,7 +5,7 @@ import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'session-token' },
-		url: new URL('http://127.0.0.1:4310/fleet/remotes')
+		url: new URL('http://127.0.0.1:4310/settings/remote')
 	}
 }));
 
@@ -90,7 +90,7 @@ const show = (v: CloudView) => {
 	flushSync();
 };
 
-describe('Fleet → Remotes', () => {
+describe('Settings → Remote access', () => {
 	it('through the gateway, says it is already remote and links to the gateway, without the controls', () => {
 		app = mount(Page, {
 			target: document.body,
@@ -299,7 +299,7 @@ describe('Fleet → Remotes', () => {
 		expect(button('Start')).toBeDefined();
 	});
 
-	it('shows the gateway set in Fleet → Overview, without asking for one again', () => {
+	it('shows the gateway chosen under Pairing, without asking for one again', () => {
 		show(unpaired({ gateway: 'https://gw.example.org' }));
 		expect(document.querySelector('input[type="url"]')).toBeNull();
 		expect(document.querySelector('[data-testid="gateway"]')!.textContent).toBe(
@@ -307,7 +307,7 @@ describe('Fleet → Remotes', () => {
 		);
 		expect(
 			document.querySelector('[data-testid="gateway-from-overview"] a')!.getAttribute('href')
-		).toBe('/fleet');
+		).toBe('/settings/remote#remote-pairing');
 	});
 
 	it('revokes only after a second click', async () => {

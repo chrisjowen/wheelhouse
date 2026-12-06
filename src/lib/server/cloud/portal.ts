@@ -326,7 +326,7 @@ function refusal(status: number, code: string | null, message: string | null): s
 			return 'Fleetyard asked this ship to slow down. Try again in a few minutes.';
 		case 'unknown_device':
 		case 'not_allowed':
-			return 'Fleetyard no longer knows this ship. Join the fleet again in Settings → Fleet.';
+			return 'Fleetyard no longer knows this ship. Pair this ship again in Settings → Remote access.';
 	}
 	if (status === 404) return 'There is no such team or record, or you may not read it.';
 	return message ? `Fleetyard answered ${status}: ${message}` : `Fleetyard answered ${status}.`;
@@ -440,7 +440,7 @@ export class DevPortal {
 			return {
 				ok: false,
 				status: 0,
-				message: 'This ship’s key is missing: join the fleet again in Settings → Fleet.'
+				message: 'This ship’s key is missing: pair this ship again in Settings → Remote access.'
 			};
 		const got = await portalGet(ship.gateway, ship.id, found.key, pathAndQuery, this.deps);
 		if (!got.ok) return got;

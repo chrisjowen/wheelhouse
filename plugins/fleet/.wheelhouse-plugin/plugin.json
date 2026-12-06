@@ -1,0 +1,22 @@
+{
+	"$schema": "../../../packages/plugin-sdk/plugin.schema.json",
+	"name": "fleet",
+	"displayName": "Fleet",
+	"version": "0.1.0",
+	"description": "Everything beyond this computer: the fleet this ship is in, its second mates, the team's knowledge and events, and the team chip in the header. Off, Wheelhouse has no Fleet; the pairing and remote access stay.",
+	"author": { "name": "Chris Owen", "url": "https://github.com/chrisjowen" },
+	"repository": "https://github.com/chrisjowen/wheelhouse",
+	"license": "MIT",
+	"keywords": ["fleet", "fleetyard", "team", "knowledge"],
+	"wheelhouse": {
+		"apiVersion": 1,
+		"server": "wheelhouse/server/index.js",
+		"enabledByDefault": true,
+		"perProject": false,
+		"contributions": [
+			{ "id": "menu", "slot": "nav.section" },
+			{ "id": "team", "slot": "header.indicator" }
+		],
+		"services": []
+	}
+}

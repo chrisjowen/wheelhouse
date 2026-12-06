@@ -51,7 +51,7 @@ The code is laid out as the spec describes: `src/routes` (UI and API), `src/lib/
 
 ## Previewing Fleet
 
-Fleet's pages (Overview, Remotes, Second mates, Knowledge, Events, Settings → Fleet) talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
+Fleet's pages (Overview, Second mates, Knowledge, Events) and Settings → Remote access talk to the gateway the ship is paired with. To try them without pairing your own Wheelhouse with fleetyard.io, run a gateway of your own:
 
 ```bash
 npm ci

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
 
+/** The Fleet plugin, on: its menu section. */
+const FLEET = ['fleet/menu'];
+
 const on = (path: string, pages: { href: string; label: string }[] = []) =>
 	mainSections(path, pages)
 		.filter((s) => s.on)
@@ -9,7 +12,7 @@ const on = (path: string, pages: { href: string; label: string }[] = []) =>
 describe('the main sections', () => {
 	it('lists the built-in sections in order, then the plugin pages', () => {
 		const pages = [{ href: '/plugins/improve/proposals', label: 'Improvements' }];
-		expect(mainSections('/', pages).map((s) => s.label)).toEqual([
+		expect(mainSections('/', pages, 0, false, FLEET).map((s) => s.label)).toEqual([
 			'Firstmate',
 			'Harbour',
 			'Decisions',
@@ -53,8 +56,8 @@ describe('the main sections', () => {
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('puts Fleet after Documents, always', () => {
-		expect(mainSections('/', [], 0).map((s) => s.label)).toEqual([
+	it('puts Fleet after Documents while the Fleet plugin is on', () => {
+		expect(mainSections('/', [], 0, false, FLEET).map((s) => s.label)).toEqual([
 			'Firstmate',
 			'Harbour',
 			'Decisions',
@@ -65,21 +68,35 @@ describe('the main sections', () => {
 			'Plugins'
 		]);
 		const here = (p: string) =>
-			mainSections(p, [], 0)
+			mainSections(p, [], 0, false, FLEET)
 				.filter((s) => s.on)
 				.map((s) => s.label);
 		expect(here('/fleet')).toEqual(['Fleet']);
-		expect(here('/fleet/remotes')).toEqual(['Fleet']);
 		expect(here('/fleet/events')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
 	});
 
+	it('has no Fleet at all while the Fleet plugin is off', () => {
+		expect(mainSections('/fleet', [], 0, true).map((s) => s.label)).toEqual([
+			'Firstmate',
+			'Harbour',
+			'Decisions',
+			'Documents',
+			'Health',
+			'Logbook',
+			'Plugins'
+		]);
+		expect(mainSections('/', [], 0, true, ['nobody/menu']).map((s) => s.key)).not.toContain(
+			'fleet'
+		);
+	});
+
 	it('lists Fleet’s own pages under it, each its own page, locked but the Overview until it has joined', () => {
 		const pages = (p: string, joined: boolean) =>
-			mainSections(p, [], 0, joined).find((s) => s.key === 'fleet')!.children!;
+			mainSections(p, [], 0, joined, FLEET).find((s) => s.key === 'fleet')!.children!;
+		// Remote access is not one of them: it is in Settings → Remote access, Fleet or not.
 		expect(pages('/fleet/mates', true)).toEqual([
 			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
-			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null, soon: false },
 			{ href: '/fleet/mates', label: 'Second mates', on: true, locked: null, soon: false },
 			{ href: '/fleet/knowledge', label: 'Knowledge', on: false, locked: null, soon: false },
 			// Coming soon: listed, and its page says so.
@@ -90,12 +107,11 @@ describe('the main sections', () => {
 		expect(unjoined.slice(1).map((p) => p.locked)).toEqual([
 			FLEET_LOCKED,
 			FLEET_LOCKED,
-			FLEET_LOCKED,
 			FLEET_LOCKED
 		]);
 		expect(FLEET_LOCKED).toContain('Fleet → Overview');
 		// No other section has pages under it.
-		expect(mainSections('/', [], 0).filter((s) => s.children)).toHaveLength(1);
+		expect(mainSections('/', [], 0, false, FLEET).filter((s) => s.children)).toHaveLength(1);
 	});
 
 	it('opens Settings → Plugins from the Logbook’s row too', () => {
