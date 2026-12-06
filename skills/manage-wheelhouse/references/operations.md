@@ -1102,6 +1102,8 @@ Options:
 | `/api/firstmate/uploads` | POST | page only |
 | `/api/firstmate/uploads/[day]/[id]/[name]` | GET | read |
 | `/api/fleet` | GET | read |
+| `/api/fleet/fleets` | GET | read |
+| `/api/fleet/fleets` | POST | captain only |
 | `/api/fleet/knowledge` | GET | read |
 | `/api/fleet/knowledge` | POST | captain only |
 | `/api/fleet/membership` | GET | read |
