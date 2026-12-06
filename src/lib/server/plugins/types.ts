@@ -241,9 +241,30 @@ export interface ProviderContext {
 	 * (Wheelhouse's own); null outside one.
 	 */
 	hostedPreviews(): HostedView | null;
+	/**
+	 * The captain's Fleetyard account through this Mac's pairing, for a plugin whose
+	 * manifest asks for the `cloud` capability (absent otherwise): reads only.
+	 */
+	cloud?: CloudHost;
 	/** Aborted when the call times out. */
 	signal: AbortSignal;
 }
+
+/**
+ * What the `cloud` capability gives a plugin's server code. `fleets` is one request of
+ * the gateway's fleets API (`GATEWAY/v1/fleets…`, wheelhouse-cloud docs/protocol.md
+ * §6.14), signed with this Mac's device key, which the plugin never sees. A provider
+ * reads (`GET`); a change (`POST`) is refused there, since only the captain's own
+ * browser session may make one.
+ */
+export interface CloudHost {
+	fleets(method: 'GET' | 'POST', path: string, body?: unknown): Promise<CloudAnswer>;
+}
+
+/** The gateway's answer, as it came, or why there is none (`code`, and its Fleetyard page). */
+export type CloudAnswer =
+	| { ok: true; status: number; value: unknown }
+	| { ok: false; status: number; code: string | null; message: string; manage: string | null };
 
 /** Where a provider reads and runs: the project clone, the task worktree, or the Firstmate home. */
 export type Root = 'project' | 'task' | 'home';

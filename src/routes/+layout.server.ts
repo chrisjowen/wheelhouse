@@ -8,8 +8,10 @@ import {
 	currentHostedPreviews,
 	currentPullRequestTabs,
 	currentReviewSurface,
-	currentNavSections
+	currentNavSections,
+	currentFleets
 } from '$lib/server/runtime';
+import { FLEET_COOKIE, type FleetsView } from '$lib/fleets';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
 import { readKnowledgeChip } from '$lib/server/cloud/knowledge-setup';
@@ -19,7 +21,16 @@ import { featureSettings } from '$lib/server/features';
 import { readMateNames } from '$lib/server/matenames';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ request }) => {
+/**
+ * The header's fleet chip, while Fleet is on: kept a minute by the Fleet plugin, and never
+ * held up on a slow gateway (the chip waits for the next page then).
+ */
+async function fleetChip(wanted: string | null): Promise<FleetsView | null> {
+	const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500).unref?.());
+	return Promise.race([currentFleets(wanted).catch(() => null), late]);
+}
+
+export const load: LayoutServerLoad = async ({ request, cookies }) => {
 	const features = await featureSettings();
 	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off.
 	const navSections = await currentNavSections();
@@ -53,6 +64,8 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		// The header's team chip (the Fleet plugin's): the team this ship works for, while it
 		// reaches a team's knowledge and Fleet is on.
 		knowledgeTeam: fleet ? await readKnowledgeChip(cloudSettings()).catch(() => null) : null,
+		// The header's fleet chip: the fleet the captain is looking at, and their others.
+		fleetChip: fleet ? await fleetChip(cookies.get(FLEET_COOKIE) ?? null) : null,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.

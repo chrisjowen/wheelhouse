@@ -61,6 +61,7 @@ describe('the agent token allowlist', () => {
 			'/api/cloud',
 			'/api/fleet/membership',
 			'/api/fleet/knowledge',
+			'/api/fleet/fleets',
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',

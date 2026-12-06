@@ -70,14 +70,14 @@ Everything lives in one directory, `$TMPDIR/wheelhouse-preview-fleet-4390`: the 
 
 The gateway asks for a passkey on its own pages, for example to approve opening the ship. The ready message has a **Your passkey** link: sign in there as Dev Kapoor and make a passkey in your browser (the gateway is on `localhost` because browsers make passkeys only for a domain name). Without a browser, `node scripts/preview-fleet.mjs approve <url>` confirms such a page with the preview's own passkey. Launching a second mate is coming soon in Wheelhouse, so Fleet → Second mates says so rather than offering Launch; Events, Fleet chat, reviews and the dev portal show as coming soon too.
 
-| Variable                           | Default                                   | Sets                                                                          |
-| ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
-| `WHEELHOUSE_PREVIEW_PORT`          | `4390`                                    | The preview Wheelhouse's port (never 4310, your own Wheelhouse's)             |
-| `WHEELHOUSE_PREVIEW_GATEWAY_PORT`  | `8811`                                    | The gateway's port                                                            |
-| `WHEELHOUSE_PREVIEW_FLEET_DIR`     | `$TMPDIR/wheelhouse-preview-fleet-<port>` | Where the preview lives                                                       |
-| `WHEELHOUSE_PREVIEW_FLEET_AS`      | `dev-kapoor`                              | The demo person the ship is paired as, such as `marcus-bell` or `priya-nair`  |
-| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`   | none                                      | A wheelhouse-cloud checkout to run as it is, for a gateway change in progress |
-| `WHEELHOUSE_PREVIEW_GATEWAY_CACHE` | `~/.cache/wheelhouse-preview`             | Where the gateway's clone is kept                                             |
+| Variable                           | Default                                   | Sets                                                                                            |
+| ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `WHEELHOUSE_PREVIEW_PORT`          | `4390`                                    | The preview Wheelhouse's port (never 4310, your own Wheelhouse's)                               |
+| `WHEELHOUSE_PREVIEW_GATEWAY_PORT`  | `8811`                                    | The gateway's port                                                                              |
+| `WHEELHOUSE_PREVIEW_FLEET_DIR`     | `$TMPDIR/wheelhouse-preview-fleet-<port>` | Where the preview lives                                                                         |
+| `WHEELHOUSE_PREVIEW_FLEET_AS`      | `dev-kapoor`                              | The demo person the ship is paired as, such as `marcus-bell`, or `sam-rivera` (in no fleet yet) |
+| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`   | none                                      | A wheelhouse-cloud checkout to run as it is, for a gateway change in progress                   |
+| `WHEELHOUSE_PREVIEW_GATEWAY_CACHE` | `~/.cache/wheelhouse-preview`             | Where the gateway's clone is kept                                                               |
 
 Two previews can run side by side with different ports. `node scripts/preview-fleet.mjs status` says what is running.
 

@@ -92,7 +92,8 @@ describe('the left-hand menu', () => {
 		const name = (a: HTMLAnchorElement) => a.querySelector('span')?.textContent?.trim();
 		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
 			['Overview', '/fleet'],
-			['Second mates', '/fleet/mates'],
+			['People', '/fleet/people'],
+			['Firstmates & machines', '/fleet/machines'],
 			['Knowledge', '/fleet/knowledge'],
 			['Events', '/fleet/events']
 		]);
@@ -112,7 +113,8 @@ describe('the left-hand menu', () => {
 			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
 		];
 		expect(locked.map((a) => a.textContent?.trim())).toEqual([
-			'Second mates',
+			'People',
+			'Firstmates & machines',
 			'Knowledge',
 			'Events'
 		]);

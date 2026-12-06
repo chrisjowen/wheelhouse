@@ -27,9 +27,12 @@ export type Slot = (typeof SLOTS)[number];
  * What a plugin may do beyond reading, each declared in its manifest and so
  * shown to the captain before it is installed. `feedback`: send Firstmate a
  * feedback list about one task, in the preview feedback list's shape, on the
- * captain's click (see server/plugins/feedback.ts).
+ * captain's click (see server/plugins/feedback.ts). `cloud`: act on the captain's
+ * Fleetyard account through this Mac's pairing: its providers read the captain's
+ * fleets (`ctx.cloud.fleets`, signed with the pairing's key, which the plugin never
+ * sees); a change is made only from the captain's own browser session.
  */
-export const CAPABILITIES = ['feedback'] as const;
+export const CAPABILITIES = ['feedback', 'cloud'] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
 

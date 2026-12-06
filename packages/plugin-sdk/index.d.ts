@@ -122,8 +122,29 @@ export interface ProviderContext {
 	 * computer, as Wheelhouse's pages open them; null outside one.
 	 */
 	hostedPreviews(): HostedPreviews | null;
+	/**
+	 * With `"capabilities": ["cloud"]` in the manifest (absent otherwise): the
+	 * captain's Fleetyard account through this Mac's pairing. Reads only.
+	 */
+	cloud?: CloudHost;
 	signal: AbortSignal;
 }
+
+/**
+ * The `cloud` capability: `fleets` is one request of the gateway's fleets API
+ * (`GATEWAY/v1/fleets…`, wheelhouse-cloud docs/protocol.md §6.14), signed with
+ * this Mac's device key, which the plugin never sees. A provider may only read
+ * (`GET`); a change (`POST`) is refused, since only the captain's own browser
+ * session may make one.
+ */
+export interface CloudHost {
+	fleets(method: 'GET' | 'POST', path: string, body?: unknown): Promise<CloudAnswer>;
+}
+
+/** The gateway's answer, as it came, or why there is none. */
+export type CloudAnswer =
+	| { ok: true; status: number; value: unknown }
+	| { ok: false; status: number; code: string | null; message: string; manage: string | null };
 
 /** Where a hosted dev environment serves the ports on Wheelhouse's computer. */
 export interface HostedPreviews {

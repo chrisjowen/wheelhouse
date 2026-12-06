@@ -200,9 +200,9 @@
 				},
 				"capabilities": {
 					"type": "array",
-					"description": "What the plugin may do beyond reading, shown before it is installed. feedback: its elements may send Firstmate a feedback list about one task (host.sendFeedback), each on the captain's click.",
+					"description": "What the plugin may do beyond reading, shown before it is installed. feedback: its elements may send Firstmate a feedback list about one task (host.sendFeedback), each on the captain's click. cloud: its providers may read the captain's fleets on Fleetyard through this Mac's pairing (ctx.cloud.fleets), signed with a key the plugin never sees; changes are made only from the captain's own browser session.",
 					"uniqueItems": true,
-					"items": { "enum": ["feedback"] }
+					"items": { "enum": ["feedback", "cloud"] }
 				},
 				"provides": {
 					"type": "array",

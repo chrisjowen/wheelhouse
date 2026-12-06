@@ -255,13 +255,18 @@ describe('Project links, when the remote lookup fails', () => {
 describe('Fleet, bundled, with one switch for the whole of Wheelhouse', () => {
 	const fleet = { projects: [] as Project[], tasks: [] as TaskSummary[] };
 	let bundled: LoadedPlugins;
+	const asked: string[] = [];
 	const registry = (plugins: Record<string, { enabled?: boolean }>) =>
 		new PluginRegistry(
 			[],
 			{
 				fleet: () => fleet,
 				worktree: () => null,
-				config: async () => ({ config: { plugins }, error: null })
+				config: async () => ({ config: { plugins }, error: null }),
+				cloudFleets: async (method, p) => {
+					asked.push(`${method} ${p}`);
+					return { ok: true, status: 200, value: { schema: 'fleetyard-fleets.v1', fleets: [] } };
+				}
 			},
 			{ plugins: bundled.installed, problems: bundled.problems }
 		);
@@ -289,8 +294,40 @@ describe('Fleet, bundled, with one switch for the whole of Wheelhouse', () => {
 		expect((await reg.page('fleet'))!.projects).toEqual([]);
 	});
 
+	it('reads the captain’s fleets through its cloud capability, and changes none of them', async () => {
+		const reg = registry({ vault: { enabled: false } });
+		expect(reg.status().find((s) => s.id === 'fleet')?.capabilities).toEqual(['cloud']);
+		expect(await reg.capable('fleet', 'cloud')).toBe(true);
+		expect(await reg.capable('vault', 'cloud')).toBe(false);
+		asked.length = 0;
+		const got = await reg.builtinFleetValue('fleet', 'fleets');
+		expect(got).toMatchObject({ available: true, value: { ok: true, value: { fleets: [] } } });
+		expect(asked).toEqual(['GET /v1/fleets']);
+		// A provider's ctx.cloud reads only: a change is the captain's own, in their browser.
+		const plugin = bundled.installed.find((p) => p.plugin.id === 'fleet')!.plugin;
+		let ctx: import('./types').ProviderContext | null = null;
+		const spy = {
+			...plugin.providers[1],
+			id: 'fleets',
+			fetch: async (c: typeof ctx) => (
+				(ctx = c),
+				{ available: true as const, value: {}, source: 'test', observedAt: null }
+			)
+		};
+		plugin.providers[1] = spy as never;
+		reg.forget('fleet');
+		await reg.builtinFleetValue('fleet', 'fleets');
+		expect(await ctx!.cloud!.fleets('POST', '/v1/fleets', { kind: 'personal' })).toMatchObject({
+			ok: false,
+			status: 403,
+			code: 'browser_only'
+		});
+		expect(asked).toEqual(['GET /v1/fleets']);
+	});
+
 	it('is nowhere once the captain turns it off', async () => {
 		const reg = registry({ vault: { enabled: false }, fleet: { enabled: false } });
+		expect(await reg.capable('fleet', 'cloud')).toBe(false);
 		expect(await reg.isOn('fleet')).toBe(false);
 		expect(await reg.navSections()).toEqual([]);
 		expect((await reg.slots({ scope: 'fleet' })).entries).toEqual([]);

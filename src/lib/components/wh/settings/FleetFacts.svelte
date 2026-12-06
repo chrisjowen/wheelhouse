@@ -52,6 +52,12 @@
 			<span class="tabular text-muted-foreground">· {view.ship.fingerprint}</span>
 		</dd>
 	{/if}
+	{#if view.fleet?.shipIn}
+		<dt class="text-muted-foreground">Connected to</dt>
+		<dd data-testid="fleet-ship-in">
+			{view.fleet.shipIn.length ? view.fleet.shipIn.join(', ') : 'No team fleet'}
+		</dd>
+	{/if}
 	<dt class="text-muted-foreground">Gateway</dt>
 	<dd>
 		{current?.name ?? (view.fleetyard ? 'Fleetyard' : host(view.gateway))}<span

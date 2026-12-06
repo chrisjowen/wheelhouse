@@ -1,0 +1,220 @@
+/**
+ * The captain's fleets, as the Fleet plugin shows them: which fleets they are in and
+ * whether this Mac is in each, the invites waiting for them, a fleet's people and its
+ * machines with their Firstmates. They come from the gateway's fleets API
+ * (`GATEWAY/v1/fleets`, wheelhouse-cloud docs/protocol.md §6.14), asked through this
+ * Mac's pairing (the Fleet plugin's `cloud` capability); nothing is kept but the
+ * fleet the captain is looking at, in a cookie. What an owner or admin does to other
+ * people (invites beyond the first, roles, someone else's machine, cloud and event
+ * policy) stays on Fleetyard: each answer carries `manage`, that page, to link to.
+ */
+
+/** A fleet the captain is in. */
+export interface FleetEntry {
+	id: string;
+	slug: string;
+	name: string;
+	/** `company` for a team fleet, `personal` for the captain's own ("Just me"). */
+	kind: 'company' | 'personal';
+	role: string;
+	/** This Mac is in it (always, for a personal fleet). */
+	thisShip: boolean;
+	/** Its page on Fleetyard. */
+	manage: string | null;
+}
+
+/** An invite waiting for the captain by their verified email or GitHub login. */
+export interface FleetInviteWaiting {
+	id: string;
+	fleet: { slug: string; name: string };
+	role: string;
+	inviter: string | null;
+	expiresAt: string | null;
+}
+
+/** `GET /v1/fleets`. */
+export interface FleetsList {
+	ship: { id: string; name: string; kind: 'computer' | 'hosted' };
+	fleets: FleetEntry[];
+	waiting: FleetInviteWaiting[];
+	/** Whether the captain may make a team fleet, and choose "Just me" (they have none yet). */
+	canCreate: { team: boolean; personal: boolean };
+	/** Fleetyard's console, where team settings, people and permissions are kept. */
+	console: string | null;
+}
+
+/** A fleet as an answer names it. */
+export interface FleetRef {
+	id: string;
+	slug: string;
+	name: string;
+	kind: 'company' | 'personal';
+	role: string;
+}
+
+export interface FleetPerson {
+	id: string;
+	name: string;
+	login: string | null;
+	role: string;
+	joinedAt: string | null;
+	/** Any of their machines in the fleet is connected now. */
+	online: boolean;
+	machines: number;
+	/** Firstmate tasks those machines report moving. */
+	tasks: number;
+}
+
+/** An invite waiting to be used, for the fleet's owners and admins: never its link. */
+export interface FleetInviteOut {
+	id: string;
+	kind: string;
+	address: string | null;
+	role: string;
+	createdAt: string | null;
+	expiresAt: string | null;
+}
+
+/** `GET /v1/fleets/<slug>/people`. */
+export interface FleetPeople {
+	fleet: FleetRef;
+	people: FleetPerson[];
+	/** Only for owners and admins; null for everyone else. */
+	waiting: FleetInviteOut[] | null;
+	manage: string | null;
+}
+
+/** How a machine is now: words and a tone, never what it is doing. */
+export interface MachineStatus {
+	word: string;
+	tone: 'good' | 'work' | 'off';
+	tasks: number | null;
+}
+
+/** A machine in a fleet: a computer and its Firstmate link as one. */
+export interface FleetMachine {
+	id: string;
+	/** Every identity it has (the computer's, its Firstmate link's): any of them names it. */
+	ids: string[];
+	name: string;
+	kind: 'computer' | 'hosted';
+	platform: string | null;
+	agentVersion: string | null;
+	/** It has a Firstmate link. */
+	firstmateLink: boolean;
+	owner: { id: string; name: string; login: string | null };
+	yours: boolean;
+	/** It is this Mac. */
+	thisShip: boolean;
+	status: MachineStatus;
+	lastSeenAt: string | null;
+	/** In the fleet since. */
+	since: string | null;
+}
+
+/** `GET /v1/fleets/<slug>/machines`. */
+export interface FleetMachines {
+	fleet: FleetRef;
+	machines: FleetMachine[];
+	/** The captain's own machines not in it (an organisation fleet only). */
+	yoursOutside: FleetMachine[];
+	manage: string | null;
+}
+
+/** `POST /v1/fleets/invite`: what an invite is for, without using it. */
+export interface FleetInviteLookup {
+	fleet: { slug: string; name: string };
+	role: string;
+	inviter: string | null;
+	expiresAt: string | null;
+	/** The captain is in that fleet already. */
+	already: boolean;
+}
+
+/** `POST /v1/fleets`: the fleet made, and who was mailed an invite. */
+export interface FleetMade {
+	fleet: FleetRef;
+	invited: { address: string; mailed: boolean }[];
+	manage: string | null;
+}
+
+/** `POST /v1/fleets/join`. */
+export interface FleetJoined {
+	fleet: FleetRef;
+	already: boolean;
+	manage: string | null;
+}
+
+/** `POST /v1/fleets/<slug>/machines/<id>/remove|connect`. */
+export interface FleetMachineChanged {
+	fleet: FleetRef;
+	machine: FleetMachine & { inFleet: boolean };
+}
+
+/** An answer, or why there is none: the gateway's code (`not_yours`, …) and its Fleetyard page, if any. */
+export type FleetsResult<T> =
+	| { ok: true; value: T }
+	| { ok: false; status: number; code: string | null; message: string; manage: string | null };
+
+/** What the Fleet pages and the header chip know of the captain's fleets. */
+export interface FleetsView {
+	/** This Mac is paired with a gateway. */
+	paired: boolean;
+	/** The fleets answer; null when this Mac is not paired, or the gateway has no fleets API. */
+	list: FleetsList | null;
+	/** Why the fleets could not be read, when they could not. */
+	error: string | null;
+	/** The fleet the captain is looking at: the one they chose, else the one this Mac is in. */
+	current: FleetEntry | null;
+}
+
+/** The cookie that keeps the fleet the captain is looking at (its slug). */
+export const FLEET_COOKIE = 'wh-fleet';
+
+/**
+ * The fleet to show: the one chosen (`wanted`, from the cookie) while the captain is
+ * still in it, else the fleet document's (`fallback`), else the first this Mac is in,
+ * else the first.
+ */
+export function chooseFleet(
+	fleets: FleetEntry[],
+	wanted: string | null | undefined,
+	fallback?: string | null
+): FleetEntry | null {
+	const by = (slug: string | null | undefined) =>
+		slug ? (fleets.find((f) => f.slug === slug) ?? null) : null;
+	return by(wanted) ?? by(fallback) ?? fleets.find((f) => f.thisShip) ?? fleets[0] ?? null;
+}
+
+/** This Mac was taken out of the fleet (by the captain, or an owner or admin on Fleetyard). */
+export const accessRemoved = (f: FleetEntry | null): boolean =>
+	!!f && f.kind === 'company' && !f.thisShip;
+
+/** A role as the pages say it. */
+export const roleWord = (role: string) =>
+	role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Member';
+
+/** A fleet's address as a slug: lower-case letters, digits and dashes, from its name. */
+export function slugFromName(name: string): string {
+	return name
+		.toLowerCase()
+		.normalize('NFKD')
+		.replace(/[̀-ͯ]/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, 40)
+		.replace(/-+$/, '');
+}
+
+/** Two letters for a face: the first of the first two words. */
+export const initials = (name: string) =>
+	name
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((w) => w[0]!.toUpperCase())
+		.join('') || '?';
+
+/** The fleets a machine of the captain's is in, for its chips (this Mac's, from the fleets answer). */
+export const shipFleets = (list: FleetsList | null): FleetEntry[] =>
+	list?.fleets.filter((f) => f.thisShip) ?? [];

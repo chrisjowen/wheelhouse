@@ -216,6 +216,11 @@ export function describeManifest(m: PluginManifest, from: string, commit: string
 		...(w.capabilities.includes('feedback')
 			? ['  Sends:     feedback lists to Firstmate about a task, each on your click']
 			: []),
+		...(w.capabilities.includes('cloud')
+			? [
+					'  Acts on:   your Fleetyard account through this Mac’s pairing (changes only from your browser)'
+				]
+			: []),
 		...roleWords(w.provides.map((p) => p.role)).map((r) => `  Role:      ${r}`),
 		`  UI bundle: ${w.ui ?? 'none'}`,
 		`  On:        ${enabled}`,

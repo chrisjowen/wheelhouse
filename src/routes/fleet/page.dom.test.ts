@@ -128,7 +128,7 @@ describe('Fleet → Overview', () => {
 		);
 		app = mount(Overview, {
 			target: document.body,
-			props: { data: { membership: notJoined, relayGateway: null, remote: cloud() } } as never
+			props: { data: { membership: notJoined, relayGateway: null, remoteAccess: cloud() } } as never
 		});
 		flushSync();
 		expect(document.querySelector('h1')?.textContent).toBe('Beyond this computer');
@@ -147,7 +147,12 @@ describe('Fleet → Overview', () => {
 				data: {
 					membership: company(true),
 					relayGateway: null,
-					remote: cloud({ enabled: true, started: true, state: 'online', device: {} as never })
+					remoteAccess: cloud({
+						enabled: true,
+						started: true,
+						state: 'online',
+						device: {} as never
+					})
 				}
 			} as never
 		});
@@ -173,7 +178,9 @@ describe('Fleet → Overview', () => {
 		vi.stubGlobal('fetch', vi.fn());
 		app = mount(Overview, {
 			target: document.body,
-			props: { data: { membership: company(false), relayGateway: null, remote: cloud() } } as never
+			props: {
+				data: { membership: company(false), relayGateway: null, remoteAccess: cloud() }
+			} as never
 		});
 		flushSync();
 		const card = q('fleet-card-remotes');
@@ -203,7 +210,9 @@ describe('Fleet → Knowledge', () => {
 		vi.stubGlobal('fetch', vi.fn());
 		app = mount(Overview, {
 			target: document.body,
-			props: { data: { membership: knowledge(true), relayGateway: null, remote: cloud() } } as never
+			props: {
+				data: { membership: knowledge(true), relayGateway: null, remoteAccess: cloud() }
+			} as never
 		});
 		flushSync();
 		expect(q('fleet-card-knowledge')?.getAttribute('href')).toBe('/fleet/knowledge');
@@ -211,7 +220,7 @@ describe('Fleet → Knowledge', () => {
 		app = mount(Overview, {
 			target: document.body,
 			props: {
-				data: { membership: knowledge(false), relayGateway: null, remote: cloud() }
+				data: { membership: knowledge(false), relayGateway: null, remoteAccess: cloud() }
 			} as never
 		});
 		flushSync();

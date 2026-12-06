@@ -138,6 +138,9 @@ import {
 import { systemDeps } from './soundings/probe-main';
 import { probe } from './soundings/probe';
 import { which as whichOnPath } from './sessions/tmux';
+import { cloudSettings, localCloudFleets, localFleet } from './cloud/local';
+import { parseFleetsList, type CloudFleets } from './cloud/fleets';
+import { chooseFleet, type FleetsView } from '../fleets';
 
 /**
  * Process-wide wiring: one adapter, one collector, one evidence reader, one
@@ -402,6 +405,8 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			loopbackAddresses: () => seen.list(),
 			reservedPorts: () => reservedPorts(),
 			hostedPreviews: () => hostedView(reservedPorts()),
+			// The `cloud` capability: the captain's fleets, through this Mac's pairing.
+			cloudFleets: (method, p, body) => localCloudFleets(env).call(method, p, body),
 			servicePorts: serviceStateOk
 				? new ServicePorts(
 						path.join(
@@ -1152,6 +1157,59 @@ export async function currentNavSections(): Promise<string[]> {
 export async function fleetOn(): Promise<boolean> {
 	const r = await getRuntime();
 	return r.configured && r.plugins.isOn(FLEET_PLUGIN);
+}
+
+/**
+ * The captain's fleets through this Mac's pairing, while the Fleet plugin is on and its
+ * manifest asks for the `cloud` capability; null otherwise.
+ */
+export async function fleetCloud(): Promise<CloudFleets | null> {
+	const r = await getRuntime();
+	return r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+		? localCloudFleets()
+		: null;
+}
+
+/**
+ * The captain's fleets for Fleet's pages and the header's fleet chip: the Fleet plugin's
+ * `fleets` provider (`GET /v1/fleets` through its `cloud` capability, kept a minute),
+ * and the fleet to show, the one named by `wanted` (the fleet cookie) while the
+ * captain is still in it, else the fleet document's.
+ */
+export async function currentFleets(wanted: string | null = null): Promise<FleetsView> {
+	const none: FleetsView = { paired: false, list: null, error: null, current: null };
+	const r = await getRuntime();
+	if (!r.configured) return none;
+	if (!(await cloudSettings().read()).settings.device) return none;
+	const paired = { ...none, paired: true };
+	let got = await r.plugins.builtinFleetValue(FLEET_PLUGIN, 'fleets');
+	// Kept from before this Mac was connected: ask again now that it is.
+	if (got?.available && (got.value as { code?: string }).code === 'not_paired') {
+		r.plugins.forget(FLEET_PLUGIN);
+		got = await r.plugins.builtinFleetValue(FLEET_PLUGIN, 'fleets');
+	}
+	if (!got) return paired;
+	if (!got.available) return { ...paired, error: got.reason };
+	const answer = got.value as { ok?: boolean; status?: number; value?: unknown; message?: string };
+	// A gateway without fleets answers 404 (§6.14): the pages show the fleet document alone.
+	if (!answer.ok)
+		return answer.status === 404 ? paired : { ...paired, error: answer.message ?? null };
+	const list = parseFleetsList(answer.value);
+	if (!list)
+		return { ...paired, error: 'Fleetyard’s answer is not one this Wheelhouse understands.' };
+	const doc = (await localFleet().read())?.document ?? null;
+	return {
+		paired: true,
+		list,
+		error: null,
+		current: chooseFleet(list.fleets, wanted, doc?.org.slug)
+	};
+}
+
+/** Forget the fleets kept, after the captain changed them, so the next look asks again. */
+export async function forgetFleets(): Promise<void> {
+	const r = await getRuntime();
+	if (r.configured) r.plugins.forget(FLEET_PLUGIN);
 }
 
 /** One plugin's page, or null when Wheelhouse knows no such plugin. */

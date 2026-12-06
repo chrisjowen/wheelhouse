@@ -41,7 +41,8 @@ export function addressWords(hostRoutes: string[], addressRewrites: string[]): s
 }
 
 const CAPABILITY_WORDS: Record<Capability, string> = {
-	feedback: 'Sends Firstmate feedback lists about a task, each when you click to send it'
+	feedback: 'Sends Firstmate feedback lists about a task, each when you click to send it',
+	cloud: 'Acts on your Fleetyard account through this Mac’s pairing'
 };
 
 /** What a plugin may do beyond reading, in plain words. */

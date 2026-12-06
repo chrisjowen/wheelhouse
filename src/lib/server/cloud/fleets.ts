@@ -1,0 +1,488 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type {
+	FleetEntry,
+	FleetInviteLookup,
+	FleetInviteOut,
+	FleetInviteWaiting,
+	FleetJoined,
+	FleetMachine,
+	FleetMachineChanged,
+	FleetMachines,
+	FleetMade,
+	FleetPeople,
+	FleetPerson,
+	FleetRef,
+	FleetsList,
+	FleetsResult
+} from '../../fleets';
+import type { FleetSync } from './fleet';
+import { b64u, fleetsSig, type DeviceKey } from './protocol';
+import type { CloudSettings } from './settings';
+
+/**
+ * The captain's fleets through this Mac's pairing (wheelhouse-cloud docs/protocol.md
+ * §6.14): `GATEWAY/v1/fleets`, each request signed with the device key over its
+ * method, path with query and body, as a dev portal request is, under its own
+ * context. The gateway acts for the ship's person, within their role in each fleet.
+ * It is the Fleet plugin's `cloud` capability: Wheelhouse holds the key and signs,
+ * and the plugin never sees it.
+ *
+ * A change (any POST) is sent only when the captain asked for it in their own browser
+ * session (the route checks; protocol.md §6.14 MUST), never for an agent or a crew:
+ * a provider's `ctx.cloud.fleets` reads only. After a change the fleet document is
+ * asked for again, so the menu, the chip and the knowledge follow at once.
+ */
+
+export const FLEETS_SCHEMA = 'fleetyard-fleets.v1';
+
+/** A body sent, at most (the gateway takes 16 KB). */
+const MAX_REQUEST = 16 * 1024;
+/** An answer is a few dozen kilobytes; a big fleet's machines, at most this. */
+const MAX_BODY = 1024 * 1024;
+const TIMEOUT_MS = 10_000;
+
+/**
+ * The requests §6.14 has, and no other: the list, making a fleet, an invite looked up
+ * or used, a fleet's people and machines, and one of the captain's machines taken out
+ * of a fleet or put back.
+ */
+const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
+	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
+	{ method: 'POST', pattern: /^\/v1\/fleets$/ },
+	{ method: 'POST', pattern: /^\/v1\/fleets\/(?:invite|join)$/ },
+	{ method: 'GET', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/(?:people|machines)$/ },
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/machines\/[0-9a-f-]{36}\/(?:remove|connect)$/
+	}
+];
+
+/** Whether `method path` is one of §6.14's requests. */
+export const fleetsRequest = (method: string, path: string): method is 'GET' | 'POST' =>
+	PATHS.some((p) => p.method === method && p.pattern.test(path));
+
+/** What the gateway answered, as it came: its body, or why there is none. */
+export type FleetsAnswer =
+	| { ok: true; status: number; value: unknown }
+	| { ok: false; status: number; code: string | null; message: string; manage: string | null };
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** One line of text from the gateway as it may be shown: no control characters, at most `max` long. */
+function line(v: unknown, max = 200): string | null {
+	if (typeof v !== 'string') return null;
+	// eslint-disable-next-line no-control-regex
+	const s = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
+	return s ? s.replace(/\s+/g, ' ').slice(0, max) : null;
+}
+
+/** An address a page may link to: http or https only. */
+function href(v: unknown): string | null {
+	const s = line(v, 2000);
+	const u = s ? URL.parse(s) : null;
+	return u && (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+}
+
+const count = (v: unknown) =>
+	typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+
+const list = <T>(v: unknown, max: number, each: (x: unknown) => T | null): T[] =>
+	Array.isArray(v)
+		? v
+				.slice(0, max)
+				.map(each)
+				.filter((x): x is T => x !== null)
+		: [];
+
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+const ID = /^[0-9a-f-]{36}$/;
+
+function fleetRef(v: unknown): FleetRef | null {
+	if (!isObj(v)) return null;
+	const slug = line(v.slug, 64);
+	if (!slug || !SLUG.test(slug)) return null;
+	return {
+		id: line(v.id, 64) ?? '',
+		slug,
+		name: line(v.name, 80) ?? slug,
+		kind: v.kind === 'personal' ? 'personal' : 'company',
+		role: line(v.role, 20) ?? 'member'
+	};
+}
+
+function fleetEntry(v: unknown): FleetEntry | null {
+	const ref = fleetRef(v);
+	if (!ref || !isObj(v)) return null;
+	return {
+		...ref,
+		thisShip: ref.kind === 'personal' || v.thisShip === true,
+		manage: href(v.manage)
+	};
+}
+
+function slugName(v: unknown): { slug: string; name: string } | null {
+	if (!isObj(v)) return null;
+	const slug = line(v.slug, 64);
+	return slug ? { slug, name: line(v.name, 80) ?? slug } : null;
+}
+
+function waiting(v: unknown): FleetInviteWaiting | null {
+	if (!isObj(v)) return null;
+	const id = line(v.id, 64);
+	const fleet = slugName(v.fleet);
+	if (!id || !fleet) return null;
+	return {
+		id,
+		fleet,
+		role: line(v.role, 20) ?? 'member',
+		inviter: line(v.inviter, 80),
+		expiresAt: line(v.expiresAt, 40)
+	};
+}
+
+/** `GET /v1/fleets`, checked and trimmed. */
+export function parseFleetsList(v: unknown): FleetsList | null {
+	if (!isObj(v) || v.schema !== FLEETS_SCHEMA || !isObj(v.ship) || !Array.isArray(v.fleets))
+		return null;
+	const shipId = line(v.ship.id, 64);
+	if (!shipId) return null;
+	const can = isObj(v.canCreate) ? v.canCreate : {};
+	return {
+		ship: {
+			id: shipId,
+			name: line(v.ship.name, 80) ?? '',
+			kind: v.ship.kind === 'hosted' ? 'hosted' : 'computer'
+		},
+		fleets: list(v.fleets, 64, fleetEntry),
+		waiting: list(v.waiting, 64, waiting),
+		canCreate: { team: can.team === true, personal: can.personal === true },
+		console: href(v.console)
+	};
+}
+
+function person(v: unknown): FleetPerson | null {
+	if (!isObj(v)) return null;
+	const id = line(v.id, 64);
+	if (!id) return null;
+	return {
+		id,
+		name: line(v.name, 80) ?? line(v.login, 64) ?? 'Someone',
+		login: line(v.login, 64),
+		role: line(v.role, 20) ?? 'member',
+		joinedAt: line(v.joinedAt, 40),
+		online: v.online === true,
+		machines: count(v.machines),
+		tasks: count(v.tasks)
+	};
+}
+
+function inviteOut(v: unknown): FleetInviteOut | null {
+	if (!isObj(v)) return null;
+	const id = line(v.id, 64);
+	if (!id) return null;
+	return {
+		id,
+		kind: line(v.kind, 20) ?? 'person',
+		address: line(v.address, 200),
+		role: line(v.role, 20) ?? 'member',
+		createdAt: line(v.createdAt, 40),
+		expiresAt: line(v.expiresAt, 40)
+	};
+}
+
+/** `GET /v1/fleets/<slug>/people`, checked and trimmed. */
+export function parseFleetPeople(v: unknown): FleetPeople | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	if (!fleet || !Array.isArray(v.people)) return null;
+	return {
+		fleet,
+		people: list(v.people, 500, person),
+		waiting: Array.isArray(v.waiting) ? list(v.waiting, 200, inviteOut) : null,
+		manage: href(v.manage)
+	};
+}
+
+function machine(v: unknown): FleetMachine | null {
+	if (!isObj(v)) return null;
+	const id = line(v.id, 64);
+	if (!id || !isObj(v.owner)) return null;
+	const s = isObj(v.status) ? v.status : {};
+	const tone = s.tone === 'good' || s.tone === 'work' ? s.tone : 'off';
+	const ids = list(v.ids, 8, (x) => {
+		const i = line(x, 64);
+		return i && ID.test(i) ? i : null;
+	});
+	return {
+		id,
+		ids: ids.length ? ids : [id],
+		name: line(v.name, 80) ?? 'A machine',
+		kind: v.kind === 'hosted' ? 'hosted' : 'computer',
+		platform: line(v.platform, 40),
+		agentVersion: line(v.agentVersion, 40),
+		firstmateLink: v.firstmateLink === true,
+		owner: {
+			id: line(v.owner.id, 64) ?? '',
+			name: line(v.owner.name, 80) ?? line(v.owner.login, 64) ?? 'Someone',
+			login: line(v.owner.login, 64)
+		},
+		yours: v.yours === true,
+		thisShip: v.thisShip === true,
+		status: {
+			word: line(s.word, 30) ?? (tone === 'off' ? 'Offline' : 'Online'),
+			tone,
+			tasks: typeof s.tasks === 'number' ? count(s.tasks) : null
+		},
+		lastSeenAt: line(v.lastSeenAt, 40),
+		since: line(v.since, 40)
+	};
+}
+
+/** `GET /v1/fleets/<slug>/machines`, checked and trimmed. */
+export function parseFleetMachines(v: unknown): FleetMachines | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	if (!fleet || !Array.isArray(v.machines)) return null;
+	return {
+		fleet,
+		machines: list(v.machines, 500, machine),
+		yoursOutside: list(v.yoursOutside, 100, machine),
+		manage: href(v.manage)
+	};
+}
+
+/** `POST /v1/fleets/invite`, checked and trimmed. */
+export function parseInviteLookup(v: unknown): FleetInviteLookup | null {
+	if (!isObj(v) || !isObj(v.invite)) return null;
+	const i = v.invite;
+	const fleet = slugName(i.fleet);
+	if (!fleet) return null;
+	return {
+		fleet,
+		role: line(i.role, 20) ?? 'member',
+		inviter: line(i.inviter, 80),
+		expiresAt: line(i.expiresAt, 40),
+		already: i.already === true
+	};
+}
+
+/** `POST /v1/fleets`, checked and trimmed. */
+export function parseFleetMade(v: unknown): FleetMade | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	if (!fleet) return null;
+	return {
+		fleet,
+		invited: list(v.invited, 20, (x) => {
+			if (!isObj(x)) return null;
+			const address = line(x.address, 200);
+			return address ? { address, mailed: x.mailed === true } : null;
+		}),
+		manage: href(v.manage)
+	};
+}
+
+/** `POST /v1/fleets/join`, checked and trimmed. */
+export function parseFleetJoined(v: unknown): FleetJoined | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	return fleet ? { fleet, already: v.already === true, manage: href(v.manage) } : null;
+}
+
+/** `POST …/machines/<id>/remove|connect`, checked and trimmed. */
+export function parseMachineChanged(v: unknown): FleetMachineChanged | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	const m = machine(v.machine);
+	if (!fleet || !m || !isObj(v.machine)) return null;
+	return { fleet, machine: { ...m, inFleet: v.machine.inFleet === true } };
+}
+
+/** The parser for an answer to `method path`. */
+export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
+	if (!fleetsRequest(method, path)) return null;
+	if (path === '/v1/fleets') return method === 'GET' ? parseFleetsList : parseFleetMade;
+	if (path === '/v1/fleets/invite') return parseInviteLookup;
+	if (path === '/v1/fleets/join') return parseFleetJoined;
+	if (path.endsWith('/people')) return parseFleetPeople;
+	if (path.endsWith('/machines')) return parseFleetMachines;
+	return parseMachineChanged;
+}
+
+/** Why the gateway would not, in the captain's words; its own message where it gave one. */
+function refusal(status: number, code: string | null, message: string | null): string {
+	switch (code) {
+		case 'rate_limited':
+			return 'Fleetyard asked this Mac to slow down. Try again in a few minutes.';
+		case 'unknown_device':
+			return 'Fleetyard no longer knows this Mac. Connect it again in Settings → Remote access.';
+	}
+	if (message) return message;
+	if (status === 404) return 'There is no such fleet, or you are not in it.';
+	return `Fleetyard answered ${status}.`;
+}
+
+export interface FleetsDeps {
+	fetch?: typeof fetch;
+	now?: () => number;
+}
+
+/** §6.14: one signed request of the fleets API: the answer's body, or why there is none. */
+export async function fleetsCall(
+	gateway: string,
+	deviceId: string,
+	key: DeviceKey,
+	method: 'GET' | 'POST',
+	path: string,
+	body: unknown,
+	deps: FleetsDeps = {}
+): Promise<FleetsAnswer> {
+	const raw = method === 'POST' ? Buffer.from(JSON.stringify(body ?? {}), 'utf8') : Buffer.alloc(0);
+	if (raw.length > MAX_REQUEST)
+		return {
+			ok: false,
+			status: 413,
+			code: 'too_large',
+			message: 'That is too much to send.',
+			manage: null
+		};
+	const ts = (deps.now ?? Date.now)();
+	const nonce = b64u(randomBytes(18));
+	const sha = createHash('sha256').update(raw).digest('base64url');
+	const url = new URL(path, gateway);
+	let r: Response;
+	try {
+		r = await (deps.fetch ?? fetch)(url.href, {
+			method,
+			headers: {
+				accept: 'application/json',
+				...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+				'X-WHC-Device': deviceId,
+				'X-WHC-Ts': String(ts),
+				'X-WHC-Nonce': nonce,
+				'X-WHC-Sig': fleetsSig(key, deviceId, ts, nonce, method, url.pathname + url.search, sha)
+			},
+			...(method === 'POST' ? { body: new Uint8Array(raw) } : {}),
+			redirect: 'error',
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
+	} catch {
+		return {
+			ok: false,
+			status: 0,
+			code: null,
+			message: 'Fleetyard could not be reached. Try again in a minute.',
+			manage: null
+		};
+	}
+	const length = Number(r.headers.get('content-length'));
+	const text =
+		Number.isFinite(length) && length > MAX_BODY ? null : await r.text().catch(() => null);
+	let parsed: unknown = null;
+	try {
+		parsed = text !== null && text.length <= MAX_BODY ? JSON.parse(text) : null;
+	} catch {
+		parsed = null;
+	}
+	if (r.status === 200 || r.status === 201) {
+		return parsed === null
+			? {
+					ok: false,
+					status: 502,
+					code: null,
+					message: 'Fleetyard’s answer could not be read.',
+					manage: null
+				}
+			: { ok: true, status: r.status, value: parsed };
+	}
+	const err = isObj(parsed) ? parsed : {};
+	const code = line(err.error, 40);
+	return {
+		ok: false,
+		status: r.status,
+		code,
+		message: refusal(r.status, code, line(err.message, 300)),
+		manage: href(err.manage)
+	};
+}
+
+/**
+ * This Mac's way to the captain's fleets: while it is paired, through the gateway it is
+ * paired with, signed with its key.
+ */
+export class CloudFleets {
+	constructor(
+		private settings: CloudSettings,
+		private fleet: FleetSync,
+		private deps: FleetsDeps = {}
+	) {}
+
+	/**
+	 * One §6.14 request, as it came back. `POST`s are for the captain's own browser
+	 * session only: the caller checks that before it asks.
+	 */
+	async call(method: string, path: string, body?: unknown): Promise<FleetsAnswer> {
+		const refused = (status: number, code: string, message: string): FleetsAnswer => ({
+			ok: false,
+			status,
+			code,
+			message,
+			manage: null
+		});
+		if (!fleetsRequest(method, path))
+			return refused(
+				404,
+				'not_found',
+				`${method} ${path} is not one of Fleetyard’s fleet requests.`
+			);
+		const { settings } = await this.settings.read();
+		const device = settings.device;
+		if (!device)
+			return refused(409, 'not_paired', 'Connect this Mac first: Fleet works through its pairing.');
+		const found = await this.settings.findKey();
+		if (!found)
+			return refused(
+				409,
+				'no_key',
+				'This Mac’s key is missing: connect it again in Settings → Remote access.'
+			);
+		const got = await fleetsCall(
+			device.gateway,
+			device.id,
+			found.key,
+			method,
+			path,
+			body,
+			this.deps
+		);
+		// A change moves which fleets this Mac is in: ask for the fleet document again now.
+		if (got.ok && method === 'POST') await this.fleet.refresh({ force: true }).catch(() => null);
+		return got;
+	}
+
+	/** The same, checked and trimmed to what the pages show. */
+	async ask<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<FleetsResult<T>> {
+		const got = await this.call(method, path, body);
+		if (!got.ok) return got;
+		const value = parserFor(method, path)?.(got.value) ?? null;
+		return value === null
+			? {
+					ok: false,
+					status: 502,
+					code: null,
+					message: 'Fleetyard’s answer is not one this Wheelhouse understands.',
+					manage: null
+				}
+			: { ok: true, value: value as T };
+	}
+
+	people(slug: string) {
+		return this.ask<FleetPeople>('GET', `/v1/fleets/${encodeURIComponent(slug)}/people`);
+	}
+
+	machines(slug: string) {
+		return this.ask<FleetMachines>('GET', `/v1/fleets/${encodeURIComponent(slug)}/machines`);
+	}
+}

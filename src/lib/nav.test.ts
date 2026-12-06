@@ -95,9 +95,16 @@ describe('the main sections', () => {
 		const pages = (p: string, joined: boolean) =>
 			mainSections(p, [], 0, joined, FLEET).find((s) => s.key === 'fleet')!.children!;
 		// Remote access is not one of them: it is in Settings → Remote access, Fleet or not.
-		expect(pages('/fleet/mates', true)).toEqual([
+		expect(pages('/fleet/people', true)).toEqual([
 			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
-			{ href: '/fleet/mates', label: 'Second mates', on: true, locked: null, soon: false },
+			{ href: '/fleet/people', label: 'People', on: true, locked: null, soon: false },
+			{
+				href: '/fleet/machines',
+				label: 'Firstmates & machines',
+				on: false,
+				locked: null,
+				soon: false
+			},
 			{ href: '/fleet/knowledge', label: 'Knowledge', on: false, locked: null, soon: false },
 			// Coming soon: listed, and its page says so.
 			{ href: '/fleet/events', label: 'Events', on: false, locked: null, soon: true }
@@ -105,6 +112,7 @@ describe('the main sections', () => {
 		const unjoined = pages('/fleet', false);
 		expect(unjoined[0].locked).toBeNull();
 		expect(unjoined.slice(1).map((p) => p.locked)).toEqual([
+			FLEET_LOCKED,
 			FLEET_LOCKED,
 			FLEET_LOCKED,
 			FLEET_LOCKED

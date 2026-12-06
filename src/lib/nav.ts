@@ -50,21 +50,23 @@ export interface SubSection {
 
 /**
  * Fleet's own pages, each one its own page under Fleet in the menu: the Overview, where this
- * ship joins a fleet through its gateway, then the pages that reach through that gateway,
- * locked until it has joined. Remote access is not one of them: it is Wheelhouse's own, in
- * Settings → Remote access, and works whether or not Fleet is on.
+ * Mac connects and the captain makes or joins a fleet, then the pages that reach through
+ * that connection, locked until it is made. Cloud second mates have their own page
+ * (/fleet/mates), linked from Firstmates & machines. Remote access is not one of them: it
+ * is Wheelhouse's own, in Settings → Remote access, and works whether or not Fleet is on.
  */
 export const FLEET_PAGES = [
 	{ href: '/fleet', label: 'Overview', needsGateway: false, soon: false },
-	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true, soon: false },
+	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
+	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
 	// Coming soon (lib/fleet.ts FLEET_COMING_SOON): listed, and its page says so.
 	{ href: '/fleet/events', label: 'Events', needsGateway: true, soon: true }
 ] as const;
 
-/** What a Fleet page says, in the menu and on the page, before this ship has joined a fleet. */
+/** What a Fleet page says, in the menu and on the page, before this Mac is connected. */
 export const FLEET_LOCKED =
-	'Join a fleet in Fleet → Overview first: it sets the gateway every Fleet page uses.';
+	'Connect this Mac in Fleet → Overview first: every Fleet page works through it.';
 
 /** Fleet's pages for the menu: locked, but for the Overview, until this ship has a gateway. */
 export function fleetPages(pathname: string, joined: boolean): SubSection[] {

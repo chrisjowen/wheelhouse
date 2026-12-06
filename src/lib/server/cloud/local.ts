@@ -1,6 +1,7 @@
 import { macKeychain, type Keychain } from '../keychain';
 import { defaultConfigDir } from '../plugins/config';
 import { FleetSync } from './fleet';
+import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
 import { cloudDir, CloudSettings, CLOUD_KEYCHAIN_SERVICE } from './settings';
 
@@ -23,6 +24,11 @@ export function localFleet(env: NodeJS.ProcessEnv = process.env): FleetSync {
 	if (g[FLEET]?.dir !== settings.dir)
 		g[FLEET] = { dir: settings.dir, sync: new FleetSync(settings) };
 	return g[FLEET].sync;
+}
+
+/** The captain's fleets through this Mac's pairing (the Fleet plugin's `cloud` capability). */
+export function localCloudFleets(env: NodeJS.ProcessEnv = process.env): CloudFleets {
+	return new CloudFleets(cloudSettings(env), localFleet(env));
 }
 
 /** This Wheelhouse's way into its teams' dev portals, while its ship is in a fleet that has them. */

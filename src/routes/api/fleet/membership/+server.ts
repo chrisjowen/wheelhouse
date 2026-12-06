@@ -6,6 +6,7 @@ import { REMOTES_LOCAL_ONLY, viaRelay } from '$lib/server/cloud/remote';
 import { addGateway, editGateway, removeGateway, switchGateway } from '$lib/server/cloud/gateways';
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { NO_STORE, readJson } from '$lib/server/http';
+import { forgetFleets } from '$lib/server/runtime';
 import type { RequestHandler } from './$types';
 
 const MAX_REQUEST_BYTES = 4 * 1024;
@@ -99,6 +100,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			starter.clear();
 			break;
 		case 'check':
+			// The fleets the Fleet plugin keeps are asked for again too.
+			await forgetFleets();
 			return json(
 				{ view: await localFleetView({ force: true }), note: null },
 				{ headers: NO_STORE }

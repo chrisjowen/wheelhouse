@@ -168,6 +168,16 @@ export const portalSig = (
 	pathAndQuery: string,
 	bodySha256: string
 ) => signed(key, 'whc-portal-v1', deviceId, ts, nonce, method, pathAndQuery, bodySha256);
+/** §6.14: the signature on a fleets request, the same fields as a dev portal request's under its own context. */
+export const fleetsSig = (
+	key: DeviceKey,
+	deviceId: string,
+	ts: number,
+	nonce: string,
+	method: string,
+	pathAndQuery: string,
+	bodySha256: string
+) => signed(key, 'whc-fleets-v1', deviceId, ts, nonce, method, pathAndQuery, bodySha256);
 
 /** The DER prefix of an X25519 public key in SPKI form; the raw 32 bytes follow it. */
 const X25519_SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex');

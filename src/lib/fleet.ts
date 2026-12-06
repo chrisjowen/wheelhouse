@@ -127,6 +127,8 @@ export interface FleetView {
 		role: string | null;
 		person: string;
 		teams: { slug: string; name: string; role: string }[];
+		/** The organisation fleets this ship is connected to; null when the gateway doesn't say. */
+		shipIn?: string[] | null;
 	} | null;
 	features: FleetFeatureView[];
 	/** When the gateway was last asked, whatever it answered. */

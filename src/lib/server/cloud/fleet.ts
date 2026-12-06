@@ -47,6 +47,11 @@ export interface FleetDocument {
 	};
 	ship: { id: string; name: string; kind: 'computer' | 'hosted' };
 	features: Record<string, FleetFeature>;
+	/**
+	 * The organisation fleets this ship is connected to (§6.11 `fleets`, "Machines as
+	 * grants"); null from a gateway from before grants, which is "not known", not "in none".
+	 */
+	fleets: { id: string; slug: string; name: string; role: string }[] | null;
 }
 
 export interface FleetFeature {
@@ -193,7 +198,25 @@ export function parseFleetDocument(v: unknown): FleetDocument | null {
 			name: clean(ship.name, 80) ?? '',
 			kind: ship.kind === 'hosted' ? 'hosted' : 'computer'
 		},
-		features
+		features,
+		fleets: Array.isArray(v.fleets)
+			? v.fleets
+					.filter(isObj)
+					.slice(0, 64)
+					.flatMap((f) => {
+						const slug = clean(f.slug, 64);
+						return slug
+							? [
+									{
+										id: clean(f.id, 64) ?? '',
+										slug,
+										name: clean(f.name, 80) ?? slug,
+										role: clean(f.role, 20) ?? 'member'
+									}
+								]
+							: [];
+					})
+			: null
 	};
 }
 
@@ -504,7 +527,8 @@ export function fleetView(
 			plan: doc.org.plan,
 			role: doc.me.org_role,
 			person: doc.me.name || doc.me.login || '',
-			teams: doc.me.teams
+			teams: doc.me.teams,
+			shipIn: doc.fleets?.map((f) => f.name) ?? null
 		},
 		features: fleetFeatures(doc)
 	};

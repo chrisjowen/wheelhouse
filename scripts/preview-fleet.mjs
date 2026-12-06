@@ -41,7 +41,9 @@ const PEOPLE = [
 	['marcus-bell', 'Marcus Bell'],
 	['sofia-reyes', 'Sofia Reyes'],
 	['hannah-lee', 'Hannah Lee'],
-	['george-mwangi', 'George Mwangi']
+	['george-mwangi', 'George Mwangi'],
+	// In no fleet yet, with an invite to Larkspur Market waiting: the Fleet journey from its start.
+	['sam-rivera', 'Sam Rivera']
 ];
 const LOGIN = env.WHEELHOUSE_PREVIEW_FLEET_AS || 'dev-kapoor';
 const SHIP = 'Preview ship';

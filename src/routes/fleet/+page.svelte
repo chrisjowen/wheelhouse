@@ -1,14 +1,7 @@
 <script lang="ts">
 	import { mateName, mateNameMention } from '$lib/client/matenames.svelte';
-	import {
-		Anchor,
-		BookMarked,
-		Cloud,
-		Hourglass,
-		Lock,
-		RadioTower,
-		UsersRound
-	} from '@lucide/svelte';
+	import { BookMarked, Cloud, Hourglass, Lock, RadioTower } from '@lucide/svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fleetAction, readFleet } from '$lib/client/fleet';
 	import { currentFleet } from '$lib/client/live.svelte';
@@ -24,24 +17,45 @@
 	import AlreadyRemote from '$lib/components/wh/remotes/AlreadyRemote.svelte';
 	import FleetFacts from '$lib/components/wh/settings/FleetFacts.svelte';
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
-	import FleetPairing from '$lib/components/wh/settings/FleetPairing.svelte';
 	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
-	import FleetJoinPanels from '$lib/components/wh/fleet/panels/FleetJoinPanels.svelte';
 	import FleetOverviewPanels from '$lib/components/wh/fleet/panels/FleetOverviewPanels.svelte';
+	import FleetChoose from '$lib/components/wh/fleet/journey/FleetChoose.svelte';
+	import FleetHome from '$lib/components/wh/fleet/journey/FleetHome.svelte';
+	import FleetStart from '$lib/components/wh/fleet/journey/FleetStart.svelte';
 	import { fleetPanelsOn } from '$lib/fleetpanels';
+	import type { FleetMachines, FleetPeople, FleetsResult, FleetsView } from '$lib/fleets';
 
 	/**
-	 * Fleet → Overview: not in a fleet, how to join one; in one, which fleet and the captain's
-	 * place in it, this ship's remote access (Settings → Remote access) and Second mates, and what this ship may use,
-	 * with why anything is off. Launching second mates is coming soon (lib/fleet.ts): the
-	 * Second mates card says so, unless some already run in the cloud. Below, the gateways (the one in use is the one every Fleet page
-	 * uses) and leaving. Only on this machine, never through the gateway, as Settings → Remote access.
+	 * Fleet → Overview, the Fleet plugin's start: this Mac not connected yet, connect it
+	 * (step 1); connected and in no fleet, create one or join one (step 2); in a fleet, the
+	 * fleet the captain is looking at, its people, Firstmates and machines and knowledge,
+	 * with a fleet this Mac was taken out of saying so. A gateway without the fleets API
+	 * shows the fleet document alone, as before: which fleet and the captain's place in it,
+	 * this ship's remote access and Second mates, and what this ship may use. Below, the
+	 * gateways and leaving. Only on this machine, never through the gateway.
 	 */
 	let { data } = $props();
+	const fleets = $derived(
+		(data.fleets as FleetsView | undefined) ?? {
+			paired: false,
+			list: null,
+			error: null,
+			current: null
+		}
+	);
+	const people = $derived(data.people as FleetsResult<FleetPeople> | null);
+	const machines = $derived(data.machines as FleetsResult<FleetMachines> | null);
+	// Once the pairing is approved, the fleets are asked for: the page moves on to step 2.
+	let wasPaired: boolean | null = null;
+	$effect(() => {
+		const paired = !!view && view.state !== 'not-joined';
+		if (wasPaired === false && paired) void invalidateAll();
+		wasPaired = paired;
+	});
 
 	let fresh = $state<FleetView | null>(null);
 	const view = $derived(fresh ?? (data.membership as FleetView | null));
-	const remote = $derived(data.remote as CloudView | null);
+	const remote = $derived(data.remoteAccess as CloudView | null);
 	let busy = $state<string | null>(null);
 	let error = $state('');
 	let note = $state('');
@@ -111,8 +125,8 @@
 {#if !view}
 	<h1 class="text-2xl">Fleet</h1>
 	{#if data.relayGateway}<AlreadyRemote gateway={data.relayGateway} />{/if}
-{:else if view.state === 'not-joined' && panels}
-	<FleetJoinPanels
+{:else if view.state === 'not-joined'}
+	<FleetStart
 		{view}
 		{pairing}
 		{busy}
@@ -122,94 +136,22 @@
 		onchange={(v) => (fresh = v)}
 		{problems}
 	/>
-{:else if view.state === 'not-joined'}
-	<p class="mono-label">Fleet</p>
-	<h1 class="mt-2 text-[2.1rem] leading-tight">Beyond this <em class="text-gold">computer</em></h1>
-	<p class="mt-2 max-w-prose text-muted-foreground">
-		A fleet is how this ship reaches beyond this computer. Everyone has a fleet of their own on
-		Fleetyard; a company’s fleet adds its teams.
-	</p>
-
-	<div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-		<section
-			class="rounded-lg border border-gold/60 bg-card px-5 py-5 sm:px-6"
-			aria-labelledby="fleet-join-title"
-			data-testid="fleet-join-card"
-		>
-			{#if pairing}
-				<p class="mono-label">Waiting for approval</p>
-				<div class="mt-3"><FleetPairing {pairing} /></div>
-				<div class="mt-4">
-					<Button variant="outline" size="sm" disabled={busy !== null} onclick={() => act('cancel')}
-						>Cancel</Button
-					>
-				</div>
-			{:else}
-				<p class="mono-label">One step</p>
-				<h2 id="fleet-join-title" class="mt-2 text-2xl">Join a <em class="text-gold">fleet</em></h2>
-				<p class="mt-2 text-sm">
-					Sign in on the gateway and approve this ship with your passkey. If your company has a
-					fleet and you’re invited, you choose it there.
-				</p>
-				<Button
-					class="mt-4"
-					disabled={busy !== null}
-					onclick={() => act('join')}
-					data-testid="fleet-join"
-					><Anchor class="size-4" aria-hidden="true" />{busy === 'join'
-						? 'Joining…'
-						: 'Join a fleet'}</Button
-				>
-			{/if}
-			<p class="mt-4 text-xs text-muted-foreground" data-testid="fleet-through">
-				Through <span class="font-medium text-foreground">{gatewayName}</span> · {host(
-					view.gateway
-				)}. Another gateway (your own, or one for testing) is chosen under
-				<a class="underline" href="#gateways">Gateways</a> below. Every Fleet page uses the gateway set
-				here. Joining reaches nothing from outside: remote access stays off until you start it.
-			</p>
-			{@render problems()}
-		</section>
-
-		<section aria-labelledby="fleet-gives-title">
-			<h2 id="fleet-gives-title" class="mono-label">What a fleet gives this ship</h2>
-			<ul class="mt-3 grid gap-4 text-sm">
-				<li class="flex items-start gap-3">
-					<RadioTower class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-					<span
-						><span class="block font-medium">Reach this ship from anywhere</span><span
-							class="block text-muted-foreground"
-							>Your phone or another computer opens this Wheelhouse through the gateway. Off until
-							you start it.</span
-						></span
-					>
-				</li>
-				<li class="flex items-start gap-3">
-					<Cloud class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-					<span
-						><span class="block font-medium"
-							>Second mates on demand <span
-								class="ml-1 rounded border border-hair px-1.5 py-0.5 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase"
-								>Coming soon</span
-							></span
-						><span class="block text-muted-foreground"
-							>A Firstmate on a cloud machine works while this computer sleeps.</span
-						></span
-					>
-				</li>
-				<li class="flex items-start gap-3">
-					<UsersRound class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-					<span
-						><span class="block font-medium">With a company fleet, your team</span><span
-							class="block text-muted-foreground"
-							>The fleet decides what this ship may use, and says why when something is off.</span
-						></span
-					>
-				</li>
-			</ul>
-		</section>
-	</div>
-	<FleetPanel {view} onchange={(v) => (fresh = v)} />
+{:else if fleets.list && !fleets.current}
+	<FleetChoose list={fleets.list} first />
+	{@render problems()}
+{:else if fleets.list && fleets.current}
+	<FleetHome
+		{fleets}
+		{people}
+		{machines}
+		{view}
+		{knowledge}
+		{now}
+		{busy}
+		onact={act}
+		onchange={(v) => (fresh = v)}
+	/>
+	{@render overviewNotes()}
 {:else if panels}
 	<FleetOverviewPanels
 		{view}
@@ -436,6 +378,11 @@
 {/snippet}
 
 {#snippet problems()}
+	{#if fleets.error && !fleets.list}
+		<p class="mt-3 text-sm text-danger" role="alert" data-testid="fleet-fleets-error">
+			{fleets.error}
+		</p>
+	{/if}
 	{#if view?.pairing?.error}
 		<p class="mt-3 text-sm text-danger" role="alert">{view.pairing.error}</p>
 	{/if}

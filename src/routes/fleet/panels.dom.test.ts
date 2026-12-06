@@ -175,7 +175,7 @@ function show<P extends Record<string, unknown>>(
 describe('Fleet panels (experimental)', () => {
 	it('leaves Fleet → Overview as it was while the flag is off', () => {
 		setPage(false);
-		show(Overview, { membership: joined, relayGateway: null, remote: cloud() });
+		show(Overview, { membership: joined, relayGateway: null, remoteAccess: cloud() });
 		expect(q('panel-map')).toBeNull();
 		expect(q('panel-needs-you')).toBeNull();
 		expect(q('fleet-counts')).toBeNull();
@@ -185,7 +185,7 @@ describe('Fleet panels (experimental)', () => {
 
 	it('shows the overview as a map, one Needs you, counts and short lists, details folded away', () => {
 		setPage(true);
-		show(Overview, { membership: joined, relayGateway: null, remote: cloud() });
+		show(Overview, { membership: joined, relayGateway: null, remoteAccess: cloud() });
 		expect(q('fleet-title')?.textContent?.trim()).toBe('Your fleet');
 		const map = q('panel-map')!;
 		expect(
@@ -220,7 +220,7 @@ describe('Fleet panels (experimental)', () => {
 			expect((q(id) as HTMLDetailsElement).open, id).toBe(false);
 	});
 
-	it('draws a ship not in a fleet as a link not made yet, with the one step to join', async () => {
+	it('starts a ship not in a fleet on the three steps, connecting this Mac first', async () => {
 		setPage(true);
 		const calls: unknown[] = [];
 		vi.stubGlobal(
@@ -230,9 +230,11 @@ describe('Fleet panels (experimental)', () => {
 				return new Response(JSON.stringify({ view: notJoined }));
 			})
 		);
-		show(Overview, { membership: notJoined, relayGateway: null, remote: cloud() });
+		show(Overview, { membership: notJoined, relayGateway: null, remoteAccess: cloud() });
 		expect(q('fleet-title')?.textContent?.trim()).toBe('Beyond this computer');
-		expect(q('panel-map')?.getAttribute('data-off')).toBe('true');
+		const steps = [...q('fleet-rail')!.querySelectorAll('li')];
+		expect(steps.map((li) => li.getAttribute('data-state'))).toEqual(['current', 'next', 'next']);
+		expect(steps[0].textContent).toContain('Connect this Mac');
 		expect((q('fleet-details-gateways') as HTMLDetailsElement).open).toBe(false);
 		(q('fleet-join') as HTMLButtonElement).click();
 		await vi.waitFor(() => expect(calls).toEqual([{ action: 'join' }]));

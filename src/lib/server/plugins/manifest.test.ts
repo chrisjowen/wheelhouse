@@ -551,7 +551,7 @@ describe('a manifest’s capabilities', () => {
 
 	it('refuses one Wheelhouse does not know, a duplicate, or something not a list', () => {
 		expect(error(withCapabilities(['write']))).toBe(
-			'wheelhouse.capabilities[0] must be one of feedback'
+			'wheelhouse.capabilities[0] must be one of feedback, cloud'
 		);
 		expect(error(withCapabilities(['feedback', 'feedback']))).toBe(
 			'it declares capability "feedback" twice'

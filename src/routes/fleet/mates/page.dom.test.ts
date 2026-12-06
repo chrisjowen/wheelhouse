@@ -265,7 +265,9 @@ describe('Fleet → Overview’s Second mates card', () => {
 		};
 		app = mount(Overview, {
 			target: document.body,
-			props: { data: { membership: company(true), relayGateway: null, remote: null } } as never
+			props: {
+				data: { membership: company(true), relayGateway: null, remoteAccess: null }
+			} as never
 		});
 		flushSync();
 		const card = q('fleet-card-mates');
@@ -280,7 +282,9 @@ describe('Fleet → Overview’s Second mates card', () => {
 			live.fleet = { ...fleetOf([]), secondMates: [mate('harbourmaster')] };
 			app = mount(Overview, {
 				target: document.body,
-				props: { data: { membership: company(on), relayGateway: null, remote: null } } as never
+				props: {
+					data: { membership: company(on), relayGateway: null, remoteAccess: null }
+				} as never
 			});
 			flushSync();
 			const card = q('fleet-card-mates');

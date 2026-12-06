@@ -8,6 +8,7 @@ import { validPullRequestQuery, type PullRequestTabs } from '../../plugins/pullr
 import {
 	CAPABILITIES,
 	ROLES,
+	type Capability,
 	SLOT_SCOPE,
 	SLOTS,
 	type PluginPageView,
@@ -32,6 +33,8 @@ import type { HostedView } from '../../hosted';
 import { suggestedPlugins } from './suggested';
 import {
 	SUPPORTED_API_VERSIONS,
+	type CloudAnswer,
+	type CloudHost,
 	type Contribution,
 	type ExecRequest,
 	type ExecResult,
@@ -91,6 +94,8 @@ export interface RegistryHost {
 	reservedPorts?(): number[];
 	/** Where a hosted dev environment serves the ports on this computer (ProviderContext.hostedPreviews). */
 	hostedPreviews?(): HostedView | null;
+	/** The gateway's fleets API through this Mac's pairing, for the `cloud` capability (CloudHost.fleets). */
+	cloudFleets?(method: 'GET' | 'POST', path: string, body?: unknown): Promise<CloudAnswer>;
 	env?: NodeJS.ProcessEnv;
 	now?: () => number;
 }
@@ -813,7 +818,7 @@ export class PluginRegistry {
 		const controller = new AbortController();
 		const key = `${plugin.id}/${decl.id}${project ? `/${project.id}` : ''}`;
 		const ctx: ServiceContext = {
-			...this.context(scope, DEFAULT_TIMEOUT_MS * 2, this.now(), controller),
+			...this.context(scope, DEFAULT_TIMEOUT_MS * 2, this.now(), controller, plugin),
 			servicePort: async (preferred, avoid = []) =>
 				(await this.host.servicePorts?.port(
 					key,
@@ -892,6 +897,12 @@ export class PluginRegistry {
 		return homeOn === null
 			? this.host.fleet().projects.some((p) => this.enabled(config, plugin, p))
 			: isEnabled(config, plugin, '', homeOn);
+	}
+
+	/** Whether a loaded plugin's manifest asks for a capability, and it is on now. */
+	async capable(pluginId: string, capability: Capability): Promise<boolean> {
+		const plugin = this.loaded.find((p) => p.id === pluginId);
+		return !!plugin?.capabilities?.includes(capability) && (await this.isOn(pluginId));
 	}
 
 	/**
@@ -1083,7 +1094,7 @@ export class PluginRegistry {
 		);
 		const started = this.now();
 		const controller = new AbortController();
-		const ctx = this.context(scope, timeoutMs, started, controller);
+		const ctx = this.context(scope, timeoutMs, started, controller, plugin);
 
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const timeout = new Promise<Available<unknown>>((resolve) => {
@@ -1110,7 +1121,8 @@ export class PluginRegistry {
 		scope: Scope_,
 		timeoutMs: number,
 		started: number,
-		controller: AbortController
+		controller: AbortController,
+		plugin: WheelhousePlugin
 	): ProviderContext {
 		const ctx: ProviderContext = {
 			project: scope.project,
@@ -1128,9 +1140,39 @@ export class PluginRegistry {
 			reservedPorts: () => this.host.reservedPorts?.() ?? [],
 			hostedPreviews: () => this.host.hostedPreviews?.() ?? null
 		};
+		if (plugin.capabilities?.includes('cloud')) ctx.cloud = this.cloud(plugin);
 		if (ctx.project) ctx.project = structuredClone(ctx.project);
 		if (ctx.task) ctx.task = structuredClone(ctx.task);
 		return ctx;
+	}
+
+	/**
+	 * The `cloud` capability for a provider: the captain's fleets, read through this Mac's
+	 * pairing. A change is refused here: only the captain's own browser session makes one
+	 * (protocol.md §6.14), through Wheelhouse's own route, never a provider.
+	 */
+	private cloud(plugin: WheelhousePlugin): CloudHost {
+		return {
+			fleets: async (method, path, body) => {
+				if (method !== 'GET')
+					return {
+						ok: false,
+						status: 403,
+						code: 'browser_only',
+						message: `The ${plugin.name} plugin can only read here: a change to your fleets is made only by you, in Wheelhouse in your own browser.`,
+						manage: null
+					};
+				if (!this.host.cloudFleets)
+					return {
+						ok: false,
+						status: 409,
+						code: 'not_paired',
+						message: 'This Wheelhouse has no pairing to act through.',
+						manage: null
+					};
+				return this.host.cloudFleets('GET', path, body);
+			}
+		};
 	}
 
 	private root(which: Root, projectId: string | undefined, scope: Scope_) {
