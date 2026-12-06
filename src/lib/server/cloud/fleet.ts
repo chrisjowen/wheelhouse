@@ -20,7 +20,7 @@ import { writeAtomic, type CloudSettings } from './settings';
  * are off. The last answer is kept in `<config-dir>/cloud/fleet.json` (no
  * secrets: the document carries none) so both processes read it: the
  * connector's (`wheelhouse open`) asks again when the gateway sends
- * `fleet.changed`, and Settings → Fleet asks when the answer is older than
+ * `fleet.changed`, and Settings → Remote access asks when the answer is older than
  * the gateway's `refresh_after_s`. While the gateway cannot be reached the
  * last answer stays, with why. A gateway that answers 404 has no fleets (an
  * older or self-hosted one): nothing changes for it. The document is only for
@@ -83,7 +83,7 @@ type Fetched =
 /** The most of an answer read: a document is a few kilobytes. */
 const MAX_BODY = 256 * 1024;
 const TIMEOUT_MS = 10_000;
-/** How long each kind of answer is good for before Settings → Fleet asks again. */
+/** How long each kind of answer is good for before Settings → Remote access asks again. */
 const NONE_MS = 60 * 60_000;
 const REFUSED_MS = 5 * 60_000;
 const ERROR_MS = 60_000;
@@ -137,7 +137,7 @@ function parseFeature(v: unknown): FleetFeature | null {
 /**
  * A fleet document from the gateway (or this Wheelhouse's own copy), checked
  * and trimmed to what may be shown, or null when it is not one. Features it
- * does not know are kept for later readers; Settings → Fleet shows only those
+ * does not know are kept for later readers; Settings → Remote access shows only those
  * it names (FLEET_FEATURES).
  */
 export function parseFleetDocument(v: unknown): FleetDocument | null {
@@ -435,7 +435,7 @@ function reasonNote(f: FleetFeature, doc: FleetDocument): string {
 	}
 }
 
-/** The features Settings → Fleet lists, in its order, with why each is off. */
+/** The features Settings → Remote access lists, in its order, with why each is off. */
 export function fleetFeatures(doc: FleetDocument): FleetFeatureView[] {
 	const teamName = new Map(doc.me.teams.map((t) => [t.slug, t.name]));
 	return FLEET_FEATURES.flatMap(({ key, label }) => {
@@ -457,7 +457,7 @@ export function fleetFeatures(doc: FleetDocument): FleetFeatureView[] {
 	});
 }
 
-/** What Settings → Fleet shows: the pairing, and the fleet the gateway last said this ship is in. */
+/** What Settings → Remote access shows: the pairing, and the fleet the gateway last said this ship is in. */
 export function fleetView(
 	cloud: CloudView,
 	cache: FleetCache | null,

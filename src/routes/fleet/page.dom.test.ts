@@ -11,7 +11,7 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('./remotes/+page.svelte');
+const { default: Remotes } = await import('../settings/remote/+page.svelte');
 const { default: Knowledge } = await import('./knowledge/+layout.svelte');
 
 const notJoined: FleetView = {
@@ -237,7 +237,7 @@ describe('Fleet → Knowledge', () => {
 	});
 });
 
-describe('Fleet → Remotes', () => {
+describe('Settings → Remote access', () => {
 	it('is the Remotes page while the fleet allows it', () => {
 		vi.stubGlobal(
 			'fetch',

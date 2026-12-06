@@ -100,7 +100,7 @@ export type { SlotQuery };
 /** What decides where a plugin is on by default. */
 type EnableRule = Pick<
 	WheelhousePlugin,
-	'id' | 'enabledByDefault' | 'enabledWhenFile' | 'enabledWhenHomeFile'
+	'id' | 'enabledByDefault' | 'enabledWhenFile' | 'enabledWhenHomeFile' | 'perProject'
 >;
 
 /** Bundled and installed plugins the loader read, and the ones that are off or could not be loaded. */
@@ -177,6 +177,9 @@ export function checkManifest(p: WheelhousePlugin, taken: ReadonlySet<string>): 
 		}
 		if (c.slot === 'header.indicator' && ('blocks' in c.render || 'app' in c.render)) {
 			return `contribution "${c.id}": header indicators render through a panel or an element only.`;
+		}
+		if (c.slot === 'nav.section' && !('component' in c.render)) {
+			return `contribution "${c.id}": a menu section names one of Wheelhouse's own sections.`;
 		}
 		if (c.slot === 'preview.action' && !('element' in c.render)) {
 			return `contribution "${c.id}": preview actions render through an element only.`;
@@ -412,6 +415,7 @@ export class PluginRegistry {
 				capabilities: reason ? [] : [...(p.capabilities ?? [])],
 				provides: reason ? [] : (p.provides ?? []).map((r) => r.role),
 				enabledByDefault: p.enabledByDefault ?? false,
+				perProject: p.perProject ?? true,
 				enabledWhenFile: p.enabledWhenFile ?? null,
 				enabledWhenHomeFile: p.enabledWhenHomeFile ?? null,
 				description: from?.description ?? null,
@@ -490,7 +494,8 @@ export class PluginRegistry {
 			const scope = this.pluginScope(plugin, q, where);
 			if (!scope) continue;
 			for (const c of plugin.contributions) {
-				if (SLOT_SCOPE[c.slot] !== q.scope) continue;
+				// A menu section is drawn from Wheelhouse's own pages (navSections), never fetched.
+				if (SLOT_SCOPE[c.slot] !== q.scope || c.slot === 'nav.section') continue;
 				const provider = plugin.providers.find((p) => p.id === c.provider)!;
 				jobs.push(this.fill(plugin, c, provider, scope));
 			}
@@ -862,10 +867,49 @@ export class PluginRegistry {
 		return plugin.enabledByDefault ?? false;
 	}
 
-	/** For a plugin that names a home file, whether the Firstmate home has it; else null. */
+	/**
+	 * For a plugin on or off for the whole of Wheelhouse at once, its default:
+	 * whether the Firstmate home has the file it names, or, with one switch for
+	 * everything (perProject false), enabledByDefault. Else null: it is on
+	 * project by project.
+	 */
 	private homeDefault(plugin: EnableRule): boolean | null {
-		if (plugin.enabledWhenHomeFile === undefined) return null;
-		return this.homeHas(plugin.enabledWhenHomeFile);
+		if (plugin.enabledWhenHomeFile !== undefined) return this.homeHas(plugin.enabledWhenHomeFile);
+		if (plugin.perProject === false) return plugin.enabledByDefault ?? false;
+		return null;
+	}
+
+	/**
+	 * Whether a loaded plugin is on for the whole of Wheelhouse (as its fleet
+	 * slots are): for what Wheelhouse itself hides or shows with a built-in
+	 * plugin, such as Fleet.
+	 */
+	async isOn(pluginId: string): Promise<boolean> {
+		const plugin = this.loaded.find((p) => p.id === pluginId);
+		if (!plugin) return false;
+		const { config } = await this.config();
+		const homeOn = this.homeDefault(plugin);
+		return homeOn === null
+			? this.host.fleet().projects.some((p) => this.enabled(config, plugin, p))
+			: isEnabled(config, plugin, '', homeOn);
+	}
+
+	/**
+	 * The menu sections (nav.section) of the plugins bundled with Wheelhouse
+	 * that are on now, as the names of Wheelhouse's own sections they draw
+	 * (lib/nav.ts PLUGIN_SECTIONS), in load order. Nothing is fetched for them:
+	 * the menu shows on every page, so it never waits on a provider.
+	 */
+	async navSections(): Promise<string[]> {
+		const out: string[] = [];
+		for (const plugin of this.loaded) {
+			const status = this.statuses.find((s) => s.id === plugin.id && s.state === 'loaded');
+			if (status?.source !== 'builtin') continue;
+			const sections = plugin.contributions.filter((c) => c.slot === 'nav.section');
+			if (!sections.length || !(await this.isOn(plugin.id))) continue;
+			for (const c of sections) if ('component' in c.render) out.push(c.render.component);
+		}
+		return out;
 	}
 
 	/**
@@ -883,7 +927,8 @@ export class PluginRegistry {
 			id,
 			enabledByDefault: status.enabledByDefault,
 			enabledWhenFile: status.enabledWhenFile ?? undefined,
-			enabledWhenHomeFile: status.enabledWhenHomeFile ?? undefined
+			enabledWhenHomeFile: status.enabledWhenHomeFile ?? undefined,
+			perProject: status.perProject
 		};
 		const own = config.plugins[id];
 		const homeOn = this.homeDefault(rule);
@@ -892,7 +937,8 @@ export class PluginRegistry {
 			plugin: status,
 			enabled: own?.enabled ?? null,
 			on: own?.enabled ?? homeOn ?? rule.enabledByDefault ?? false,
-			projects: this.host.fleet().projects.map((p) => ({
+			// One switch for the whole of Wheelhouse: no project has a say.
+			projects: (rule.perProject === false ? [] : this.host.fleet().projects).map((p) => ({
 				id: p.id,
 				name: p.name,
 				enabled: own?.projects?.[p.id] ?? null,

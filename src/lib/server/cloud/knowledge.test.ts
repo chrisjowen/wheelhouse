@@ -395,7 +395,7 @@ describe('through the connector', () => {
 		await gw.stop();
 	});
 
-	const start = async () => {
+	const start = async (switchedOn?: () => Promise<boolean>) => {
 		const next = gw.nextSocket();
 		service = new CloudService({
 			settings,
@@ -404,7 +404,7 @@ describe('through the connector', () => {
 			previewPorts: async () => new Set(),
 			log: (l) => logs.push(l),
 			pollMs: 50,
-			knowledge: { command: bridge, registrar: fakeClaude(env, calls) }
+			knowledge: { command: bridge, registrar: fakeClaude(env, calls), switchedOn }
 		});
 		await service.start();
 		return next;
@@ -456,6 +456,20 @@ describe('through the connector', () => {
 		await service.start();
 		await next;
 		expect(gw.connects[0].features).not.toContain('knowledge');
+	});
+
+	it('removes every team’s server while Fleet is off, and brings them back when it is on', async () => {
+		gw.knowledge = () => [knowledgeGrant(gw.origin, 'payments', TOKEN)];
+		let fleet = true;
+		await start(async () => fleet);
+		await until(async () => (await store().read()).registration?.servers.length === 1);
+		fleet = false;
+		await until(async () => (await store().read()).registration?.servers.length === 0);
+		// The access itself is kept: only the servers go.
+		expect(await store().token('payments')).toBe(TOKEN);
+		fleet = true;
+		await until(async () => (await store().read()).registration?.servers.length === 1);
+		expect(calls.map((c) => c[1])).toEqual(['add-json', 'remove', 'add-json']);
 	});
 
 	it('forgets every team and its server once this ship is unpaired', async () => {

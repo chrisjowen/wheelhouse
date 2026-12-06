@@ -1,11 +1,11 @@
 import { json, type Handle, type ServerInit } from '@sveltejs/kit';
-import { getRuntime } from '$lib/server/runtime';
+import { fleetOn, getRuntime } from '$lib/server/runtime';
 import { cleanUploads, uploadsDir } from '$lib/server/uploads';
 import { oldTaskLink } from '$lib/server/oldlinks';
 import { acceptedHost, isMutating, refuseMutation, servedOrigin } from '$lib/server/session';
 import { opensSetup } from '$lib/server/setup/redirect';
 import { cloudSignInPending } from '$lib/server/setup/cloud';
-import { featureForPath, featureSettings, fleetMoved } from '$lib/server/features';
+import { featureForPath, featureSettings, fleetApi, fleetMoved } from '$lib/server/features';
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
 import { agentDecision } from '$lib/server/agentauth';
@@ -44,6 +44,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	const fleetPage = fleetMoved(event.url);
 	if (fleetPage) return new Response(null, { status: 307, headers: { location: fleetPage } });
+	if (fleetApi(event.url.pathname) && !(await fleetOn())) {
+		return Response.json(
+			{ message: 'Fleet is off. Turn it on in Settings → Plugins → Fleet.' },
+			{ status: 404 }
+		);
+	}
 	const moved = oldTaskLink(event);
 	if (moved) return new Response(null, { status: 307, headers: { location: moved } });
 	// No Firstmate yet, or a cloud machine's agent not signed in yet: a page opens the setup wizard instead.

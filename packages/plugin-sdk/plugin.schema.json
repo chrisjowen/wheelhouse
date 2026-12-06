@@ -56,6 +56,10 @@
 				"enabledByDefault": { "type": "boolean" },
 				"enabledWhenFile": { "type": "string" },
 				"enabledWhenHomeFile": { "type": "string" },
+				"perProject": {
+					"description": "False for one switch for the whole of Wheelhouse, never one per project.",
+					"type": "boolean"
+				},
 				"contributions": {
 					"type": "array",
 					"items": {
@@ -74,6 +78,7 @@
 									"home.card",
 									"header.indicator",
 									"nav.page",
+									"nav.section",
 									"preview.action"
 								]
 							},

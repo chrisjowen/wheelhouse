@@ -4,8 +4,8 @@
 	<div class="surface px-5 py-6 sm:px-8 sm:py-8">
 		<h1 class="text-2xl">Gateway settings moved</h1>
 		<p class="mt-2 text-sm text-muted-foreground">
-			The gateway and this ship's pairing are now in <a class="underline" href="/settings/fleet"
-				>Settings → Fleet</a
+			The gateway and this ship's pairing are now in <a class="underline" href="/settings/remote"
+				>Settings → Remote access</a
 			>.
 		</p>
 	</div>

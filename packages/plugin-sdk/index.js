@@ -18,6 +18,7 @@ export const SLOTS = Object.freeze([
 	'home.card',
 	'header.indicator',
 	'nav.page',
+	'nav.section',
 	'preview.action'
 ]);
 

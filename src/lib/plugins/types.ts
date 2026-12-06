@@ -17,6 +17,7 @@ export const SLOTS = [
 	'home.card',
 	'header.indicator',
 	'nav.page',
+	'nav.section',
 	'preview.action'
 ] as const;
 
@@ -78,6 +79,9 @@ export const SLOT_SCOPE: Record<Slot, Scope> = {
 	'home.card': 'fleet',
 	'header.indicator': 'fleet',
 	'nav.page': 'fleet',
+	// A menu section with pages of its own (Fleet's): only a plugin bundled with Wheelhouse, whose
+	// render names one of Wheelhouse's own sections (lib/nav.ts PLUGIN_SECTIONS).
+	'nav.section': 'fleet',
 	// One entry for every preview: what it acts on is handed to its element (PreviewContext).
 	'preview.action': 'fleet'
 };
@@ -209,6 +213,8 @@ export interface PluginStatus {
 	/** The parts of Wheelhouse it can take over (see ROLES). */
 	provides: Role[];
 	enabledByDefault: boolean;
+	/** False for a plugin with one switch for the whole of Wheelhouse, never one per project. */
+	perProject?: boolean;
 	/** On by default only for projects whose clone has this file. */
 	enabledWhenFile: string | null;
 	/** On by default, everywhere, only while the Firstmate home has this file. */

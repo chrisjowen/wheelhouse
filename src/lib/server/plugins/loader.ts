@@ -122,6 +122,7 @@ function status(
 		capabilities: m ? [...m.wheelhouse.capabilities] : [],
 		provides: m ? m.wheelhouse.provides.map((p) => p.role) : [],
 		enabledByDefault: m?.wheelhouse.enabledByDefault ?? false,
+		perProject: m?.wheelhouse.perProject ?? true,
 		enabledWhenFile: m?.wheelhouse.enabledWhenFile ?? null,
 		enabledWhenHomeFile: m?.wheelhouse.enabledWhenHomeFile ?? null,
 		description: m?.description ?? null,

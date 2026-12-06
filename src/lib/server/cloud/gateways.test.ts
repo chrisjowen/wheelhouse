@@ -9,7 +9,7 @@ import { keepDevice } from './pairing';
 import { newDeviceKey } from './protocol';
 import { CloudSettings, FIRST_GATEWAY_ID } from './settings';
 
-/** The gateways saved on Settings → Fleet, each with its own pairing and key. */
+/** The gateways saved on Settings → Remote access, each with its own pairing and key. */
 
 let dir: string;
 let settings: CloudSettings;

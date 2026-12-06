@@ -42,7 +42,7 @@ import {
  * leaves the socket to it.
  *
  * When the gateway says this ship's fleet changed (`fleet.changed`, §6.11),
- * it asks for the fleet document again and keeps it for Settings → Fleet.
+ * it asks for the fleet document again and keeps it for Settings → Remote access.
  *
  * With `knowledge` given, the connector asks for its teams' knowledge access
  * (§6.13): it keeps each `knowledge.access` set (knowledge.ts), registers
@@ -80,8 +80,16 @@ export interface CloudServiceOptions {
 	 * Knowledge access (§6.13): the command Claude Code runs for a team's
 	 * Docket (`wheelhouse knowledge mcp <team>`), and how it is registered
 	 * (`claude` on PATH by default). Without it the connector never asks for it.
+	 * `switchedOn`: whether the Fleet plugin, which brings the team's knowledge,
+	 * is on (plugins/fleet.ts); while it is off no team's server stays
+	 * registered, and they come back when it is turned on again.
 	 */
-	knowledge?: { command: BridgeCommand; registrar?: RegistrarDeps; store?: KnowledgeStore };
+	knowledge?: {
+		command: BridgeCommand;
+		registrar?: RegistrarDeps;
+		store?: KnowledgeStore;
+		switchedOn?: () => Promise<boolean>;
+	};
 }
 
 const POLL_MS = 3_000;
@@ -128,6 +136,8 @@ export class CloudService {
 	/** The bridge's last ask for fresh tokens that was passed on, and when one last was. */
 	private refreshHandled: number | null = null;
 	private refreshSentAt = 0;
+	/** Whether the Fleet plugin was on at the last look (null before the first). */
+	private knowledgeOn: boolean | null = null;
 
 	constructor(private opts: CloudServiceOptions) {
 		this.pid = opts.pid ?? process.pid;
@@ -211,6 +221,7 @@ export class CloudService {
 		const { settings } = await this.opts.settings.read();
 		this.enabled = settings.enabled && (settings.started || this.opts.startedOnly === false);
 		if (!settings.device) await this.forgetKnowledge();
+		await this.followFleetSwitch();
 		const device = this.enabled ? settings.device : null;
 		if (!device || this.halted) {
 			if (this.connector) {
@@ -427,7 +438,18 @@ export class CloudService {
 		}
 	}
 
-	/** Claude Code's servers made to match the teams kept now. */
+	/** Fleet turned off or on again: its teams' servers go, or come back. */
+	private async followFleetSwitch(): Promise<void> {
+		const switchedOn = this.opts.knowledge?.switchedOn;
+		if (!switchedOn || !this.knowledge) return;
+		const on = await switchedOn().catch(() => true);
+		const was = this.knowledgeOn;
+		this.knowledgeOn = on;
+		if (was !== null && was !== on) this.registerKnowledge();
+		else if (was === null && !on) this.registerKnowledge();
+	}
+
+	/** Claude Code's servers made to match the teams kept now (none while Fleet is off). */
 	private registerKnowledge(): void {
 		const k = this.opts.knowledge;
 		const store = this.knowledge;
@@ -435,8 +457,10 @@ export class CloudService {
 		this.registering = this.registering
 			.then(async () => {
 				const r = await store.read();
+				const on =
+					this.knowledgeOn ?? (k.switchedOn ? await k.switchedOn().catch(() => true) : true);
 				const result = await registerWithClaude(
-					r.grants,
+					on ? r.grants : [],
 					k.command,
 					r.registration?.servers ?? [],
 					k.registrar ?? { claude: which('claude', process.env.PATH) }

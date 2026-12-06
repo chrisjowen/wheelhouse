@@ -13,7 +13,7 @@ import { gatewayOrigin, type CloudSettings } from './settings';
  * made here, a code the captain types on the gateway's own pair page and the
  * fingerprint they pick there; once approved, the machine is kept and
  * started. Stop cancels a pairing and turns remote access off. Join on
- * Settings → Fleet starts the same pairing but keeps remote access off: the
+ * Settings → Remote access starts the same pairing but keeps remote access off: the
  * ship joins its fleet, and remote access waits for Start. The device key
  * never leaves this process except into its store.
  */
@@ -146,7 +146,7 @@ export class RemoteStarter {
 
 	/**
 	 * At boot: the pairing `cloud/settings.json` asks for (started, never
-	 * paired), in the background; a failure shows on Settings → Fleet and
+	 * paired), in the background; a failure shows on Settings → Remote access and
 	 * never stops Wheelhouse.
 	 */
 	async resume(): Promise<void> {

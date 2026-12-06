@@ -2,9 +2,9 @@
  * The main sections, in the left menu (and across the header on a narrow screen, where
  * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
  * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
- * (every task's report, the prototypes and the library), Fleet (everything beyond this computer, with its own pages under it: Overview, Remotes,
- * Second mates, Events), Health (what is running now, and Soundings' health check), the Logbook
- * and Plugins
+ * (every task's report, the prototypes and the library), Fleet (the Fleet plugin's menu
+ * section, while it is on: everything beyond this computer, with its own pages under it),
+ * Health (what is running now, and Soundings' health check), the Logbook and Plugins
  * (finding plugins in the registries to install), then each plugin's own page (a
  * nav.page entry). Each section's own pages sit in a row at its top, so the menu lists only
  * the sections, but for Fleet, whose pages are listed under it.
@@ -51,11 +51,11 @@ export interface SubSection {
 /**
  * Fleet's own pages, each one its own page under Fleet in the menu: the Overview, where this
  * ship joins a fleet through its gateway, then the pages that reach through that gateway,
- * locked until it has joined.
+ * locked until it has joined. Remote access is not one of them: it is Wheelhouse's own, in
+ * Settings → Remote access, and works whether or not Fleet is on.
  */
 export const FLEET_PAGES = [
 	{ href: '/fleet', label: 'Overview', needsGateway: false, soon: false },
-	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: true, soon: false },
 	{ href: '/fleet/mates', label: 'Second mates', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
 	// Coming soon (lib/fleet.ts FLEET_COMING_SOON): listed, and its page says so.
@@ -91,15 +91,38 @@ export const LOGBOOK_ROW = [
 /** The Logbook's pages: the session and headroom pages. */
 const LOGBOOK = ['/headroom', '/time', '/decisions'];
 
+/**
+ * The menu sections a plugin bundled with Wheelhouse can add (its nav.section names one):
+ * each drawn from Wheelhouse's own pages, where a built-in section would be.
+ */
+export const PLUGIN_SECTIONS: Record<
+	string,
+	(pathname: string, fleetJoined: boolean) => Section & { key: SectionKey }
+> = {
+	// Fleet gathers what reaches beyond this computer, each its own page in the menu under it.
+	'fleet/menu': (pathname, fleetJoined) => ({
+		href: '/fleet',
+		label: 'Fleet',
+		key: 'fleet',
+		on: pathname === '/fleet' || pathname.startsWith('/fleet/'),
+		children: fleetPages(pathname, fleetJoined)
+	})
+};
+
 export function mainSections(
 	pathname: string,
 	pluginPages: { href: string; label: string; icon?: string; badge?: number | null }[] = [],
 	/** How many crew discussions are open. */
 	discussions = 0,
 	/** This ship has joined a fleet through a gateway, which Fleet's other pages reach through. */
-	fleetJoined = false
+	fleetJoined = false,
+	/** The menu sections of the bundled plugins that are on (PLUGIN_SECTIONS names). */
+	pluginSections: string[] = []
 ): Section[] {
 	const under = (p: string) => pathname.startsWith(`${p}/`);
+	const fleet = pluginSections.includes('fleet/menu')
+		? PLUGIN_SECTIONS['fleet/menu'](pathname, fleetJoined)
+		: null;
 	const built: Section[] = [
 		{ href: '/', label: 'Firstmate', key: 'firstmate', on: pathname === '/' },
 		...(discussions || pathname === '/crew'
@@ -125,15 +148,8 @@ export function mainSections(
 			on:
 				pathname === '/documents' || under('/records') || under('/library') || under('/prototypes')
 		},
-		// Fleet gathers Remotes, Events and the rest of what reaches beyond this computer, each
-		// its own page in the menu under it.
-		{
-			href: '/fleet',
-			label: 'Fleet',
-			key: 'fleet',
-			on: pathname === '/fleet' || under('/fleet'),
-			children: fleetPages(pathname, fleetJoined)
-		},
+		// The Fleet plugin's section, while it is on.
+		...(fleet ? [fleet] : []),
 		// What is running on this computer now, and Soundings' health check of it and of Wheelhouse.
 		{ href: '/health', label: 'Health', key: 'health', on: pathname === '/health' },
 		{ href: '/headroom', label: 'Logbook', key: 'logbook', on: LOGBOOK.includes(pathname) },

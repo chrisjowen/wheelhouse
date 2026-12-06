@@ -19,6 +19,7 @@ export type Slot =
 	| 'home.card'
 	| 'header.indicator'
 	| 'nav.page'
+	| 'nav.section'
 	| 'preview.action';
 
 /** What a provider's call is about: the whole fleet, one project, or one task. */

@@ -35,7 +35,7 @@ describe('the Fleet area', () => {
 	});
 
 	it('points a page that reaches through the gateway back to the Overview until this ship has joined', () => {
-		for (const path of ['/fleet/remotes', '/fleet/mates', '/fleet/events']) {
+		for (const path of ['/fleet/mates', '/fleet/events']) {
 			show(path, false);
 			expect(q('child'), path).toBeNull();
 			expect(q('fleet-locked')!.querySelector('a')!.getAttribute('href')).toBe('/fleet');

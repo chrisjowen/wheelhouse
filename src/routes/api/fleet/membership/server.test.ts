@@ -11,7 +11,7 @@ import { CloudSettings } from '$lib/server/cloud/settings';
 import { remoteStarter } from '$lib/server/cloud/starter';
 
 /**
- * GET and POST /api/fleet/membership, as Settings → Fleet calls them, on a
+ * GET and POST /api/fleet/membership, as Settings → Remote access calls them, on a
  * temporary config directory (no Keychain) and a gateway on loopback. Origin,
  * the session token and captain-only are hooks.server.ts's, tested with it.
  */

@@ -77,6 +77,7 @@ export const WHEELHOUSE_FIELDS = [
 	'enabledByDefault',
 	'enabledWhenFile',
 	'enabledWhenHomeFile',
+	'perProject',
 	'contributions',
 	'services',
 	'settings',
@@ -151,6 +152,8 @@ export interface PluginManifest {
 		enabledByDefault?: boolean;
 		enabledWhenFile?: string;
 		enabledWhenHomeFile?: string;
+		/** False: one switch for the whole of Wheelhouse, never one per project. */
+		perProject?: boolean;
 		/** `icon`: a nav.page's menu icon, an image file relative to the plugin root. */
 		contributions: { id: string; slot: Slot; icon?: string }[];
 		services: { id: string; scope: 'fleet' | 'project' }[];
@@ -259,6 +262,12 @@ function wheelhouse(v: unknown): PluginManifest['wheelhouse'] {
 			throw new Invalid('wheelhouse.enabledByDefault must be true or false');
 		}
 		w.enabledByDefault = v.enabledByDefault;
+	}
+	if (v.perProject !== undefined) {
+		if (typeof v.perProject !== 'boolean') {
+			throw new Invalid('wheelhouse.perProject must be true or false');
+		}
+		w.perProject = v.perProject;
 	}
 	for (const k of ['enabledWhenFile', 'enabledWhenHomeFile'] as const) {
 		if (v[k] === undefined) continue;
@@ -566,6 +575,12 @@ export function fromExport(
 		if (typeof c.title !== 'string' || typeof c.provider !== 'string') {
 			return bad(`contribution "${c.id}" needs a title and a provider.`);
 		}
+		const slot = m.wheelhouse.contributions.find((d) => d.id === c.id)?.slot;
+		if (slot === 'nav.section' && !o.panels) {
+			return bad(
+				`contribution "${c.id}" is a menu section, which only a plugin bundled with Wheelhouse can add.`
+			);
+		}
 		if ('component' in c.render && !o.panels) {
 			return bad(
 				`contribution "${c.id}" names a compiled-in panel; an installed plugin draws with blocks or a custom element.`
@@ -674,6 +689,8 @@ export function fromExport(
 	delete plugin.enabledByDefault;
 	delete plugin.enabledWhenFile;
 	delete plugin.enabledWhenHomeFile;
+	delete plugin.perProject;
+	if (m.wheelhouse.perProject !== undefined) plugin.perProject = m.wheelhouse.perProject;
 	if (m.wheelhouse.enabledByDefault !== undefined) {
 		plugin.enabledByDefault = m.wheelhouse.enabledByDefault;
 	}

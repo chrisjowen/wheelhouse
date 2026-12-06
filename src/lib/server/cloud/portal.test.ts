@@ -177,7 +177,8 @@ describe('signed reads', () => {
 		expect(got).toEqual({
 			ok: false,
 			status: 401,
-			message: 'Fleetyard no longer knows this ship. Join the fleet again in Settings → Fleet.'
+			message:
+				'Fleetyard no longer knows this ship. Pair this ship again in Settings → Remote access.'
 		});
 	});
 

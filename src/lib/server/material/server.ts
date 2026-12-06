@@ -5,6 +5,7 @@ import type { FirstmateInstall } from '../firstmate/install';
 import { cloudSettings } from '../cloud/local';
 import { readKnowledgeRule } from '../cloud/knowledge-setup';
 import { defaultConfigDir } from '../plugins/config';
+import { fleetSwitchedOn } from '../plugins/fleet';
 import type { PluginRegistry } from '../plugins/registry';
 import { HOOK_RECORD, sessionScope } from '../sessions/firstmate';
 import { defaultStateDir } from '../store/store';
@@ -59,8 +60,12 @@ export function serverHarness(env: NodeJS.ProcessEnv): Harness {
 	}
 }
 
-/** What the material says about team knowledge now; nothing when it cannot be read. */
-function knowledgeOf(env: NodeJS.ProcessEnv) {
+/**
+ * What the material says about team knowledge now; nothing when it cannot be
+ * read, or while the Fleet plugin, which brings the team's knowledge, is off.
+ */
+async function knowledgeOf(env: NodeJS.ProcessEnv) {
+	if (!(await fleetSwitchedOn(env).catch(() => true))) return null;
 	return readKnowledgeRule(cloudSettings(env)).catch(() => null);
 }
 

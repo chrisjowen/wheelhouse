@@ -25,7 +25,7 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('./remotes/+page.svelte');
+const { default: Remotes } = await import('../settings/remote/+page.svelte');
 const { default: SecondMates } = await import('../second-mates/+page.svelte');
 const { default: Mate } = await import('../second-mates/[id]/+page.svelte');
 const { default: Events } = await import('./events/+page.svelte');

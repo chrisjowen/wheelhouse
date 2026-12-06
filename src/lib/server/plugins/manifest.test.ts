@@ -340,6 +340,29 @@ describe('a server entry checked against its manifest', () => {
 			/drawn by a custom element, but the manifest names no ui bundle/
 		);
 	});
+
+	it('lets only a plugin bundled with Wheelhouse add a menu section', () => {
+		const m = manifest(
+			edit((x) => {
+				(x.wheelhouse.contributions as { id: string; slot: string }[])[1].slot = 'nav.section';
+			})
+		);
+		const x = exported();
+		Object.assign(x.contributions[1], { slot: 'nav.section', render: { component: 'acme/menu' } });
+		const installed = fromExport(m, { default: x });
+		expect(installed.ok ? null : installed.error).toMatch(/is a menu section/);
+		expect(fromExport(m, { default: x }, { panels: true })).toMatchObject({ ok: true });
+	});
+
+	it('reads one switch for the whole of Wheelhouse, and refuses anything but true or false', () => {
+		const whole = manifest(edit((x) => Object.assign(x.wheelhouse, { perProject: false })));
+		expect(whole.wheelhouse.perProject).toBe(false);
+		const r = fromExport(whole, { default: exported() });
+		expect(r.ok && r.plugin.perProject).toBe(false);
+		expect(error(edit((x) => Object.assign(x.wheelhouse, { perProject: 'no' })))).toMatch(
+			/perProject must be true or false/
+		);
+	});
 });
 
 describe('a manifest’s MCP servers', () => {

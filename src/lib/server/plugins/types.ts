@@ -46,6 +46,12 @@ export interface WheelhousePlugin {
 	 * Firstmate itself rather than one project. The captain's plugins file still wins.
 	 */
 	enabledWhenHomeFile?: string;
+	/**
+	 * False for a plugin about the whole of Wheelhouse rather than any project
+	 * (Fleet): one switch, on by enabledByDefault, for the fleet and every
+	 * project alike; the captain's plugins file turns it off with `enabled`.
+	 */
+	perProject?: boolean;
 	providers: Provider[];
 	contributions: Contribution[];
 	/** Local services the plugin's pages link to, which Wheelhouse can start on request. */

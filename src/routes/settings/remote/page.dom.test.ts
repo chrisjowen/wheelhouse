@@ -5,7 +5,7 @@ import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'session-token' },
-		url: new URL('http://127.0.0.1:4310/fleet/remotes')
+		url: new URL('http://127.0.0.1:4310/settings/remote')
 	}
 }));
 
@@ -90,7 +90,7 @@ const show = (v: CloudView) => {
 	flushSync();
 };
 
-describe('Fleet → Remotes', () => {
+describe('Settings → Remote access', () => {
 	it('through the gateway, says it is already remote and links to the gateway, without the controls', () => {
 		app = mount(Page, {
 			target: document.body,

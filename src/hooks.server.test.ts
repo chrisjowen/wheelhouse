@@ -193,12 +193,11 @@ describe('Fleet routes', () => {
 			for (const route of [
 				'/fleet/events',
 				'/api/wh-events',
-				'/fleet/remotes',
 				'/api/cloud',
 				'/api/events',
 				'/api/fleet',
 				'/settings/experimental',
-				'/settings/fleet',
+				'/settings/remote',
 				'/settings/gateway',
 				'/settings/cloud',
 				'/api/fleet/membership'
@@ -238,10 +237,12 @@ describe('the Fleet area', () => {
 
 	it('opens, and the pages that moved go into it, query and all', async () => {
 		expect(await status('/fleet')).toBe(200);
-		expect(await status('/fleet/remotes')).toBe(200);
-		const moved = await request(HOST, { path: '/remotes?from=menu' });
-		expect(moved.status).toBe(307);
-		expect(moved.headers.get('location')).toBe('/fleet/remotes?from=menu');
+		// Remote access and the pairing are Wheelhouse's own, in Settings → Remote access.
+		for (const from of ['/remotes', '/fleet/remotes', '/settings/fleet']) {
+			const moved = await request(HOST, { path: `${from}?from=menu` });
+			expect(moved.status, from).toBe(307);
+			expect(moved.headers.get('location'), from).toBe('/settings/remote?from=menu');
+		}
 		for (const [from, to] of [
 			['/events', '/fleet/events'],
 			['/settings/events', '/fleet/events'],
@@ -253,7 +254,7 @@ describe('the Fleet area', () => {
 		}
 		// The APIs it uses stay where they are.
 		expect(await status('/api/fleet/membership')).toBe(200);
-		expect(await status('/settings/fleet')).toBe(200);
+		expect(await status('/settings/remote')).toBe(200);
 	});
 });
 
