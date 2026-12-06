@@ -1,8 +1,19 @@
 # Events and reminders
 
-Events is part of **Fleet**, which is always on (**Fleet → Events**, `/fleet/events`).
+Events is part of the **Fleet** plugin (**Fleet → Events**, `/fleet/events`; `/events` and `/settings/events` go there).
 
-**Coming soon:** for now **Fleet → Events** (`/fleet/events`) says Events is coming soon, and the rest of this guide describes what it will offer. When enabled, open **Fleet → Events** (`/fleet/events`; `/events` and `/settings/events` go there) to configure reminders, review the Feed, and manage Rules and Sources. The first release supports local reminders; GitHub sources, provider webhooks, Fleetyard deliveries, scheduled captain messages and waking a stopped machine come later.
+## The fleet's events
+
+**Fleet → Events** shows the events of the fleet you're looking at, from Fleetyard through this Mac's pairing (wheelhouse-cloud `docs/protocol.md` §6.14):
+
+- **Feed**: the latest events that came into the fleet, each with its source, when, and what Fleetyard did with it (taken, held back, over a limit, a repeat, a bad signature). Never what an event carried.
+- **Who gets what**: for each of the fleet's sources, where its events reach you: **My Firstmate**, **Morning brief**, or **Not me**. Your routes are yours alone; everyone in the fleet sets their own. A change is made from your own browser only, never by Firstmate or a crew.
+
+The sources themselves, and their secrets, are set by an owner or admin of the fleet on Fleetyard, in the fleet's **Permissions** (**Sources on Fleetyard ↗**). Fleetyard takes events in and checks them today, but doesn't pass them on to ships yet: until it does, the page says so and keeps your routes for then. An event never makes Firstmate act by itself.
+
+## Local reminders (coming soon)
+
+The rest of this guide describes local reminders and the Firstmate events connection, which are not offered on the page yet.
 
 The **Feed** shows upcoming reminders and the events they produced. Set a reminder with your own text, a time zone and one of these rules:
 

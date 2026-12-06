@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { SESSION_HEADER } from '$lib/client/messages';
 	import { currentFleet } from '$lib/client/live.svelte';
@@ -19,10 +19,17 @@
 
 	/**
 	 * Add a second mate: on a new Fleetyard machine of its own, or on one of the captain's own
-	 * hosts over SSH. A page of its own (/second-mates/add), or `embedded` in Fleet → Second
-	 * mates, under that page's own heading, where the new mate's card appears above it.
+	 * hosts over SSH. `embedded` under a page's own heading. With `forFleet`, it is Fleet → New
+	 * cloud machine: a machine of its own only, launched for that fleet as its cloud policy on
+	 * Fleetyard allows, ephemeral (deleted once idle) unless the captain says otherwise.
 	 */
-	let { embedded = false }: { embedded?: boolean } = $props();
+	let {
+		embedded = false,
+		forFleet = null
+	}: {
+		embedded?: boolean;
+		forFleet?: { slug: string; name: string; ephemeralDefault: boolean } | null;
+	} = $props();
 
 	const FLEETYARD_SIGN_IN_COPY =
 		'The gateway opens its own sign-in page. Sign in with GitHub, then approve this Wheelhouse computer with your passkey. Wheelhouse never asks you to paste a key or token.';
@@ -103,6 +110,7 @@
 	let syncVault = $state<string[]>([]);
 	let machineSize = $state<(typeof MATE_MACHINE_SIZES)[number]['id']>('small');
 	let machineRegion = $state<string>(MATE_MACHINE_REGIONS[0].id);
+	let ephemeral = $state(untrack(() => forFleet?.ephemeralDefault ?? true));
 	let launchReceipt = $state('');
 	let completed = $state(false);
 	let launchAttempt = $state<{
@@ -182,6 +190,8 @@
 			const retainedVault = data?.vaultNames ?? [];
 			data = { ...body, vaultNames: includeVault ? body.vaultNames : retainedVault };
 			if (!selectedSshKey && body.sshKeys[0]) selectedSshKey = body.sshKeys[0].id;
+			// For a fleet it is always a machine of its own: no need to ask where.
+			if (forFleet && step === 0 && body.cloud.device) step = 2;
 			if (gatewayPaired && pairTimer) {
 				clearInterval(pairTimer);
 				pairTimer = null;
@@ -391,7 +401,8 @@
 				keyId: selectedSshKey,
 				runtime: selectedRuntime.runtime,
 				requestId: machineRequestId,
-				messageRequestId
+				messageRequestId,
+				...(forFleet ? { fleet: forFleet.slug, ephemeral } : {})
 			});
 			const launch = result.launch as { state: string; phase: string; message: string | null };
 			const message = result.message as { delivery?: string; error?: string } | null;
@@ -543,11 +554,17 @@
 			<p class="mono-label mt-4">Request received</p>
 			<h2 class="mt-1 text-xl">{name} is being set up</h2>
 			<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{launchReceipt}</p>
-			{#if embedded}<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
+			{#if forFleet}<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
+					It shows under Cloud machines in Firstmates & machines.
+				</p>{:else if embedded}<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
 					Its card appears above once Firstmate has it.
 				</p>{/if}
 			<div class="mt-5 flex flex-wrap justify-center gap-3">
-				{#if !embedded}<a
+				{#if forFleet}<a
+						href="/fleet/machines"
+						class="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm text-primary-foreground"
+						>Firstmates & machines</a
+					>{:else if !embedded}<a
 						href="/second-mates"
 						class="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm text-primary-foreground"
 						>View second mates</a
@@ -588,19 +605,19 @@
 							data.cloud.gateway}</span
 					>
 				</button>
-				<button
-					class="rounded-lg border p-4 text-left transition hover:border-primary {branch === 'ssh'
-						? 'border-primary bg-primary/5'
-						: ''}"
-					onclick={() => (branch = 'ssh')}
-					aria-pressed={branch === 'ssh'}
-				>
-					<span class="font-semibold">Your own SSH host</span><span
-						class="mt-1 block text-sm text-muted-foreground"
-						>Use a host alias and an existing SSH key. Firstmate checks the host identity before
-						trusting it.</span
+				{#if !forFleet}<button
+						class="rounded-lg border p-4 text-left transition hover:border-primary {branch === 'ssh'
+							? 'border-primary bg-primary/5'
+							: ''}"
+						onclick={() => (branch = 'ssh')}
+						aria-pressed={branch === 'ssh'}
 					>
-				</button>
+						<span class="font-semibold">Your own SSH host</span><span
+							class="mt-1 block text-sm text-muted-foreground"
+							>Use a host alias and an existing SSH key. Firstmate checks the host identity before
+							trusting it.</span
+						>
+					</button>{/if}
 			</div>
 			<div class="mt-6 flex justify-end">
 				<button
@@ -828,10 +845,14 @@
 					</p>{/if}
 			</fieldset>
 			<div class="mt-6 flex justify-between">
-				<button
-					class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
-					onclick={moveBack}><ArrowLeft class="size-4" /> Back</button
-				><button
+				{#if forFleet}<a
+						href="/fleet/machines"
+						class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+						><ArrowLeft class="size-4" /> Cancel</a
+					>{:else}<button
+						class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+						onclick={moveBack}><ArrowLeft class="size-4" /> Back</button
+					>{/if}<button
 					class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm text-primary-foreground"
 					onclick={moveNext}>Continue <ArrowRight class="size-4" /></button
 				>
@@ -842,9 +863,51 @@
 			<p class="mono-label">Step 3 · Machine</p>
 			<h2 class="mt-1 text-xl">A new machine for {mateName() || 'this second mate'}</h2>
 			<p class="mt-1 text-sm text-muted-foreground">
-				The gateway launches a machine just for this second mate; nothing else runs on it. It stops
-				by itself when idle.
+				The gateway launches a machine just for this second mate; nothing else runs on it. {forFleet
+					? `It is ${forFleet.name}’s, under its cloud policy.`
+					: 'It stops by itself when idle.'}
 			</p>
+			{#if forFleet}<fieldset class="mt-5" data-testid="wizard-ephemeral">
+					<legend class="text-sm font-semibold">When it goes idle</legend>
+					<div class="mt-2 grid gap-2 sm:grid-cols-2">
+						<label
+							class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 {ephemeral
+								? 'border-primary bg-primary/5'
+								: ''}"
+							><input
+								type="radio"
+								name="machine-ephemeral"
+								value={true}
+								bind:group={ephemeral}
+								class="mt-1 accent-primary"
+							/><span
+								><strong class="block text-sm">Delete it (ephemeral)</strong><span
+									class="mt-1 block text-xs text-muted-foreground"
+									>Once its work is done and it goes idle, it is deleted with its disk, so it costs
+									nothing after.</span
+								></span
+							></label
+						>
+						<label
+							class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 {!ephemeral
+								? 'border-primary bg-primary/5'
+								: ''}"
+							><input
+								type="radio"
+								name="machine-ephemeral"
+								value={false}
+								bind:group={ephemeral}
+								class="mt-1 accent-primary"
+							/><span
+								><strong class="block text-sm">Stop it, keeping its disk</strong><span
+									class="mt-1 block text-xs text-muted-foreground"
+									>It sleeps when idle and wakes where it left off. Its disk is billed while it is
+									kept.</span
+								></span
+							></label
+						>
+					</div>
+				</fieldset>{/if}
 			<fieldset class="mt-5">
 				<legend class="text-sm font-semibold">Size</legend>
 				<div class="mt-2 grid gap-2 sm:grid-cols-3">
@@ -999,6 +1062,14 @@
 							: `New ${selectedSize.label.toLowerCase()} remote machine · ${selectedSize.vcpu} vCPU, ${selectedSize.memoryGb} GB · ${selectedRegion.label} (${selectedRegion.where})`}
 					</dd>
 				</div>
+				{#if forFleet}<div class="grid grid-cols-[9rem_1fr] gap-3 py-3 text-sm">
+						<dt class="text-muted-foreground">For</dt>
+						<dd class="m-0">
+							{forFleet.name} · {ephemeral
+								? 'Ephemeral: deleted once idle'
+								: 'Kept: stopped when idle'}
+						</dd>
+					</div>{/if}
 				<div class="grid grid-cols-[9rem_1fr] gap-3 py-3 text-sm">
 					<dt class="text-muted-foreground">Name</dt>
 					<dd class="m-0">{name || 'Not set'}</dd>

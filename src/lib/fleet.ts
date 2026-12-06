@@ -65,26 +65,24 @@ export const FLEET_FEATURES: readonly { key: string; label: string }[] = [
 ];
 
 /**
- * The features this Wheelhouse does not offer yet, whatever the gateway says: Fleetyard opens
- * with Remotes (and Knowledge's connection) first. Fleet shows each as "Coming soon", never
- * on and never offered: no launching a second mate on a cloud machine or one of your own
- * hosts, and no cloud Firstmate. A second mate already running stays shown, and stoppable.
+ * The features this Wheelhouse does not offer yet, whatever the gateway says. Fleet shows
+ * each as "Coming soon", never on and never offered: no second mate on one of your own
+ * hosts over SSH, and no cloud Firstmate. A second mate on a cloud machine of its own is
+ * Fleet → Firstmates & machines → New cloud machine, and Events is Fleet → Events.
  */
 export const FLEET_COMING_SOON: readonly string[] = [
-	'cloud_second_mates',
 	'ssh_second_mates',
 	'cloud_firstmate',
 	'own_cloud_machines',
 	'reviews',
-	'events',
 	'fleet_chat'
 ];
 
 export const comingSoon = (key: string): boolean => FLEET_COMING_SOON.includes(key);
 
-/** Launching a second mate, in the cloud or on one of your own hosts, is not offered yet. */
+/** Launching a second mate on one of your own hosts is not offered yet. */
 export const MATE_LAUNCH_COMING_SOON =
-	'Launching second mates, on a cloud machine or one of your own hosts, is coming soon.';
+	'Launching second mates on one of your own hosts is coming soon.';
 
 export interface FleetFeatureView {
 	key: string;

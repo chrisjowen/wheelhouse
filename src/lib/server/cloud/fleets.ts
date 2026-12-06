@@ -1,6 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type {
+	CloudMachine,
+	CloudMachineChanged,
+	EventRoute,
+	FleetCloud,
 	FleetEntry,
+	FleetEvents,
 	FleetInviteLookup,
 	FleetInviteOut,
 	FleetInviteWaiting,
@@ -43,8 +48,10 @@ const TIMEOUT_MS = 10_000;
 
 /**
  * The requests §6.14 has, and no other: the list, making a fleet, an invite looked up
- * or used, a fleet's people and machines, and one of the captain's machines taken out
- * of a fleet or put back.
+ * or used, a fleet's people and machines, one of the captain's machines taken out of a
+ * fleet or put back, the fleet's cloud policy with the captain's cloud machines in it
+ * (one switched ephemeral or deleted), and its events with where each source reaches
+ * the captain.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -55,7 +62,13 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern:
 			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/machines\/[0-9a-f-]{36}\/(?:remove|connect)$/
-	}
+	},
+	{ method: 'GET', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/(?:cloud|events)$/ },
+	{
+		method: 'POST',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/cloud\/[0-9a-f-]{36}\/(?:ephemeral|delete)$/
+	},
+	{ method: 'POST', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/events\/routes$/ }
 ];
 
 /** Whether `method path` is one of §6.14's requests. */
@@ -300,6 +313,105 @@ export function parseMachineChanged(v: unknown): FleetMachineChanged | null {
 	return { fleet, machine: { ...m, inFleet: v.machine.inFleet === true } };
 }
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function cloudMachine(v: unknown): CloudMachine | null {
+	if (!isObj(v)) return null;
+	const id = line(v.id, 64);
+	if (!id || !ID.test(id)) return null;
+	const slug = line(v.launchedFor, 64);
+	return {
+		id,
+		name: line(v.name, 80) ?? 'A cloud machine',
+		size: line(v.size, 20) ?? '',
+		region: line(v.region, 40) ?? '',
+		crew: v.crew === 'firstmate' ? 'firstmate' : 'second-mate',
+		state: line(v.state, 20) ?? 'failed',
+		reachable: v.reachable === true,
+		ephemeral: v.ephemeral === true,
+		launchedFor: slug && SLUG.test(slug) ? slug : null,
+		createdAt: num(v.createdAt),
+		runningSince: num(v.runningSince),
+		stopReason: line(v.stopReason, 40)
+	};
+}
+
+/** `GET /v1/fleets/<slug>/cloud`, checked and trimmed. */
+export function parseFleetCloud(v: unknown): FleetCloud | null {
+	if (!isObj(v) || !isObj(v.policy) || !Array.isArray(v.machines)) return null;
+	const fleet = fleetRef(v.fleet);
+	if (!fleet) return null;
+	const p = v.policy;
+	const cap = num(p.capCents);
+	return {
+		fleet,
+		policy: {
+			on: p.on === true,
+			who: p.who === 'everyone' || p.who === 'owners' ? p.who : 'admins',
+			capCents: cap === null ? null : count(cap),
+			spentCents: count(p.spentCents),
+			ephemeralDefault: p.ephemeralDefault !== false
+		},
+		canLaunch: v.canLaunch === true,
+		why: line(v.why, 300),
+		machines: list(v.machines, 100, cloudMachine),
+		manage: href(v.manage)
+	};
+}
+
+/** `POST …/cloud/<id>/ephemeral|delete`, checked and trimmed. */
+export function parseCloudMachineChanged(v: unknown): CloudMachineChanged | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	const machine = cloudMachine(v.machine);
+	return fleet && machine ? { fleet, machine } : null;
+}
+
+const route = (v: unknown): EventRoute => (v === 'brief' || v === 'off' ? v : 'firstmate');
+
+/** `GET /v1/fleets/<slug>/events` (and `POST …/events/routes`), checked and trimmed. */
+export function parseFleetEvents(v: unknown): FleetEvents | null {
+	if (!isObj(v)) return null;
+	const fleet = fleetRef(v.fleet);
+	if (!fleet) return null;
+	return {
+		fleet,
+		on: v.on === true,
+		why: line(v.why, 300),
+		delivering: v.delivering === true,
+		sources: list(v.sources, 200, (x) => {
+			if (!isObj(x)) return null;
+			const id = line(x.id, 64);
+			return id && ID.test(id)
+				? {
+						id,
+						name: line(x.name, 80) ?? 'A source',
+						preset: line(x.preset, 30) ?? 'custom',
+						paused: x.paused === true,
+						route: route(x.route)
+					}
+				: null;
+		}),
+		feed: list(v.feed, 200, (x) => {
+			if (!isObj(x) || !isObj(x.source)) return null;
+			const id = line(x.id, 40);
+			const at = num(x.at);
+			const source = line(x.source.id, 64);
+			return id && at !== null && source
+				? {
+						id,
+						at,
+						source: { id: source, name: line(x.source.name, 80) ?? 'A source' },
+						kind: line(x.kind, 120) ?? '',
+						outcome: line(x.outcome, 30) ?? 'accepted',
+						route: route(x.route)
+					}
+				: null;
+		}),
+		manage: href(v.manage)
+	};
+}
+
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
@@ -308,6 +420,9 @@ export function parserFor(method: string, path: string): ((v: unknown) => unknow
 	if (path === '/v1/fleets/join') return parseFleetJoined;
 	if (path.endsWith('/people')) return parseFleetPeople;
 	if (path.endsWith('/machines')) return parseFleetMachines;
+	if (path.endsWith('/cloud')) return parseFleetCloud;
+	if (path.endsWith('/events') || path.endsWith('/events/routes')) return parseFleetEvents;
+	if (/\/cloud\/[0-9a-f-]{36}\//.test(path)) return parseCloudMachineChanged;
 	return parseMachineChanged;
 }
 
@@ -457,8 +572,10 @@ export class CloudFleets {
 			body,
 			this.deps
 		);
-		// A change moves which fleets this Mac is in: ask for the fleet document again now.
-		if (got.ok && method === 'POST') await this.fleet.refresh({ force: true }).catch(() => null);
+		// A change to fleets or machines moves which fleets this Mac is in: ask for the fleet
+		// document again now. A cloud machine or an event route changes nothing there.
+		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\//.test(path))
+			await this.fleet.refresh({ force: true }).catch(() => null);
 		return got;
 	}
 
@@ -484,5 +601,13 @@ export class CloudFleets {
 
 	machines(slug: string) {
 		return this.ask<FleetMachines>('GET', `/v1/fleets/${encodeURIComponent(slug)}/machines`);
+	}
+
+	cloud(slug: string) {
+		return this.ask<FleetCloud>('GET', `/v1/fleets/${encodeURIComponent(slug)}/cloud`);
+	}
+
+	events(slug: string) {
+		return this.ask<FleetEvents>('GET', `/v1/fleets/${encodeURIComponent(slug)}/events`);
 	}
 }

@@ -107,7 +107,7 @@ describe('the main sections', () => {
 			},
 			{ href: '/fleet/knowledge', label: 'Knowledge', on: false, locked: null, soon: false },
 			// Coming soon: listed, and its page says so.
-			{ href: '/fleet/events', label: 'Events', on: false, locked: null, soon: true }
+			{ href: '/fleet/events', label: 'Events', on: false, locked: null, soon: false }
 		]);
 		const unjoined = pages('/fleet', false);
 		expect(unjoined[0].locked).toBeNull();

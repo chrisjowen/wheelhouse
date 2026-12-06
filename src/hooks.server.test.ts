@@ -246,7 +246,7 @@ describe('the Fleet area', () => {
 		for (const [from, to] of [
 			['/events', '/fleet/events'],
 			['/settings/events', '/fleet/events'],
-			['/second-mates/add', '/fleet/mates#launch']
+			['/second-mates/add', '/fleet/machines/new']
 		]) {
 			const res = await request(HOST, { path: from });
 			expect(res.status, from).toBe(307);

@@ -23,6 +23,7 @@ vi.mock('$app/navigation', () => ({
 const { default: Overview } = await import('./+page.svelte');
 const { default: People } = await import('./people/+page.svelte');
 const { default: Machines } = await import('./machines/+page.svelte');
+const { default: Events } = await import('./events/+page.svelte');
 
 const SHIP = '0b0b0b0b-0000-4000-8000-000000000002';
 
@@ -261,6 +262,122 @@ describe('Fleet → People and Firstmates & machines', () => {
 		expect(theirs.textContent).toContain('Working · 2 tasks');
 		expect(theirs.textContent).toContain('Dev’s terminals stay Dev’s.');
 		expect(theirs.querySelector('[data-testid="fleet-machine-remove"]')).toBeNull();
+	});
+
+	it('lists the captain’s cloud machines, each ephemeral or kept, and deletes one by its name', async () => {
+		const room = {
+			id: '0d0d0d0d-0000-4000-8000-000000000004',
+			name: 'night-shift',
+			size: 'small',
+			region: 'us-east-1',
+			crew: 'second-mate' as const,
+			state: 'running',
+			reachable: true,
+			ephemeral: true,
+			launchedFor: 'larkspur',
+			createdAt: Date.now() - 3_600_000,
+			runningSince: Date.now() - 3_600_000,
+			stopReason: null
+		};
+		const cloud = {
+			ok: true,
+			value: {
+				fleet: ref,
+				policy: {
+					on: true,
+					who: 'everyone',
+					capCents: 5000,
+					spentCents: 1200,
+					ephemeralDefault: true
+				},
+				canLaunch: true,
+				why: null,
+				machines: [room],
+				manage: 'https://fleetyard.io/fleets/larkspur/permissions'
+			}
+		};
+		show(Machines, { fleets: view(list({ fleets: [larkspur()] })), machines, cloud });
+		expect(q('fleet-cloud-new')?.getAttribute('href')).toBe('/fleet/machines/new');
+		expect(q('fleet-cloud-policy')?.textContent).toContain('Everyone in the fleet may launch');
+		expect(q('fleet-cloud-spend')?.textContent).toContain('$12 of $50');
+		expect(q('fleet-cloud-manage')?.getAttribute('href')).toBe(
+			'https://fleetyard.io/fleets/larkspur/permissions'
+		);
+		const card = q('fleet-cloud-machine')!;
+		expect(card.textContent).toContain('night-shift');
+		expect(card.textContent).toContain('Running');
+		const ephemeral = q('fleet-cloud-ephemeral') as HTMLInputElement;
+		expect(ephemeral.checked).toBe(true);
+		ephemeral.click();
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0]).toEqual({
+			path: `/v1/fleets/larkspur/cloud/${room.id}/ephemeral`,
+			body: { on: false }
+		});
+	});
+
+	it('says why the captain can’t launch one, with no New button', () => {
+		const cloud = {
+			ok: true,
+			value: {
+				fleet: ref,
+				policy: { on: false, who: 'admins', capCents: null, spentCents: 0, ephemeralDefault: true },
+				canLaunch: false,
+				why: 'Cloud machines are off for Larkspur Market.',
+				machines: [],
+				manage: 'https://fleetyard.io/fleets/larkspur/permissions'
+			}
+		};
+		show(Machines, { fleets: view(list({ fleets: [larkspur()] })), machines, cloud });
+		expect(q('fleet-cloud-new')).toBeNull();
+		expect(q('fleet-cloud-policy')?.textContent).toContain(
+			'Cloud machines are off for Larkspur Market.'
+		);
+		expect(q('fleet-cloud-spend')).toBeNull();
+	});
+
+	it('shows the fleet’s events and sets where a source reaches the captain', async () => {
+		const source = {
+			id: '0e0e0e0e-0000-4000-8000-000000000005',
+			name: 'CI',
+			preset: 'custom',
+			paused: false,
+			route: 'firstmate' as const
+		};
+		const events = {
+			ok: true,
+			value: {
+				fleet: ref,
+				on: true,
+				why: null,
+				delivering: false,
+				sources: [source],
+				feed: [
+					{
+						id: '1',
+						at: Date.now() - 120_000,
+						source: { id: source.id, name: 'CI' },
+						kind: 'custom.deploy.finished',
+						outcome: 'accepted',
+						route: 'firstmate' as const
+					}
+				],
+				manage: 'https://fleetyard.io/fleets/larkspur/permissions'
+			}
+		};
+		show(Events, { fleets: view(list({ fleets: [larkspur()] })), events });
+		expect(q('fleet-events-not-delivering')).not.toBeNull();
+		expect(q('fleet-event')?.textContent).toContain('Deploy finished');
+		expect(q('fleet-event')?.textContent).toContain('for my firstmate');
+		expect(q('fleet-events-manage')?.getAttribute('href')).toBe(
+			'https://fleetyard.io/fleets/larkspur/permissions#sources'
+		);
+		(q('fleet-event-source')!.querySelector('[data-route="brief"]') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0]).toEqual({
+			path: '/v1/fleets/larkspur/events/routes',
+			body: { source: source.id, route: 'brief' }
+		});
 	});
 
 	it('sends a fleet page with no fleet back to make or join one', () => {

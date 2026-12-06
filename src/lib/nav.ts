@@ -51,8 +51,8 @@ export interface SubSection {
 /**
  * Fleet's own pages, each one its own page under Fleet in the menu: the Overview, where this
  * Mac connects and the captain makes or joins a fleet, then the pages that reach through
- * that connection, locked until it is made. Cloud second mates have their own page
- * (/fleet/mates), linked from Firstmates & machines. Remote access is not one of them: it
+ * that connection, locked until it is made. A new cloud machine (/fleet/machines/new) is
+ * under Firstmates & machines, and so are cloud second mates (/fleet/mates). Remote access is not one of them: it
  * is Wheelhouse's own, in Settings → Remote access, and works whether or not Fleet is on.
  */
 export const FLEET_PAGES = [
@@ -60,8 +60,7 @@ export const FLEET_PAGES = [
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
-	// Coming soon (lib/fleet.ts FLEET_COMING_SOON): listed, and its page says so.
-	{ href: '/fleet/events', label: 'Events', needsGateway: true, soon: true }
+	{ href: '/fleet/events', label: 'Events', needsGateway: true, soon: false }
 ] as const;
 
 /** What a Fleet page says, in the menu and on the page, before this Mac is connected. */

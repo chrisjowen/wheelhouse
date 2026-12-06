@@ -183,6 +183,6 @@ describe('feature settings', () => {
 		expect(fleetMoved(at('/remotes/x'))).toBeNull();
 		expect(fleetMoved(at('/events'))).toBe('/fleet/events');
 		expect(fleetMoved(at('/settings/events'))).toBe('/fleet/events');
-		expect(fleetMoved(at('/second-mates/add'))).toBe('/fleet/mates#launch');
+		expect(fleetMoved(at('/second-mates/add'))).toBe('/fleet/machines/new');
 	});
 });

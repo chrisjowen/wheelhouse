@@ -79,7 +79,8 @@ export interface MateLaunch {
 }
 
 /**
- * Launch a second mate on a brand-new Fleetyard machine of its own (`mate.machine`). Nothing is
+ * Launch a second mate on a brand-new Fleetyard machine of its own (`mate.machine`), for the
+ * fleet named, ephemeral or not (wheelhouse-cloud docs/protocol.md §6.10). Nothing is
  * created until the owner confirms on the returned `approve` page with a passkey; that one
  * confirmation creates the machine and approves this computer's SSH key for it. Re-sending the
  * same request id and fields polls the launch: its phase runs approve → provisioning →
@@ -97,6 +98,10 @@ export async function requestMateMachine(
 		size: string;
 		region: string;
 		publicKey: string;
+		/** The fleet it is launched for, by its slug: Fleetyard checks that fleet's cloud policy. */
+		fleet?: string;
+		/** Deleted, rather than stopped, once idle; the fleet's default when not said. */
+		ephemeral?: boolean;
 	},
 	fetcher: typeof fetch = fetch
 ): Promise<{
