@@ -205,7 +205,7 @@
 <div class="mt-6">
 	<PanelDetails
 		summary="Connection details"
-		hint={view.fleet?.name ?? null}
+		hint={view.ship?.name ?? null}
 		testid="fleet-details-connection"
 	>
 		<FleetFacts {view} {now} />

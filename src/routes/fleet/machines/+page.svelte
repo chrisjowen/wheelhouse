@@ -80,7 +80,9 @@
 	{:else if all}
 		<section class="mt-6" aria-labelledby="fleet-yours-title" data-testid="fleet-machines-yours">
 			<h2 id="fleet-yours-title" class="section-label">
-				Yours <span class="font-normal normal-case">· {live(yours)} of {yours.length} on</span>
+				Yours <span class="font-normal normal-case"
+					>· {live([...yours, ...outside])} of {yours.length + outside.length} on</span
+				>
 			</h2>
 			<div class="mt-3 grid gap-3 lg:grid-cols-2">
 				{#each yours as m (m.id)}

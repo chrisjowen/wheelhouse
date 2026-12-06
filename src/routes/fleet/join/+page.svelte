@@ -35,14 +35,14 @@
 		busy = 'look';
 		error = '';
 		invite = null;
-		const r = await fleetsChange<{ invite: FleetInviteLookup }>(
+		const r = await fleetsChange<FleetInviteLookup>(
 			page.data.sessionToken as string,
 			'/v1/fleets/invite',
 			body()
 		);
 		busy = null;
 		if (!r.ok) error = r.message;
-		else invite = r.value.invite;
+		else invite = r.value;
 	}
 
 	async function join() {
