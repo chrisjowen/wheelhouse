@@ -368,7 +368,7 @@ describe('Fleet → People and Firstmates & machines', () => {
 		show(Events, { fleets: view(list({ fleets: [larkspur()] })), events });
 		expect(q('fleet-events-not-delivering')).not.toBeNull();
 		expect(q('fleet-event')?.textContent).toContain('Deploy finished');
-		expect(q('fleet-event')?.textContent).toContain('for my firstmate');
+		expect(q('fleet-event')?.textContent).toContain('for your Firstmate');
 		expect(q('fleet-events-manage')?.getAttribute('href')).toBe(
 			'https://fleetyard.io/fleets/larkspur/permissions#sources'
 		);

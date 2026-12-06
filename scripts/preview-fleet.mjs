@@ -384,6 +384,10 @@ async function start() {
 					WHC_DOCKET: 'local',
 					WHC_DEMO: '1',
 					WHC_PROVISIONER: 'local',
+					// A capture host, so the demo fleet has events (wheelhouse-cloud docs/events.md). The seal
+					// key guards only this throwaway database's demo sources.
+					WHC_HOOKS_HOST: 'hooks.localhost',
+					WHC_HOOKS_SEAL_KEY: 'wheelhouse-preview-fleet-demo-hooks-seal-key',
 					// The preview Wheelhouse, and the captain's own on its usual port, which shows it.
 					WHC_DEV_FRAME_ANCESTORS: `${wheelhouse} http://localhost:${port} http://127.0.0.1:4310 http://localhost:4310`
 				}

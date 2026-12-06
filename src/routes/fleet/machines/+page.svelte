@@ -207,7 +207,7 @@
 						cloud.policy.capCents ? (cloud.policy.spentCents / cloud.policy.capCents) * 100 : 100
 					)}
 					<div class="mt-3 max-w-md" data-testid="fleet-cloud-spend">
-						<div class="flex justify-between text-xs text-muted-foreground">
+						<div class="flex justify-between gap-3 text-xs text-muted-foreground">
 							<span>Launched for {fleet.name} this month</span><span class="tabular"
 								>{dollars(cloud.policy.spentCents)} of {dollars(cloud.policy.capCents)}</span
 							>

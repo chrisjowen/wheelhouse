@@ -47,7 +47,12 @@
 		{ value: 'brief', label: 'Morning brief', says: 'Kept for your morning brief.' },
 		{ value: 'off', label: 'Not me', says: 'It never reaches you.' }
 	];
-	const routeWord = (r: EventRoute) => ROUTES.find((x) => x.value === r)?.label ?? r;
+	/** Where an event taken in went, for the captain, as the feed says it. */
+	const FOR: Record<EventRoute, string> = {
+		firstmate: 'for your Firstmate',
+		brief: 'for your morning brief',
+		off: 'not for you'
+	};
 	const OUTCOME: Record<string, { tone: 'ok' | 'idle' | 'need' | 'trouble'; text: string }> = {
 		accepted: { tone: 'ok', text: 'Taken' },
 		test: { tone: 'idle', text: 'Test' },
@@ -149,7 +154,7 @@
 									<p class="text-sm font-medium">{kindWords(e.kind)}</p>
 									<p class="mt-0.5 text-xs text-muted-foreground">
 										{e.source.name} · {sinceText(new Date(e.at).toISOString(), now) ?? ''}
-										{#if e.outcome === 'accepted'}· for {routeWord(e.route).toLowerCase()}{/if}
+										{#if e.outcome === 'accepted'}· {FOR[e.route]}{/if}
 									</p>
 								</div>
 								<PanelPill tone={outcome(e.outcome).tone} text={outcome(e.outcome).text} />

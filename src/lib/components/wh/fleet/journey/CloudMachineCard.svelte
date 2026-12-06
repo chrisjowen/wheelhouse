@@ -119,7 +119,7 @@
 					data-testid="fleet-cloud-ephemeral"
 				/>
 				<span
-					class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-hair bg-muted transition peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60"
+					class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-muted-foreground/40 bg-muted-foreground/20 transition peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60"
 					aria-hidden="true"
 					><span
 						class="absolute left-0.5 size-3.5 rounded-full bg-background shadow transition-transform {ephemeral
@@ -150,7 +150,7 @@
 						</Dialog.Description>
 					</Dialog.Header>
 					<label class="grid gap-1.5 text-sm"
-						>Type <span class="font-mono">{machine.name}</span> to delete it
+						><span>Type <span class="font-mono">{machine.name}</span> to delete it</span>
 						<input
 							class="h-9 rounded-md border bg-background px-3 font-mono"
 							bind:value={typed}
