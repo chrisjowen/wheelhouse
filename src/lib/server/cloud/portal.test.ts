@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeGateway } from '../../../../tests/helpers/fake-cloud-gateway';
 import { FLEET_CACHE_SCHEMA, FleetSync } from './fleet';
-import { DevPortal, parseAnswer, parseRecord, portalGet, portalOn } from './portal';
+import { DevPortal, parseAnswer, parseOverview, parseRecord, portalGet, portalOn } from './portal';
 import { newDeviceKey, type DeviceKey } from './protocol';
 import { CloudSettings } from './settings';
 
@@ -244,6 +244,25 @@ describe('reading the answers', () => {
 		expect(r.environments).toEqual([
 			{ title: 'Production', links: [{ label: 'Dashboard', url: 'https://grafana.test/d/1' }] }
 		]);
+	});
+
+	it('keeps a team’s counts by kind, most first, and the records with something not known yet', () => {
+		const o = parseOverview({
+			schema: 'fleetyard-portal.v1',
+			team: { slug: 'core', name: 'Core', access: 'owner' },
+			you: { person: null, owns: [] },
+			counts: { service: 19, api: 58, 'Bad kind': 3, doc: -1 },
+			latest: [],
+			notKnown: [
+				{ id: 'service.a', type: 'service', title: 'A', notKnown: ['where it runs'] },
+				{ id: 'service.b', type: 'service', title: 'B', notKnown: [] }
+			]
+		});
+		expect(o?.counts).toEqual([
+			{ type: 'api', n: 58 },
+			{ type: 'service', n: 19 }
+		]);
+		expect(o?.notKnown.map((n) => [n.id, n.notKnown])).toEqual([['service.a', ['where it runs']]]);
 	});
 
 	it('reads nothing into an answer of another kind', () => {

@@ -73,7 +73,8 @@ export function fleetPages(pathname: string, joined: boolean): SubSection[] {
 	return FLEET_PAGES.map((p) => ({
 		href: p.href,
 		label: p.label,
-		on: pathname === p.href,
+		// A page's own pages (a team's knowledge under Knowledge) keep it lit.
+		on: pathname === p.href || (p.href !== '/fleet' && pathname.startsWith(`${p.href}/`)),
 		locked: p.needsGateway && !joined ? FLEET_LOCKED : null,
 		soon: p.soon
 	}));

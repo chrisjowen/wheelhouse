@@ -243,6 +243,20 @@ export function parseOverview(v: unknown): PortalOverview | null {
 			portal: href(v.team.portal)
 		},
 		you: { person: line(you.person, 200), owns: list(you.owns, 50, item) },
+		counts: isObj(v.counts)
+			? Object.entries(v.counts)
+					.slice(0, 40)
+					.flatMap(([type, n]) =>
+						/^[a-z][a-z0-9_-]{0,39}$/.test(type) &&
+						typeof n === 'number' &&
+						Number.isFinite(n) &&
+						n > 0
+							? [{ type, n: Math.floor(n) }]
+							: []
+					)
+					.sort((a, b) => b.n - a.n || a.type.localeCompare(b.type))
+			: [],
+		notKnown: list(v.notKnown, 25, item).filter((x) => x.notKnown.length),
 		latest: list(v.latest, 20, (x) => {
 			if (!isObj(x)) return null;
 			const id = line(x.id, 200);
