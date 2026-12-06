@@ -10,6 +10,7 @@ import { appendUsage } from '../../src/lib/server/cloud/knowledge-usage';
 import { KnowledgeStore } from '../../src/lib/server/cloud/knowledge';
 import { CloudService } from '../../src/lib/server/cloud/service';
 import { CloudSettings, cloudDir } from '../../src/lib/server/cloud/settings';
+import { fleetSwitchedOn } from '../../src/lib/server/plugins/fleet';
 import { which } from '../../src/lib/server/sessions/tmux';
 import { createFakeFirstmate, snapshotFixture } from './fake-firstmate';
 
@@ -172,11 +173,22 @@ async function pair(
 		ceremonyId: string;
 		options: { challenge: string };
 	};
+	// The fleets the page ticks, as the captain leaves them: a gateway that grants each fleet its
+	// machines (wheelhouse-cloud #76) grants none that is left unticked.
+	const fleets = Object.fromEntries(
+		[
+			...page.text.matchAll(/<input type="checkbox" name="(fleet_[0-9a-f-]+)" value="1" checked>/g)
+		].map((m) => [m[1], '1'])
+	);
 	const approved = await browser(`${approval}/approve`, {
 		form: {
 			name,
 			fingerprint: fingerprint(key.publicKey),
-			pin: JSON.stringify({ ceremonyId, response: assert(passkeyFile, gateway, options.challenge) })
+			pin: JSON.stringify({
+				ceremonyId,
+				response: assert(passkeyFile, gateway, options.challenge)
+			}),
+			...fleets
 		}
 	});
 	if (approved.status !== 200 || !approved.text.includes('is paired'))
@@ -245,7 +257,9 @@ async function relay(configDir: string, port: number) {
 				command: process.execPath,
 				args: [path.resolve(process.argv[1]), 'knowledge-mcp', configDir, slug]
 			}),
-			registrar: { claude: realClaude(configDir) }
+			registrar: { claude: realClaude(configDir) },
+			// As `wheelhouse open`: no team's server while the Fleet plugin is off in the preview.
+			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
 		log: (line) => console.log(line)
 	});

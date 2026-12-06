@@ -179,7 +179,7 @@ describe('Fleet panels (experimental)', () => {
 		expect(q('panel-map')).toBeNull();
 		expect(q('panel-needs-you')).toBeNull();
 		expect(q('fleet-counts')).toBeNull();
-		expect(q('fleet-card-remotes')?.textContent).toContain('Remotes');
+		expect(q('fleet-card-remotes')?.textContent).toContain('Remote access');
 		expect(q('fleet-features')).not.toBeNull();
 	});
 

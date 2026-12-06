@@ -271,7 +271,13 @@
 	<h2 class="section-label mt-8">This ship</h2>
 	<div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 		{#if remotesOff}
-			{@render locked('/settings/remote', RadioTower, 'Remotes', remotesOff, 'fleet-card-remotes')}
+			{@render locked(
+				'/settings/remote',
+				RadioTower,
+				'Remote access',
+				remotesOff,
+				'fleet-card-remotes'
+			)}
 		{:else if remote}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
@@ -279,7 +285,7 @@
 				data-testid="fleet-card-remotes"
 			>
 				<span class="flex items-center gap-2.5 font-medium">
-					<RadioTower class="size-4 text-muted-foreground" aria-hidden="true" />Remotes
+					<RadioTower class="size-4 text-muted-foreground" aria-hidden="true" />Remote access
 				</span>
 				<span class="mt-2 block text-sm"
 					>{remoteOn

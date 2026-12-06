@@ -58,6 +58,8 @@
 		if (!r.ok) return say(r.error, false);
 		fresh = r.value;
 		say(`${typeof done === 'string' ? done : done(r.value)} ${LIVE}`);
+		// What a plugin adds to every page (the menu, the header) follows at once.
+		void invalidateAll();
 	}
 
 	// The settings form: its answers start from what the plugins file has, else each default.

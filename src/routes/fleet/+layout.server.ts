@@ -9,7 +9,10 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async ({ request }) => {
 	if (!(await fleetOn())) {
-		error(404, 'Fleet is off. Turn it on in Settings → Plugins → Fleet.');
+		error(404, {
+			message: 'Fleet is off. Turn it on in Settings → Plugins → Fleet.',
+			action: { label: 'Open Settings → Plugins → Fleet', href: '/settings/plugins/fleet' }
+		});
 	}
 	const { view, gateway } = await fleetPage(request);
 	return { membership: view, relayGateway: gateway };

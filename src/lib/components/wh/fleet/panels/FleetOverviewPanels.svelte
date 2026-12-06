@@ -230,7 +230,7 @@
 				{@render locked(
 					'/settings/remote',
 					RadioTower,
-					'Remotes',
+					'Remote access',
 					remotesOff,
 					'fleet-card-remotes'
 				)}

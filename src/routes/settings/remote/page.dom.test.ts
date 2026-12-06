@@ -299,7 +299,7 @@ describe('Settings → Remote access', () => {
 		expect(button('Start')).toBeDefined();
 	});
 
-	it('shows the gateway set in Fleet → Overview, without asking for one again', () => {
+	it('shows the gateway chosen under Pairing, without asking for one again', () => {
 		show(unpaired({ gateway: 'https://gw.example.org' }));
 		expect(document.querySelector('input[type="url"]')).toBeNull();
 		expect(document.querySelector('[data-testid="gateway"]')!.textContent).toBe(
@@ -307,7 +307,7 @@ describe('Settings → Remote access', () => {
 		);
 		expect(
 			document.querySelector('[data-testid="gateway-from-overview"] a')!.getAttribute('href')
-		).toBe('/fleet');
+		).toBe('/settings/remote#remote-pairing');
 	});
 
 	it('revokes only after a second click', async () => {
