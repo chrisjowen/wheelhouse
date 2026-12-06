@@ -108,6 +108,10 @@ export interface PortalItem {
 export interface PortalOverview {
 	team: { slug: string; name: string; access: string; portal: string | null };
 	you: { person: string | null; owns: PortalItem[] };
+	/** How many records of each kind the team's Docket holds, most first. */
+	counts: { type: string; n: number }[];
+	/** Records with something important not filed yet (an owner, where it runs, …): the gateway works these out. */
+	notKnown: PortalItem[];
 	latest: {
 		id: string;
 		type: string;

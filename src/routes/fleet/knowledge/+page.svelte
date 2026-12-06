@@ -29,6 +29,12 @@
 	const blocked = $derived(setup?.steps.find((s) => s.state === 'blocked') ?? null);
 	const portalTeams = $derived(result?.ok ? result.value : []);
 	const usageOf = (slug: string) => setup?.usage.teams[slug];
+	// The team this ship works for, else the first with a dev portal: its knowledge, one click away.
+	const home = $derived(
+		portalTeams.find((t) => t.docket === 'ready' && t.slug === setup?.team?.slug) ??
+			portalTeams.find((t) => t.docket === 'ready') ??
+			null
+	);
 	// Fleet panels (experimental): the teams this ship reads, as a map above the setup.
 	const panels = $derived(fleetPanelsOn(page.data));
 
@@ -62,6 +68,13 @@
 			file back as they work: each fact with its evidence.
 		</p>
 	</div>
+	{#if home}
+		<a
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-gold px-3.5 py-2 text-sm font-semibold text-background hover:opacity-90"
+			href={portalHref(home.slug)}
+			data-testid="knowledge-open">Open {home.name}’s knowledge →</a
+		>
+	{/if}
 	{#if setup}
 		<span
 			class={[

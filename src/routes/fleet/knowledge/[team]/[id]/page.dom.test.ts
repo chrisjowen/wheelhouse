@@ -110,7 +110,7 @@ function show(data: Record<string, unknown>) {
 const text = (id: string) =>
 	document.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-describe('an API’s basics', () => {
+describe('a record of the team’s knowledge', () => {
 	it('says how it touches you: owner, whether you call it, whether you are ready, and its flag', () => {
 		show({
 			record: {
@@ -121,7 +121,6 @@ describe('an API’s basics', () => {
 		expect(text('portal-title')).toBe('POST /v2/refunds');
 		expect(text('portal-part-of')).toBe('Part of payments-api.');
 		expect(document.querySelector('code')?.textContent).toBe('reason_code');
-		expect(text('portal-about')).toContain('dev portal');
 		expect(text('portal-owner')).toBe('Marcus Bell');
 		expect(text('portal-calls')).toBe('Yes: your checkout-service calls it.');
 		expect(text('portal-change')).toContain('reason_code is now required (payments-api#412).');
@@ -148,22 +147,19 @@ describe('an API’s basics', () => {
 		expect(full?.target).toBe('_blank');
 	});
 
-	it('shows what the dev portal holds for a question, or that it holds nothing', () => {
+	it('draws how it connects: what calls it, and the service it is part of', () => {
 		show({
 			record: {
 				ok: true,
 				value: { team: { slug: 'payments', name: 'Payments squad' }, record: refunds }
-			},
-			q: 'partner integrations',
-			answer: {
-				ok: true,
-				value: { q: 'partner integrations', notRecorded: true, matches: [], fullPortal: null }
 			}
 		});
-		expect(text('portal-answer')).toContain('Not recorded in the dev portal');
-		expect(
-			document.querySelector<HTMLInputElement>('[data-testid="portal-ask"] input')?.value
-		).toBe('partner integrations');
+		const connects = document.querySelector('[aria-labelledby="kn-connects"]')?.textContent ?? '';
+		expect(connects).toContain('Called by 1');
+		expect(connects).toContain('checkout-service');
+		expect(text('portal-owner')).toBe('Marcus Bell');
+		// Facts confirmed against the code, of all of them.
+		expect(document.body.textContent).toContain('75%');
 	});
 
 	it('says why when Fleetyard could not give it', () => {
