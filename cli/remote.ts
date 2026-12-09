@@ -578,6 +578,10 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 				switchedOn: () =>
 					fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir) })
 			},
+			comms: {
+				switchedOn: () =>
+					fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir) })
+			},
 			log: (line) => deps.log(line)
 		});
 		await service.start();

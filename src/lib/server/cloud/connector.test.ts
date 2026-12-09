@@ -284,6 +284,87 @@ describe('the device socket', () => {
 		expect(gw.fleetRequests).toHaveLength(0);
 	});
 
+	it('hears its fleets’ comms once the gateway takes the feature, and keeps them in each fleet’s log', async () => {
+		gw.comms = true;
+		const sock = await connected({ comms: {} });
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms']);
+		const since = (n: number) => sock.controls.filter((m) => m.t === 'comms.since')[n];
+		sock.send({
+			t: 'comms.fleets',
+			v: 1,
+			fleets: [{ id: 'o-1', slug: 'larkspur', name: 'Larkspur', role: 'member' }]
+		});
+		// No cursor kept yet: it asks with none, and starts the log from where it is told to.
+		await until(() => !!since(0));
+		expect(since(0)).toMatchObject({ fleet: 'larkspur' });
+		expect(since(0)).not.toHaveProperty('after');
+		sock.send({
+			t: 'comms.batch',
+			fleet: 'larkspur',
+			ref: since(0).ref,
+			v: 1,
+			events: [],
+			cursor: 40,
+			more: false,
+			snapshotRequired: true
+		});
+		await until(() => !!since(1));
+		expect(since(1)).toMatchObject({ fleet: 'larkspur', after: 40 });
+		const event = (cursor: number) => ({
+			cursor,
+			topic: 'room-1',
+			kind: 'post',
+			at: 1,
+			actor: { id: 'u-2', name: 'Maya', login: 'maya', mate: false },
+			body: { text: `hi ${cursor}` }
+		});
+		sock.send({
+			t: 'comms.batch',
+			fleet: 'larkspur',
+			ref: since(1).ref,
+			v: 1,
+			events: [event(41)],
+			cursor: 41,
+			more: false,
+			snapshotRequired: false
+		});
+		sock.send({ t: 'comms.event', fleet: 'larkspur', event: event(43) });
+		sock.send({ t: 'comms.event', fleet: 'larkspur', event: event(43) });
+		const log = path.join(dir, 'cloud', 'comms', 'larkspur.jsonl');
+		const lines = async () =>
+			(await readFile(log, 'utf8').catch(() => ''))
+				.split('\n')
+				.filter(Boolean)
+				.map((l) => JSON.parse(l));
+		await until(async () => (await lines()).some((r) => r.event?.cursor === 43));
+		expect(
+			(await lines()).map((r) =>
+				r.t === 'event' ? r.event.cursor : r.t === 'reset' ? `reset ${r.cursor}` : r.state
+			)
+		).toEqual(['reset 40', 41, 'live', 43]);
+		// After a reconnect it carries on from the last cursor it kept.
+		const again = gw.nextSocket();
+		sock.close(1012);
+		const second = await again;
+		second.send({
+			t: 'comms.fleets',
+			v: 1,
+			fleets: [{ id: 'o-1', slug: 'larkspur', name: 'Larkspur', role: 'member' }]
+		});
+		await until(() => second.controls.some((m) => m.t === 'comms.since'));
+		expect(second.controls.find((m) => m.t === 'comms.since')).toMatchObject({ after: 43 });
+		expect((await lines()).at(-1)).toEqual({ t: 'status', state: 'retry' });
+	});
+
+	it('never asks for comms from a gateway that did not take the feature', async () => {
+		const sock = await connected({ comms: {} });
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms']);
+		sock.send({ t: 'comms.fleets', v: 1, fleets: [{ slug: 'larkspur' }] });
+		sock.ping();
+		await until(() => sock.pongs === 1);
+		expect(sock.controls.filter((m) => m.t === 'comms.since')).toEqual([]);
+	});
+
 	it('answers a ping at once', async () => {
 		const sock = await connected();
 		sock.ping();

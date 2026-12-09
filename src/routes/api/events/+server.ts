@@ -1,6 +1,7 @@
 import {
 	currentCrew,
 	currentMessages,
+	fleetOn,
 	getRuntime,
 	unconfiguredFleet,
 	unconfiguredHealth
@@ -13,6 +14,8 @@ import type { CrewView } from '$lib/crew';
 import type { SoundingsChat } from '$lib/soundings';
 import type { RequestHandler } from './$types';
 import { streamOpened } from '$lib/server/soundings/counters';
+import { localComms } from '$lib/server/cloud/local';
+import type { CommsStreamEvent } from '$lib/comms';
 
 const HEARTBEAT_MS = 15_000;
 
@@ -22,7 +25,8 @@ type StreamEvent =
 	| { type: 'alerts'; data: ShipAlert[] }
 	| { type: 'crew'; data: CrewView }
 	| { type: 'soundings'; data: SoundingsChat }
-	| { type: 'events-status'; data: { paused: boolean } };
+	| { type: 'events-status'; data: { paused: boolean } }
+	| { type: 'comms'; data: CommsStreamEvent };
 
 /**
  * Each pushed event's data, serialised once for every open stream rather than
@@ -49,13 +53,16 @@ function eventData(e: StreamEvent): string {
  * on connect and whenever they change, Soundings for the Firstmate chat (`soundings`:
  * whether it is on, and its cards) likewise, each new alert (`alert`) as the bell
  * raises it, and the id of a session question once it is answered
- * (`settled`). A browser opens one of
+ * (`settled`), and, while Fleet is on, each line the connector writes to a fleet's
+ * comms log (`comms`: an event, a read, who is around, whether it is live; see
+ * cloud/comms.ts). A browser opens one of
  * these and its tabs share it (see lib/client/live.svelte.ts).
  */
 export const GET: RequestHandler = async ({ request }) => {
 	const runtime = await getRuntime();
 	const messages = await currentMessages();
 	const crew = await currentCrew();
+	const comms = (await fleetOn()) ? localComms() : null;
 	const encoder = new TextEncoder();
 	let cleanup = () => {};
 
@@ -93,6 +100,9 @@ export const GET: RequestHandler = async ({ request }) => {
 				? runtime.crew.subscribe((data) => event({ type: 'crew', data }))
 				: () => {};
 			const unring = runtime.configured ? runtime.bell.subscribe(event) : () => {};
+			const uncomms = comms
+				? comms.tail.subscribe((fleet, r) => event({ type: 'comms', data: { fleet, ...r } }))
+				: () => {};
 			const unsound = runtime.configured
 				? runtime.soundings.subscribe((data) => event({ type: 'soundings', data }))
 				: () => {};
@@ -121,6 +131,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				unsubscribe();
 				uncrew();
 				unring();
+				uncomms();
 				unsound();
 				try {
 					controller.close();

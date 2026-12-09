@@ -1,8 +1,8 @@
 /**
  * Fleet, bundled with Wheelhouse in the installed-plugin format: everything
  * beyond this computer, as one plugin the captain can turn off. It adds Fleet's
- * menu section (Overview, People, Firstmates & machines, Knowledge, Events) and
- * the header's fleet chip. Both are drawn by Wheelhouse's own code, which a
+ * menu section (Comms, Overview, People, Firstmates & machines, Knowledge,
+ * Events) and the header's fleet chip. Both are drawn by Wheelhouse's own code, which a
  * plugin bundled with Wheelhouse may name: the section is `fleet/menu`
  * (src/lib/nav.ts PLUGIN_SECTIONS) and the chip is the `fleet/team-chip` panel
  * (src/lib/plugins/panels.ts), which shows the fleet the captain is looking at,
@@ -13,6 +13,10 @@
  * a key it never sees), for the chip and Fleet's pages. Making or joining a fleet,
  * and taking a machine of the captain's out of one, are made only from the
  * captain's own browser session, through Wheelhouse's own route, never here.
+ *
+ * Its UI bundle is Fleetyard's own `<fleet-comms>` element, vendored unchanged
+ * (wheelhouse/ui/VENDORED.md), which Fleet → Comms draws so Wheelhouse and
+ * fleetyard.io show a fleet's comms the same way.
  *
  * Off, Wheelhouse has no Fleet anywhere: no menu section, no Fleet pages, no
  * team chip, and no team knowledge for Firstmate and its crews (their

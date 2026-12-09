@@ -3,7 +3,7 @@
 	"name": "fleet",
 	"displayName": "Fleet",
 	"version": "0.3.0",
-	"description": "Everything beyond this computer: making or joining a fleet, its people, Firstmates and machines, the team's knowledge and events, and the fleet chip in the header. It acts on your Fleetyard account through this Mac's pairing. Off, Wheelhouse has no Fleet; the pairing and remote access stay.",
+	"description": "Everything beyond this computer: making or joining a fleet, its comms, its people, Firstmates and machines, the team's knowledge and events, and the fleet chip in the header. It acts on your Fleetyard account through this Mac's pairing. Off, Wheelhouse has no Fleet; the pairing and remote access stay.",
 	"author": { "name": "Chris Owen", "url": "https://github.com/chrisjowen" },
 	"repository": "https://github.com/chrisjowen/wheelhouse",
 	"license": "MIT",
@@ -11,6 +11,7 @@
 	"wheelhouse": {
 		"apiVersion": 1,
 		"server": "wheelhouse/server/index.js",
+		"ui": "wheelhouse/ui/fleet-comms.js",
 		"enabledByDefault": true,
 		"perProject": false,
 		"contributions": [

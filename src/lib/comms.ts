@@ -1,0 +1,107 @@
+/**
+ * A fleet's comms (wheelhouse-cloud docs/design.md, "Fleet comms"; protocol.md §6.14 and
+ * §6.15): its conversations (the crew room, PRs asked to be reviewed, questions), who is in
+ * it and whether each is around, heads down or away, and the events that move them on. Fleet
+ * → Comms draws them with Fleetyard's own `<fleet-comms>` element, vendored in the Fleet
+ * plugin, so Wheelhouse and fleetyard.io show the same view. People carry no tasks,
+ * machines or projects: nothing a member runs reaches comms unless they post it.
+ */
+
+export const COMMS_SCHEMA = 'fleetyard-comms.v1';
+
+/** Who did something: a person, or a person's first mate. */
+export interface CommsActor {
+	id: string;
+	name: string;
+	login: string | null;
+	mate: boolean;
+}
+
+/** One thing that happened in a fleet's comms, at its place in the fleet's one order. */
+export interface CommsEvent {
+	cursor: number;
+	topic: string;
+	/** `topic.opened`, `topic.state`, `post`, `review.requested`, `review.asked`, … */
+	kind: string;
+	at: number;
+	actor: CommsActor | null;
+	body: Record<string, unknown>;
+	/** Only on the person's own: the id their post was sent with. */
+	clientId?: string;
+}
+
+export type Presence = 'around' | 'heads_down' | 'away';
+
+/** Someone in the fleet: whether they are around, never what they run. */
+export interface CommsPerson {
+	id: string;
+	name: string;
+	login: string | null;
+	role: string;
+	presence: Presence;
+	/** One of their own computers is connected. */
+	mateAboard: boolean;
+}
+
+export interface CommsTopic {
+	id: string;
+	kind: 'crew_room' | 'review' | 'question';
+	title: string;
+	state: string;
+	createdBy: string | null;
+	createdAt: number;
+	lastCursor: number;
+	lastAt: number;
+	/** How far the person has read it. */
+	read: number;
+	unread: boolean;
+	pr?: Record<string, unknown>;
+}
+
+/** Everything to draw a fleet's comms from scratch, and the cursor to carry on from. */
+export interface CommsSnapshot {
+	schema: string;
+	fleet: { id: string; slug: string; name: string; role: string };
+	cursor: number;
+	people: CommsPerson[];
+	topics: CommsTopic[];
+	events: CommsEvent[];
+	/** The person's own user id, which the element marks "You". */
+	me?: string;
+}
+
+/** A page of a fleet's events after a cursor, or "start again from a snapshot". */
+export interface CommsPage {
+	events: CommsEvent[];
+	cursor: number;
+	more: boolean;
+	snapshotRequired: boolean;
+}
+
+/**
+ * One line of a fleet's comms log, which this Mac's connector keeps as it hears the
+ * fleet (`<config>/cloud/comms/<slug>.jsonl`) and Wheelhouse's server passes on to its
+ * pages on the `comms` event of `/api/events`:
+ *
+ * - `reset`: the log starts again here, after a snapshot at `cursor`; nothing before
+ *   it can be read from the log.
+ * - `event`: an event, in cursor order, each once.
+ * - `read`: the person read further into a topic, here or on Fleetyard.
+ * - `presence`: who is around, heads down or away now.
+ * - `status`: whether the fleet is live on this Mac's connection.
+ */
+export type CommsRecord =
+	| { t: 'reset'; cursor: number }
+	| { t: 'event'; event: CommsEvent }
+	| { t: 'read'; topic: string; cursor: number }
+	| { t: 'presence'; people: CommsPerson[] }
+	| { t: 'status'; state: CommsLive };
+
+/** `live`: caught up and hearing each event; `retry`: the connection dropped; `off`: not followed. */
+export type CommsLive = 'live' | 'retry' | 'off';
+
+/**
+ * A `comms` event on `/api/events`: one record of one fleet's log, or `stale` (the
+ * stream may have missed some, after it dropped and came back: catch up from a cursor).
+ */
+export type CommsStreamEvent = ({ fleet: string } & CommsRecord) | { fleet: '*'; t: 'stale' };

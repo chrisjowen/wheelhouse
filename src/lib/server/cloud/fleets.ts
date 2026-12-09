@@ -20,6 +20,13 @@ import type {
 	FleetsList,
 	FleetsResult
 } from '../../fleets';
+import {
+	parseCommsPage,
+	parseCommsPosted,
+	parseCommsRead,
+	parseCommsSnapshot,
+	parseHeadsDown
+} from './comms';
 import type { FleetSync } from './fleet';
 import { b64u, fleetsSig, type DeviceKey } from './protocol';
 import type { CloudSettings } from './settings';
@@ -50,8 +57,9 @@ const TIMEOUT_MS = 10_000;
  * The requests §6.14 has, and no other: the list, making a fleet, an invite looked up
  * or used, a fleet's people and machines, one of the captain's machines taken out of a
  * fleet or put back, the fleet's cloud policy with the captain's cloud machines in it
- * (one switched ephemeral or deleted), and its events with where each source reaches
- * the captain.
+ * (one switched ephemeral or deleted), its events with where each source reaches
+ * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
+ * and Heads down.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -68,7 +76,17 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/cloud\/[0-9a-f-]{36}\/(?:ephemeral|delete)$/
 	},
-	{ method: 'POST', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/events\/routes$/ }
+	{ method: 'POST', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/events\/routes$/ },
+	{
+		method: 'GET',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\?after=\d{1,15}(?:&limit=\d{1,3})?)?$/
+	},
+	{ method: 'GET', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/snapshot$/ },
+	{
+		method: 'POST',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down)?$/
+	}
 ];
 
 /** Whether `method path` is one of §6.14's requests. */
@@ -415,6 +433,13 @@ export function parseFleetEvents(v: unknown): FleetEvents | null {
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
+	const comms = /\/comms(?:\/(snapshot|read|heads-down))?(?:\?|$)/.exec(path);
+	if (comms) {
+		if (comms[1] === 'snapshot') return parseCommsSnapshot;
+		if (comms[1] === 'read') return parseCommsRead;
+		if (comms[1] === 'heads-down') return parseHeadsDown;
+		return method === 'GET' ? parseCommsPage : parseCommsPosted;
+	}
 	if (path === '/v1/fleets') return method === 'GET' ? parseFleetsList : parseFleetMade;
 	if (path === '/v1/fleets/invite') return parseInviteLookup;
 	if (path === '/v1/fleets/join') return parseFleetJoined;
@@ -573,8 +598,8 @@ export class CloudFleets {
 			this.deps
 		);
 		// A change to fleets or machines moves which fleets this Mac is in: ask for the fleet
-		// document again now. A cloud machine or an event route changes nothing there.
-		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\//.test(path))
+		// document again now. A cloud machine, an event route or comms change nothing there.
+		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\/|\/comms(?:\/|$)/.test(path))
 			await this.fleet.refresh({ force: true }).catch(() => null);
 		return got;
 	}
