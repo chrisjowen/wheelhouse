@@ -52,7 +52,9 @@ export const AGENT_ROUTES: readonly AgentRoute[] = [
 	agent('PUT', '/api/projects/:id/passage/file'),
 	agent('POST', '/api/wheelhouse/update'),
 	agent('POST', '/api/wheelhouse/upgrade'),
-	agent('POST', '/api/wheelhouse/source')
+	agent('POST', '/api/wheelhouse/source'),
+	// Only the agent: a first mate's verdict on a PR the captain asked it to review.
+	agent('POST', '/api/fleet/comms/verdict')
 ];
 
 export interface CaptainRoute {
@@ -84,6 +86,7 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/fleet/comms/heads-down', () => '/fleet/comms'),
 	captain('/api/fleet/comms/reviews', () => '/fleet/comms'),
 	captain('/api/fleet/comms/reviews/project', () => '/fleet/comms'),
+	captain('/api/fleet/comms/ask-review', () => '/fleet/comms'),
 	captain('/api/setup', () => '/setup'),
 	captain('/api/vault', () => '/settings/plugins/vault'),
 	captain('/api/inbox', () => '/inbox'),
@@ -127,6 +130,15 @@ export function captainPage(pathname: string): string | null {
 export const agentRoute = (method: string, pathname: string): AgentRoute | null =>
 	AGENT_ROUTES.find((r) => r.method === method.toUpperCase() && r.pattern.test(pathname)) ?? null;
 
+/**
+ * A request that carries the agent token rather than a page's session: hooks.server.ts
+ * let it through only with this Wheelhouse's token, on an AGENT_ROUTES route.
+ */
+export const fromAgent = (request: Request): boolean =>
+	request.headers.get(AGENT_HEADER) !== null &&
+	request.headers.get('origin') === null &&
+	!viaRelay(request);
+
 export type AgentDecision =
 	{ ok: true } | { ok: false; status: 403; message: string; captain?: string };
 
@@ -140,10 +152,10 @@ export function agentDecision(
 	pathname: string,
 	origin: string
 ): AgentDecision | null {
-	const header = request.headers.get(AGENT_HEADER);
 	// A page's request (it sends an Origin) or one through Wheelhouse Cloud is the page's to
 	// prove with the session token, whatever Authorization it carries.
-	if (header === null || request.headers.get('origin') !== null || viaRelay(request)) return null;
+	if (!fromAgent(request)) return null;
+	const header = request.headers.get(AGENT_HEADER)!;
 	const refuse = (message: string) => ({ ok: false as const, status: 403 as const, message });
 	const token = /^Bearer ([A-Za-z0-9._~+/=-]+)$/.exec(header)?.[1];
 	if (!token) return refuse('Send the agent token as Authorization: Bearer <token>.');

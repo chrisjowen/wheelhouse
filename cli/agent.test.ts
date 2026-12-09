@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Client, CliError, EXIT, findInstance, waitBack, type AgentDeps } from './agent';
+import {
+	Client,
+	CliError,
+	EXIT,
+	findInstance,
+	fleetCommand,
+	waitBack,
+	type AgentDeps
+} from './agent';
 import { upgradeRunning } from './upgrade';
 import type { RunningRecord } from './running';
 
@@ -276,5 +284,82 @@ describe('upgradeRunning', () => {
 		const lines: string[] = [];
 		await upgradeRunning(client(fetch), deps(fetch, lines), { source: 'github' });
 		expect(lines).toEqual(['The update source is github.']);
+	});
+});
+
+describe('wheelhouse fleet verdict', () => {
+	const TOPIC = '0b5c6a8e-1d2f-4a3b-9c8d-7e6f5a4b3c2d';
+	const run = async (args: string[], answer: () => [number, unknown]) => {
+		const { fetch, seen } = fakeFetch({ 'POST /api/fleet/comms/verdict': answer });
+		const lines: string[] = [];
+		const deps: AgentDeps = {
+			env: {},
+			fetch,
+			readRunning: async () => [rec(4310)],
+			confirm: async () => true,
+			readText: async () => '',
+			log: (l) => lines.push(l),
+			error: (l) => lines.push(l),
+			sleep: async () => {}
+		};
+		const cmd = fleetCommand(deps).exitOverride();
+		for (const c of cmd.commands) c.exitOverride().configureOutput({ writeErr: () => {} });
+		await cmd.parseAsync(['verdict', ...args], { from: 'user' });
+		return { seen, lines };
+	};
+
+	it('posts the verdict with the agent token, notes in order', async () => {
+		const { seen, lines } = await run(
+			[
+				TOPIC,
+				'--verdict',
+				'changes',
+				'--summary',
+				'The retry loops.',
+				'--note',
+				'Cap it.',
+				'--note',
+				'Test it.'
+			],
+			() => [
+				200,
+				{
+					fleet: 'larkspur',
+					topic: { id: TOPIC, title: 'Retry' },
+					event: { cursor: 9 },
+					replay: false
+				}
+			]
+		);
+		expect(seen).toEqual([
+			{
+				route: 'POST /api/fleet/comms/verdict',
+				auth: `Bearer ${TOKEN}`,
+				body: {
+					topic: TOPIC,
+					verdict: 'changes',
+					summary: 'The retry loops.',
+					notes: ['Cap it.', 'Test it.']
+				}
+			}
+		]);
+		expect(lines).toEqual(['Posted to larkspur: Changes requested on “Retry”.']);
+	});
+
+	it('refuses a verdict word or topic it doesn’t know before asking, and exits 5 when not asked', async () => {
+		await expect(
+			run([TOPIC, '--verdict', 'lgtm', '--summary', 'x'], () => [200, {}])
+		).rejects.toThrow();
+		await expect(
+			run(['room', '--verdict', 'approve', '--summary', 'x'], () => [200, {}])
+		).rejects.toThrow();
+		const { lines } = await run([TOPIC, '--verdict', 'approve', '--summary', 'x'], () => [
+			409,
+			{ message: 'The captain hasn’t asked their first mate to review this topic' }
+		]);
+		expect(lines).toEqual([
+			'wheelhouse: The captain hasn’t asked their first mate to review this topic.'
+		]);
+		expect(process.exitCode).toBe(EXIT.conflict);
 	});
 });

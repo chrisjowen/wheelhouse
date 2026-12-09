@@ -210,6 +210,28 @@ export function parseCommsReviewState(v: unknown): { topic: CommsTopic; changed:
 	return t && t.kind === 'review' ? { topic: t, changed: (v as Obj).changed === true } : null;
 }
 
+/** §6.14's `POST …/comms/<topic>/ask`: the review topic, its `review.asked`, and whether it is new. */
+export function parseCommsAsk(
+	v: unknown
+): { topic: CommsTopic; event: CommsEvent; opened: boolean } | null {
+	const t = isObj(v) ? topic(v.topic) : null;
+	const event = isObj(v) ? parseCommsEvent(v.event) : null;
+	return t && t.kind === 'review' && event?.kind === 'review.asked'
+		? { topic: t, event, opened: (v as Obj).opened === true }
+		: null;
+}
+
+/** §6.14's `POST …/comms/<topic>/verdict`: the review topic, its `review.verdict`, and whether a retry. */
+export function parseCommsVerdict(
+	v: unknown
+): { topic: CommsTopic; event: CommsEvent; replay: boolean } | null {
+	const t = isObj(v) ? topic(v.topic) : null;
+	const event = isObj(v) ? parseCommsEvent(v.event) : null;
+	return t && t.kind === 'review' && event?.kind === 'review.verdict'
+		? { topic: t, event, replay: (v as Obj).replay === true }
+		: null;
+}
+
 /** One line of a fleet's log, or null when it is not one. */
 export function parseRecord(v: unknown): CommsRecord | null {
 	if (!isObj(v)) return null;

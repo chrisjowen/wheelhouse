@@ -40,7 +40,7 @@
  */
 
 /** The element's version; Wheelhouse records which one it vendored. The wire it expects is comms v1. */
-export const FLEET_COMMS_VERSION = '1.0.0';
+export const FLEET_COMMS_VERSION = '1.1.0';
 
 const PRESENCE = { around: 'Around', heads_down: 'Heads down', away: 'Away' };
 const VERDICT = {
@@ -209,12 +209,13 @@ export function drawComms(s, o) {
 	const activity = s.events.filter((e) => e.kind === 'member.joined' || e.kind === 'review.requested' || (e.kind === 'topic.state' && e.body.state === 'merged') || e.kind === 'knowledge.saved').reverse().slice(0, 5);
 	const topicTitle = (id) => s.topics.find((t) => t.id === id)?.title ?? '';
 
-	/** Who has sent their first mate to a review, and what each said. */
+	/** Who has sent their first mate to a review, and what each said to their latest ask. */
 	const reviewers = (t) => {
 		const out = new Map();
 		for (const e of eventsOf(t)) {
 			if (!e.actor) continue;
-			if (e.kind === 'review.asked' && !out.has(e.actor.id)) out.set(e.actor.id, { actor: e.actor });
+			// Asking again after a verdict sends their first mate back to it.
+			if (e.kind === 'review.asked') out.set(e.actor.id, { actor: e.actor });
 			if (e.kind === 'review.verdict') out.set(e.actor.id, { actor: e.actor, verdict: str(e.body.verdict) });
 		}
 		return [...out.values()];
@@ -266,7 +267,9 @@ export function drawComms(s, o) {
 		const pr = t.pr ?? {};
 		const isOpen = t.state === 'open';
 		const rs = reviewers(t);
-		const asked = rs.some((r) => r.actor.id === s.me);
+		const mine = rs.find((r) => r.actor.id === s.me);
+		// One verdict per ask: their first mate is on it until it answers, then they may ask again.
+		const asked = !!mine && !mine.verdict;
 		return html`<div class="fc-card fc-prcard${isOpen ? '' : ' merged'}" data-pr>
 			<div class="t"><span class="fc-pricon">${icon(isOpen ? 'pr' : 'merge', 16)}</span>
 				<div class="grow"><div class="ttl">${fmt(str(pr.title) || t.title)}</div>
@@ -278,7 +281,7 @@ export function drawComms(s, o) {
 				: ''}
 			${isOpen
 				? o.canAsk
-					? html`<div class="acts"><button type="button" class="fc-gbtn" data-ask-mate="${t.id}"${asked ? raw(' disabled') : ''}>${icon('anchor', 14)} ${asked ? 'Your first mate is on it' : 'Ask my first mate to review'}</button></div>`
+					? html`<div class="acts"><button type="button" class="fc-gbtn" data-ask-mate="${t.id}"${asked ? raw(' disabled') : ''}>${icon('anchor', 14)} ${asked ? 'Your first mate is on it' : mine ? 'Ask my first mate again' : 'Ask my first mate to review'}</button></div>`
 					: html`<div class="acts"><button type="button" class="fc-gbtn" disabled>${icon('anchor', 14)} Ask my first mate to review</button><span class="muted small">${o.askHint}</span></div>`
 				: ''}
 		</div>`;

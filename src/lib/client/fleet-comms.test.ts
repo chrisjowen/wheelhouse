@@ -115,4 +115,24 @@ describe('Wheelhouse’s transport for <fleet-comms>', () => {
 		expect(notices).toEqual(['Set it on fleetyard.io.']);
 		await expect(t.markRead('room-1', 3)).rejects.toThrow('That topic is closed.');
 	});
+
+	it('asks the captain’s first mate to review a PR topic, and says why not', async () => {
+		const asked = { ...event(4), kind: 'review.asked' };
+		const ok = setup({
+			'/api/fleet/comms/ask-review': { status: 200, body: { event: asked, opened: true } }
+		});
+		expect(await ok.t.askMate('pr-1')).toEqual({ event: asked, opened: true });
+		expect(ok.asked[0].init).toMatchObject({ headers: { 'x-wheelhouse-session': 'tok' } });
+		expect(JSON.parse(ok.asked[0].init!.body as string)).toEqual({
+			fleet: 'larkspur',
+			topic: 'pr-1'
+		});
+		const off = setup({
+			'/api/fleet/comms/ask-review': {
+				status: 503,
+				body: { message: 'Messages to Firstmate are off, so it can’t be asked.' }
+			}
+		});
+		await expect(off.t.askMate('pr-1')).rejects.toThrow('Messages to Firstmate are off');
+	});
 });

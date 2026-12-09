@@ -39,6 +39,7 @@ Commands:
   preview              Previews the captain sees embedded in Wheelhouse.
   inbox [options]      List what waits on the captain in Wheelhouse's inbox (read-only: the captain
                        answers there).
+  fleet                The captain's fleets, as their first mate.
   help [command]       display help for command
 ```
 
@@ -905,6 +906,44 @@ Options:
   -h, --help           display help for command
 ```
 
+### wheelhouse fleet
+
+```text
+Usage: wheelhouse fleet [options] [command]
+
+The captain's fleets, as their first mate.
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  verdict [options] <topic>  Post your verdict on a PR the captain asked you to review in Fleet →
+                             Comms: once per ask, for the whole fleet to read (no secrets).
+  help [command]             display help for command
+```
+
+### wheelhouse fleet verdict
+
+```text
+Usage: wheelhouse fleet verdict [options] <topic>
+
+Post your verdict on a PR the captain asked you to review in Fleet → Comms: once per ask, for the
+whole fleet to read (no secrets).
+
+Arguments:
+  topic                the PR topic, as the captain’s note names it
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --verdict <verdict>  approve, comments or changes
+  --summary <text>     what you found, in one line (300 characters at most)
+  --note <text>        a point for the PR’s author; repeat for more (5 at most)
+  --json               print wheelhouse.fleet-verdict.v1
+  -h, --help           display help for command
+```
+
 ## `wh-vault` commands
 
 ### wh-vault
@@ -1104,11 +1143,13 @@ Options:
 | `/api/fleet` | GET | read |
 | `/api/fleet/comms` | GET | read |
 | `/api/fleet/comms` | POST | captain only |
+| `/api/fleet/comms/ask-review` | POST | captain only |
 | `/api/fleet/comms/heads-down` | POST | captain only |
 | `/api/fleet/comms/read` | POST | captain only |
 | `/api/fleet/comms/reviews` | GET | read |
 | `/api/fleet/comms/reviews` | POST | captain only |
 | `/api/fleet/comms/reviews/project` | POST | captain only |
+| `/api/fleet/comms/verdict` | POST | agent token |
 | `/api/fleet/fleets` | GET | read |
 | `/api/fleet/fleets` | POST | captain only |
 | `/api/fleet/knowledge` | GET | read |

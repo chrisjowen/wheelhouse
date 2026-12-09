@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CommsLog, CommsTail } from './comms';
 import { FleetReviews, ghPr } from './fleet-reviews';
 import { FleetSync } from './fleet';
+import { MateReviews } from './mate-reviews';
 import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
 import { cloudDir, CloudSettings, CLOUD_KEYCHAIN_SERVICE } from './settings';
@@ -84,4 +85,26 @@ export function localFleetReviews(env: NodeJS.ProcessEnv = process.env): FleetRe
 		};
 	}
 	return gr[REVIEWS].reviews;
+}
+
+const MATES = Symbol.for('wheelhouse.mate-reviews');
+const gm = globalThis as unknown as Record<
+	symbol,
+	{ file: string; mates: MateReviews } | undefined
+>;
+
+/**
+ * The captain's first mate sent to review PRs in the fleets' comms, and its verdicts
+ * (cloud/mate-reviews.ts), kept beside the comms logs (one per process).
+ */
+export function localMateReviews(env: NodeJS.ProcessEnv = process.env): MateReviews {
+	const file = path.join(cloudSettings(env).dir, 'comms', 'mate-reviews.json');
+	if (gm[MATES]?.file !== file) {
+		const fleets = localCloudFleets(env);
+		gm[MATES] = {
+			file,
+			mates: new MateReviews(file, { call: (method, p, body) => fleets.ask(method, p, body) })
+		};
+	}
+	return gm[MATES].mates;
 }

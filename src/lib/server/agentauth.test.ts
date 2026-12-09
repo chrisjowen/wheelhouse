@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { agentDecision, AGENT_ROUTES, CAPTAIN_ONLY, setAgentToken } from './agentauth';
+import { agentDecision, AGENT_ROUTES, CAPTAIN_ONLY, fromAgent, setAgentToken } from './agentauth';
 
 /**
  * The agent token's allowlist: what it may change, what stays the captain's,
@@ -49,7 +49,8 @@ describe('the agent token allowlist', () => {
 			'PUT /api/projects/:id/passage/file',
 			'POST /api/wheelhouse/update',
 			'POST /api/wheelhouse/upgrade',
-			'POST /api/wheelhouse/source'
+			'POST /api/wheelhouse/source',
+			'POST /api/fleet/comms/verdict'
 		]);
 	});
 
@@ -67,6 +68,7 @@ describe('the agent token allowlist', () => {
 			'/api/fleet/comms/heads-down',
 			'/api/fleet/comms/reviews',
 			'/api/fleet/comms/reviews/project',
+			'/api/fleet/comms/ask-review',
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',
@@ -150,5 +152,14 @@ describe('the agent token allowlist', () => {
 		expect(
 			ask('POST', '/api/plugins/roles', { ...bearer(), 'x-wheelhouse-remote': '1' })
 		).toBeNull();
+	});
+
+	it('tells a route whether the agent token, not a page, made the request', () => {
+		const req = (headers: Record<string, string>) =>
+			new Request(`${ORIGIN}/api/fleet/comms/verdict`, { method: 'POST', headers });
+		expect(fromAgent(req(bearer()))).toBe(true);
+		expect(fromAgent(req({}))).toBe(false);
+		expect(fromAgent(req({ ...bearer(), origin: ORIGIN }))).toBe(false);
+		expect(fromAgent(req({ ...bearer(), 'x-wheelhouse-remote': '1' }))).toBe(false);
 	});
 });
