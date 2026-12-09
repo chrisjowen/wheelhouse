@@ -1,5 +1,7 @@
 import { macKeychain, type Keychain } from '../keychain';
 import { defaultConfigDir } from '../plugins/config';
+import path from 'node:path';
+import { CommsLog, CommsTail } from './comms';
 import { FleetSync } from './fleet';
 import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
@@ -34,4 +36,26 @@ export function localCloudFleets(env: NodeJS.ProcessEnv = process.env): CloudFle
 /** This Wheelhouse's way into its teams' dev portals, while its ship is in a fleet that has them. */
 export function localDevPortal(env: NodeJS.ProcessEnv = process.env): DevPortal {
 	return new DevPortal(cloudSettings(env), localFleet(env));
+}
+
+const COMMS = Symbol.for('wheelhouse.fleet-comms');
+const gc = globalThis as unknown as Record<
+	symbol,
+	{ dir: string; log: CommsLog; tail: CommsTail } | undefined
+>;
+
+/**
+ * The fleets' comms logs the connector keeps (cloud/comms.ts), and one follower of them
+ * for this process's pages (one per process, so each line is read once).
+ */
+export function localComms(env: NodeJS.ProcessEnv = process.env): {
+	log: CommsLog;
+	tail: CommsTail;
+} {
+	const dir = path.join(cloudSettings(env).dir, 'comms');
+	if (gc[COMMS]?.dir !== dir) {
+		const log = new CommsLog(dir);
+		gc[COMMS] = { dir, log, tail: new CommsTail(log) };
+	}
+	return gc[COMMS];
 }

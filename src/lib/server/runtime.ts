@@ -1345,6 +1345,12 @@ export async function pluginUiFile(pluginId: string, rel: string): Promise<strin
 	return dir ? uiFile(dir, rel) : null;
 }
 
+/** Where a loaded plugin's UI bundle is imported from, or null (Fleet → Comms draws Fleet's). */
+export async function pluginUiUrl(pluginId: string): Promise<string | null> {
+	const r = await getRuntime();
+	return r.configured ? r.plugins.uiUrl(pluginId) : null;
+}
+
 /** The image file a loaded plugin's nav.page names as its menu icon, or null. */
 export async function pluginIconFile(
 	pluginId: string,

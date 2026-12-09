@@ -357,6 +357,10 @@ async function open(opts: OpenOptions): Promise<void> {
 			command: bridgeCommand(() => cli, configDir),
 			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
+		// Its fleets' comms, for Fleet → Comms; none asked for while the Fleet plugin is off.
+		comms: {
+			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
+		},
 		log: (line) => console.warn(line)
 	});
 	const watcher = supervise({

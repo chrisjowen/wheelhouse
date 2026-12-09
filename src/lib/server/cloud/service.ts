@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import type { RelaySession } from '../../cloud';
+import { CommsFollower, CommsLog } from './comms';
 import { Connector, type ConnectorState } from './connector';
+import { fleetsCall } from './fleets';
 import { FleetSync } from './fleet';
 import { which } from '../sessions/tmux';
 import {
@@ -50,6 +53,11 @@ import {
  * those whose access went, and passes on a bridge's ask for fresh tokens.
  * Unpaired, it forgets them all.
  *
+ * With `comms` given, the connector hears its fleets' comms (§6.15) and keeps
+ * each fleet's in its log beside the settings (`comms/<slug>.jsonl`), which
+ * Wheelhouse's server passes on to its pages; nothing is asked for while the
+ * Fleet plugin is off.
+ *
  * With the device's sealed origin on (§12), the connector is the TLS endpoint
  * for this machine's own web origin, with the certificate and machine label
  * kept beside the settings (`origin/<device id>/`); turning it on or off
@@ -90,6 +98,11 @@ export interface CloudServiceOptions {
 		store?: KnowledgeStore;
 		switchedOn?: () => Promise<boolean>;
 	};
+	/**
+	 * Fleet comms (§6.15), kept in `comms/` beside the settings. `switchedOn`: whether the
+	 * Fleet plugin is on; while it is off no fleet's comms are asked for.
+	 */
+	comms?: { switchedOn?: () => Promise<boolean> };
 }
 
 const POLL_MS = 3_000;
@@ -138,6 +151,9 @@ export class CloudService {
 	private refreshSentAt = 0;
 	/** Whether the Fleet plugin was on at the last look (null before the first). */
 	private knowledgeOn: boolean | null = null;
+	/** The fleets' comms, when asked for, and whether the Fleet plugin was on at the last look. */
+	private readonly comms: CommsFollower | null = null;
+	private commsOn = true;
 
 	constructor(private opts: CloudServiceOptions) {
 		this.pid = opts.pid ?? process.pid;
@@ -147,6 +163,43 @@ export class CloudService {
 			? (opts.knowledge.store ??
 				new KnowledgeStore(opts.settings.dir, opts.settings.keychain, this.now))
 			: null;
+		if (opts.comms) {
+			this.comms = new CommsFollower({
+				log: new CommsLog(path.join(opts.settings.dir, 'comms')),
+				switchedOn: () => this.commsOn,
+				snapshotCursor: (slug) => this.snapshotCursor(slug),
+				say: (line) => opts.log(`Wheelhouse Cloud: ${line}`)
+			});
+		}
+	}
+
+	/** §6.14: the cursor of a fresh snapshot of a fleet's comms, to start its log again from. */
+	private async snapshotCursor(slug: string): Promise<number | null> {
+		const { settings } = await this.opts.settings.read();
+		const found = settings.device ? await this.opts.settings.findKey() : null;
+		if (!settings.device || !found) return null;
+		const got = await fleetsCall(
+			settings.device.gateway,
+			settings.device.id,
+			found.key,
+			'GET',
+			`/v1/fleets/${encodeURIComponent(slug)}/comms/snapshot`,
+			undefined
+		);
+		const cursor = got.ok ? (got.value as { cursor?: unknown }).cursor : null;
+		return typeof cursor === 'number' && Number.isSafeInteger(cursor) && cursor >= 0
+			? cursor
+			: null;
+	}
+
+	/** Fleet turned on again: its fleets' comms catch up. */
+	private async followCommsSwitch(): Promise<void> {
+		const switchedOn = this.opts.comms?.switchedOn;
+		if (!this.comms || !switchedOn) return;
+		const on = await switchedOn().catch(() => true);
+		const was = this.commsOn;
+		this.commsOn = on;
+		if (on && !was) this.comms.resume();
 	}
 
 	/** Start watching the settings; resolves after the first look. */
@@ -167,6 +220,7 @@ export class CloudService {
 		await this.writing;
 		await this.keeping;
 		await this.registering;
+		await this.comms?.settled();
 	}
 
 	get state(): ConnectorState | 'idle' {
@@ -222,6 +276,7 @@ export class CloudService {
 		this.enabled = settings.enabled && (settings.started || this.opts.startedOnly === false);
 		if (!settings.device) await this.forgetKnowledge();
 		await this.followFleetSwitch();
+		await this.followCommsSwitch();
 		const device = this.enabled ? settings.device : null;
 		if (!device || this.halted) {
 			if (this.connector) {
@@ -375,6 +430,7 @@ export class CloudService {
 							)
 						);
 				},
+				...(this.comms ? { comms: this.comms } : {}),
 				...(this.knowledge
 					? {
 							knowledge: (msg) => this.keepKnowledge(connector, device, msg),

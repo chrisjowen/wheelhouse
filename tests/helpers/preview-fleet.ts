@@ -261,6 +261,9 @@ async function relay(configDir: string, port: number) {
 			// As `wheelhouse open`: no team's server while the Fleet plugin is off in the preview.
 			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
+		comms: {
+			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
+		},
 		log: (line) => console.log(line)
 	});
 	await service.start();

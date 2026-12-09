@@ -13,7 +13,9 @@ export default ts.config(
 			'firstmate-extension/',
 			'**/.svelte-kit/',
 			'node_modules/',
-			'.serena/'
+			'.serena/',
+			// Fleetyard's <fleet-comms> element, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
+			'plugins/fleet/wheelhouse/ui/fleet-comms.js'
 		]
 	},
 	js.configs.recommended,
