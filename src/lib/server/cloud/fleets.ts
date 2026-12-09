@@ -21,12 +21,14 @@ import type {
 	FleetsResult
 } from '../../fleets';
 import {
+	parseCommsAsk,
 	parseCommsPage,
 	parseCommsPosted,
 	parseCommsRead,
 	parseCommsReview,
 	parseCommsReviewState,
 	parseCommsSnapshot,
+	parseCommsVerdict,
 	parseHeadsDown
 } from './comms';
 import type { FleetSync } from './fleet';
@@ -46,7 +48,9 @@ import type { CloudSettings } from './settings';
  * a provider's `ctx.cloud.fleets` reads only. The one exception is the captain's own
  * standing word: a project they opted in asks the fleet to review its PRs, and a PR they
  * put to the fleet says when it merges or closes (cloud/fleet-reviews.ts), as §6.14
- * allows for `…/comms/reviews*`. After a change the fleet document is
+ * allows for `…/comms/reviews*`. And one post is an agent's: the captain's Firstmate
+ * answers a review the captain asked it for with its verdict (`…/comms/<topic>/verdict`,
+ * cloud/mate-reviews.ts), once per ask. After a change the fleet document is
  * asked for again, so the menu, the chip and the knowledge follow at once.
  */
 
@@ -64,7 +68,8 @@ const TIMEOUT_MS = 10_000;
  * fleet or put back, the fleet's cloud policy with the captain's cloud machines in it
  * (one switched ephemeral or deleted), its events with where each source reaches
  * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
- * Heads down, and a PR of the captain's put to the fleet for review and where it is.
+ * Heads down, a PR of the captain's put to the fleet for review and where it is, their
+ * first mate sent to review a PR, and its verdict.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -92,6 +97,10 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern:
 			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down|\/reviews|\/reviews\/state)?$/
+	},
+	{
+		method: 'POST',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/[0-9a-f-]{36}\/(?:ask|verdict)$/
 	}
 ];
 
@@ -439,6 +448,8 @@ export function parseFleetEvents(v: unknown): FleetEvents | null {
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
+	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
+	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
 	const comms = /\/comms(?:\/(snapshot|read|heads-down|reviews|reviews\/state))?(?:\?|$)/.exec(
 		path
 	);

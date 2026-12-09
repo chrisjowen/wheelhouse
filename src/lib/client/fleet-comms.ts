@@ -11,8 +11,8 @@ import type {
 /**
  * Wheelhouse's transport for Fleetyard's `<fleet-comms>` element (wheelhouse-cloud
  * docs/fleet-comms-element.md, "The transport"): everything goes through Wheelhouse's own
- * server. A snapshot, a catch-up, a post and a read are `/api/fleet/comms*`, which sign
- * them with this Mac's pairing; what the fleet does live comes on Wheelhouse's own event
+ * server. A snapshot, a catch-up, a post, a read and asking the captain's first mate to
+ * review a PR are `/api/fleet/comms*`, which sign them with this Mac's pairing; what the fleet does live comes on Wheelhouse's own event
  * stream (`comms`), from the log this Mac's connector keeps as it hears the fleet on its
  * socket. While the connector isn't live, the element catches up every so often instead.
  */
@@ -38,7 +38,8 @@ export interface CommsTransport {
 	}): Promise<{ event: CommsEvent }>;
 	markRead(topic: string, cursor: number): Promise<unknown>;
 	headsDown(on: boolean): Promise<{ headsDown: boolean; people: CommsPerson[] } | null>;
-	askMateHint: string;
+	/** Sends the captain's own first mate to review a PR topic: only Wheelhouse can. */
+	askMate(topic: string): Promise<{ event: CommsEvent; opened: boolean }>;
 }
 
 export interface TransportDeps {
@@ -94,7 +95,6 @@ export function wheelhouseTransport(d: TransportDeps): CommsTransport {
 		get me() {
 			return me;
 		},
-		askMateHint: 'Asking your first mate to review comes to Wheelhouse in a later step.',
 		async snapshot() {
 			const s = await ask<CommsSnapshot & { live?: CommsLive }>(`/api/fleet/comms?fleet=${slug}`);
 			if (s.me) me = s.me;
@@ -145,6 +145,8 @@ export function wheelhouseTransport(d: TransportDeps): CommsTransport {
 		},
 		post: (p) => ask<{ event: CommsEvent }>('/api/fleet/comms', p),
 		markRead: (topic, cursor) => ask('/api/fleet/comms/read', { topic, cursor }),
+		askMate: (topic) =>
+			ask<{ event: CommsEvent; opened: boolean }>('/api/fleet/comms/ask-review', { topic }),
 		async headsDown(on) {
 			try {
 				return await ask<{ headsDown: boolean; people: CommsPerson[] }>(
