@@ -47,6 +47,12 @@ describe('what the gateway sends', () => {
 			event(5, { clientId: 'abcd1234' })
 		);
 		expect(parseCommsEvent({ ...event(5), actor: null })).toMatchObject({ actor: null });
+		// A post an owner or admin hid keeps its place, without its text.
+		expect(parseCommsEvent({ ...event(5), hidden: true })).toMatchObject({
+			hidden: true,
+			body: {}
+		});
+		expect(parseCommsEvent({ ...event(5), hidden: 'yes' })).not.toHaveProperty('hidden');
 		for (const bad of [
 			{ ...event(5), cursor: -1 },
 			{ ...event(5), cursor: 1.5 },

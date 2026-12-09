@@ -96,7 +96,8 @@ export function parseCommsEvent(v: unknown): CommsEvent | null {
 		at: time(v.at),
 		actor: v.actor === null ? null : actor(v.actor),
 		body,
-		...(clientId ? { clientId } : {})
+		...(clientId ? { clientId } : {}),
+		...(v.hidden === true ? { hidden: true, body: {} } : {})
 	};
 }
 
