@@ -7,8 +7,8 @@ fleetyard.io show a fleet's comms the same way.
 
 |         |                                                   |
 | ------- | ------------------------------------------------- |
-| Element | `FLEET_COMMS_VERSION` 1.1.0, comms wire version 1 |
-| From    | wheelhouse-cloud `dev` at aa7fb8f (#84)           |
+| Element | `FLEET_COMMS_VERSION` 1.3.0, comms wire version 1 |
+| From    | wheelhouse-cloud `dev` at 7f9619d (#87)           |
 
 To update: copy both files again from a Fleetyard release, unchanged, and update this table. Don't
 edit them here; a change goes to Fleetyard first.

@@ -28,6 +28,8 @@ export interface CommsEvent {
 	body: Record<string, unknown>;
 	/** Only on the person's own: the id their post was sent with. */
 	clientId?: string;
+	/** A post a fleet owner or admin hid: it comes with an empty body. */
+	hidden?: boolean;
 }
 
 export type Presence = 'around' | 'heads_down' | 'away';
