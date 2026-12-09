@@ -2,6 +2,7 @@ import { macKeychain, type Keychain } from '../keychain';
 import { defaultConfigDir } from '../plugins/config';
 import path from 'node:path';
 import { CommsLog, CommsTail } from './comms';
+import { FleetReviews, ghPr } from './fleet-reviews';
 import { FleetSync } from './fleet';
 import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
@@ -58,4 +59,29 @@ export function localComms(env: NodeJS.ProcessEnv = process.env): {
 		gc[COMMS] = { dir, log, tail: new CommsTail(log) };
 	}
 	return gc[COMMS];
+}
+
+const REVIEWS = Symbol.for('wheelhouse.fleet-reviews');
+const gr = globalThis as unknown as Record<
+	symbol,
+	{ file: string; reviews: FleetReviews } | undefined
+>;
+
+/**
+ * The captain's PRs put to fleets for review, and the projects that ask for theirs
+ * (cloud/fleet-reviews.ts), kept beside the comms logs (one per process).
+ */
+export function localFleetReviews(env: NodeJS.ProcessEnv = process.env): FleetReviews {
+	const file = path.join(cloudSettings(env).dir, 'comms', 'reviews.json');
+	if (gr[REVIEWS]?.file !== file) {
+		const fleets = localCloudFleets(env);
+		gr[REVIEWS] = {
+			file,
+			reviews: new FleetReviews(file, {
+				call: (method, p, body) => fleets.ask(method, p, body),
+				pr: (url) => ghPr(url, env)
+			})
+		};
+	}
+	return gr[REVIEWS].reviews;
 }

@@ -1106,6 +1106,9 @@ Options:
 | `/api/fleet/comms` | POST | captain only |
 | `/api/fleet/comms/heads-down` | POST | captain only |
 | `/api/fleet/comms/read` | POST | captain only |
+| `/api/fleet/comms/reviews` | GET | read |
+| `/api/fleet/comms/reviews` | POST | captain only |
+| `/api/fleet/comms/reviews/project` | POST | captain only |
 | `/api/fleet/fleets` | GET | read |
 | `/api/fleet/fleets` | POST | captain only |
 | `/api/fleet/knowledge` | GET | read |

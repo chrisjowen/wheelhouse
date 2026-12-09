@@ -65,6 +65,8 @@ describe('the agent token allowlist', () => {
 			'/api/fleet/comms',
 			'/api/fleet/comms/read',
 			'/api/fleet/comms/heads-down',
+			'/api/fleet/comms/reviews',
+			'/api/fleet/comms/reviews/project',
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',

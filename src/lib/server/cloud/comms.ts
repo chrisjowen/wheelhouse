@@ -195,6 +195,21 @@ export function parseHeadsDown(v: unknown): { headsDown: boolean; people: CommsP
 		: null;
 }
 
+/**
+ * §6.14's `POST …/comms/reviews`: the review topic the PR is in, and whether this ask
+ * opened it (asking again answers with the same topic).
+ */
+export function parseCommsReview(v: unknown): { topic: CommsTopic; opened: boolean } | null {
+	const t = isObj(v) ? topic(v.topic) : null;
+	return t && t.kind === 'review' ? { topic: t, opened: (v as Obj).opened === true } : null;
+}
+
+/** §6.14's `POST …/comms/reviews/state`: the review topic, and whether it moved. */
+export function parseCommsReviewState(v: unknown): { topic: CommsTopic; changed: boolean } | null {
+	const t = isObj(v) ? topic(v.topic) : null;
+	return t && t.kind === 'review' ? { topic: t, changed: (v as Obj).changed === true } : null;
+}
+
 /** One line of a fleet's log, or null when it is not one. */
 export function parseRecord(v: unknown): CommsRecord | null {
 	if (!isObj(v)) return null;

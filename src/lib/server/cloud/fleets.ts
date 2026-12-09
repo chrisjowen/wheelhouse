@@ -24,6 +24,8 @@ import {
 	parseCommsPage,
 	parseCommsPosted,
 	parseCommsRead,
+	parseCommsReview,
+	parseCommsReviewState,
 	parseCommsSnapshot,
 	parseHeadsDown
 } from './comms';
@@ -41,7 +43,10 @@ import type { CloudSettings } from './settings';
  *
  * A change (any POST) is sent only when the captain asked for it in their own browser
  * session (the route checks; protocol.md §6.14 MUST), never for an agent or a crew:
- * a provider's `ctx.cloud.fleets` reads only. After a change the fleet document is
+ * a provider's `ctx.cloud.fleets` reads only. The one exception is the captain's own
+ * standing word: a project they opted in asks the fleet to review its PRs, and a PR they
+ * put to the fleet says when it merges or closes (cloud/fleet-reviews.ts), as §6.14
+ * allows for `…/comms/reviews*`. After a change the fleet document is
  * asked for again, so the menu, the chip and the knowledge follow at once.
  */
 
@@ -59,7 +64,7 @@ const TIMEOUT_MS = 10_000;
  * fleet or put back, the fleet's cloud policy with the captain's cloud machines in it
  * (one switched ephemeral or deleted), its events with where each source reaches
  * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
- * and Heads down.
+ * Heads down, and a PR of the captain's put to the fleet for review and where it is.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -85,7 +90,8 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/snapshot$/ },
 	{
 		method: 'POST',
-		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down)?$/
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down|\/reviews|\/reviews\/state)?$/
 	}
 ];
 
@@ -433,9 +439,13 @@ export function parseFleetEvents(v: unknown): FleetEvents | null {
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
-	const comms = /\/comms(?:\/(snapshot|read|heads-down))?(?:\?|$)/.exec(path);
+	const comms = /\/comms(?:\/(snapshot|read|heads-down|reviews|reviews\/state))?(?:\?|$)/.exec(
+		path
+	);
 	if (comms) {
 		if (comms[1] === 'snapshot') return parseCommsSnapshot;
+		if (comms[1] === 'reviews') return parseCommsReview;
+		if (comms[1] === 'reviews/state') return parseCommsReviewState;
 		if (comms[1] === 'read') return parseCommsRead;
 		if (comms[1] === 'heads-down') return parseHeadsDown;
 		return method === 'GET' ? parseCommsPage : parseCommsPosted;

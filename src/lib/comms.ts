@@ -105,3 +105,51 @@ export type CommsLive = 'live' | 'retry' | 'off';
  * stream may have missed some, after it dropped and came back: catch up from a cursor).
  */
 export type CommsStreamEvent = ({ fleet: string } & CommsRecord) | { fleet: '*'; t: 'stale' };
+
+/** A pull request's state on GitHub, as a review topic follows it. */
+export type PrState = 'open' | 'merged' | 'closed';
+
+/**
+ * One of the captain's PRs put to a fleet for review (cloud/fleet-reviews.ts): by their
+ * click on the task's page, or by a project of theirs opted in (`auto`). `topic` is its
+ * review topic in the fleet's comms; `state` what Wheelhouse last told the fleet.
+ */
+export interface FleetReviewAsk {
+	fleet: string;
+	url: string;
+	repo: string;
+	number: number;
+	title: string;
+	topic: string;
+	state: PrState;
+	task: string | null;
+	project: string | null;
+	auto: boolean;
+	askedAt: number;
+}
+
+/**
+ * A project's *Ask the fleet to review PRs from this project*: the fleet its new PRs are
+ * put to, since when, and the PRs its tasks already had then, which are left alone.
+ */
+export interface FleetReviewOptIn {
+	fleet: string;
+	since: number;
+	before: string[];
+}
+
+/** A fleet the captain can put a PR to: one this Mac is in. */
+export interface FleetReviewFleet {
+	slug: string;
+	name: string;
+}
+
+/** `GET /api/fleet/comms/reviews`: where a task's PR or a project stands with the fleets. */
+export interface FleetReviewsView {
+	/** The fleets this Mac is in (none: no button, no setting). */
+	fleets: FleetReviewFleet[];
+	/** With `?task=`: the fleets its PR was put to. */
+	asked: FleetReviewAsk[];
+	/** With `?project=` (or a task's project): the fleet its PRs are put to, or null. */
+	optIn: FleetReviewOptIn | null;
+}
