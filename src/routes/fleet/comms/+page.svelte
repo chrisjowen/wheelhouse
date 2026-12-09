@@ -33,10 +33,21 @@
 			notice: (text) => (notice = text)
 		});
 		const snapshot = t.snapshot.bind(t);
+		// A link to one topic (`?topic=`, as a task's *Open in Comms* makes) opens on it: the
+		// element starts on its `data-topic`, which a plugin element is not given.
+		let wanted = page.url.searchParams.get('topic');
 		t.snapshot = async () => {
 			try {
 				const s = await snapshot();
 				failure = '';
+				const el = document.querySelector<HTMLElement & { current?: string; picked?: boolean }>(
+					'fleet-comms'
+				);
+				if (wanted && el && !el.current && s.topics.some((x) => x.id === wanted)) {
+					el.current = wanted;
+					el.picked = true;
+				}
+				wanted = null;
 				return s;
 			} catch (e) {
 				failure = (e as Error).message;

@@ -54,6 +54,7 @@
 	import TaskOverview from '$lib/components/wh/TaskOverview.svelte';
 	import Discussion from '$lib/components/wh/crew/Discussion.svelte';
 	import TaskCallBar from '$lib/components/wh/TaskCallBar.svelte';
+	import AskFleetReview from '$lib/components/wh/fleet/AskFleetReview.svelte';
 	import PhoneFold from '$lib/components/wh/PhoneFold.svelte';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { reviewSurface } from '$lib/client/reviewsurface';
@@ -632,6 +633,7 @@
 		{/if}
 		{@render source(ev.pr)}
 		{@render reviewTab()}
+		{#if task}<AskFleetReview taskId={task.id} prUrl={pr.url} open={pr.state === 'open'} />{/if}
 	{:else if ev && !ev.pr.available && task?.pr}
 		<a
 			href={task.pr.url}

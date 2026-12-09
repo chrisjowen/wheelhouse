@@ -6,10 +6,10 @@ import type { LayoutServerLoad } from './$types';
 
 /**
  * The pairing this Mac has, for the row's locked tabs and the Overview, and the captain's
- * fleets (the fleet they are looking at, from the fleet cookie). Fleet's pages are the
+ * fleets (the fleet they are looking at: `?fleet=` in a link to one, else the fleet cookie). Fleet's pages are the
  * Fleet plugin's: while the captain has it off, they are not there.
  */
-export const load: LayoutServerLoad = async ({ request, cookies }) => {
+export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 	if (!(await fleetOn())) {
 		error(404, {
 			message: 'Fleet is off. Turn it on in Settings → Plugins → Fleet.',
@@ -18,7 +18,7 @@ export const load: LayoutServerLoad = async ({ request, cookies }) => {
 	}
 	const [{ view, gateway }, fleets] = await Promise.all([
 		fleetPage(request),
-		currentFleets(cookies.get(FLEET_COOKIE) ?? null)
+		currentFleets(url.searchParams.get('fleet') ?? cookies.get(FLEET_COOKIE) ?? null)
 	]);
 	return { membership: view, relayGateway: gateway, fleets };
 };

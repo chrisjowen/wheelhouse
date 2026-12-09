@@ -16,9 +16,10 @@ vi.mock('$lib/server/cloud/page', () => ({
 }));
 
 const { load } = await import('./+layout.server');
-const call = () =>
+const call = (q = '') =>
 	load({
-		request: new Request('http://127.0.0.1:4310/fleet'),
+		request: new Request(`http://127.0.0.1:4310/fleet${q}`),
+		url: new URL(`http://127.0.0.1:4310/fleet${q}`),
 		cookies: { get: (name: string) => (name === 'wh-fleet' ? 'larkspur' : undefined) }
 	} as never);
 
@@ -31,6 +32,13 @@ describe('the Fleet area, the Fleet plugin’s', () => {
 	it('shows the fleet the captain chose last, from the fleet cookie', async () => {
 		runtime.on = true;
 		await expect(call()).resolves.toMatchObject({ fleets: { wanted: 'larkspur' } });
+	});
+
+	it('shows the fleet a link names over the cookie (a review topic opened from a task)', async () => {
+		runtime.on = true;
+		await expect(call('?fleet=elsewhere')).resolves.toMatchObject({
+			fleets: { wanted: 'elsewhere' }
+		});
 	});
 
 	it('is not there while the captain has it off, and says where to turn it on', async () => {

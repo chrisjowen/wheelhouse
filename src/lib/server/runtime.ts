@@ -111,6 +111,7 @@ import type {
 	HeadroomView,
 	MessagesView,
 	RailInsights,
+	TaskSummary,
 	TimeView
 } from '../types';
 import type {
@@ -138,7 +139,7 @@ import {
 import { systemDeps } from './soundings/probe-main';
 import { probe } from './soundings/probe';
 import { which as whichOnPath } from './sessions/tmux';
-import { cloudSettings, localCloudFleets, localFleet } from './cloud/local';
+import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
 import { chooseFleet, type FleetsView } from '../fleets';
 
@@ -439,6 +440,13 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		}),
 		() => !!collector.getFleet().collectedAt
 	);
+	// The captain's PRs put to their fleets: merged or closed is told to the fleet, and each
+	// new PR of a project opted in is asked for. Only while Fleet can reach Fleetyard.
+	watchFleetReviews(async () =>
+		collector.getFleet().collectedAt && (await plugins.capable(FLEET_PLUGIN, 'cloud'))
+			? collector.getFleet().tasks
+			: null
+	);
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
 		: null;
@@ -700,6 +708,21 @@ function watchIssues(watcher: IssueWatcher, ready: () => boolean): void {
 		if (ready()) void watcher.tick().catch(() => {});
 	}, ISSUE_WATCH_MS);
 	issueWatch.unref?.();
+}
+
+/** How often the PRs put to fleets are looked at; each open PR's GitHub read is kept two minutes. */
+const FLEET_REVIEWS_MS = 60_000;
+let fleetReviewWatch: ReturnType<typeof setInterval> | null = null;
+
+/** Sweep the PRs put to fleets once a minute (cloud/fleet-reviews.ts), while there are tasks to look at. */
+function watchFleetReviews(tasks: () => Promise<TaskSummary[] | null>): void {
+	if (fleetReviewWatch) clearInterval(fleetReviewWatch);
+	fleetReviewWatch = setInterval(() => {
+		void tasks()
+			.then((t) => (t ? localFleetReviews().sweep(t) : undefined))
+			.catch((e) => console.warn(`fleet reviews: ${(e as Error)?.message ?? e}`));
+	}, FLEET_REVIEWS_MS);
+	fleetReviewWatch.unref?.();
 }
 
 /** How often the ship's bell looks at the Firstmate session for a question waiting on the captain. */
@@ -1010,6 +1033,8 @@ export function shutdownRuntime(): void {
 			sessionWatch = null;
 			if (issueWatch) clearInterval(issueWatch);
 			issueWatch = null;
+			if (fleetReviewWatch) clearInterval(fleetReviewWatch);
+			fleetReviewWatch = null;
 			r.collector.stop();
 			r.soundings.stop();
 			stopVitals();
