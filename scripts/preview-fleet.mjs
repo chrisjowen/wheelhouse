@@ -4,13 +4,22 @@
 // one of the demo's people (Dev Kapoor unless WHEELHOUSE_PREVIEW_FLEET_AS names another), and
 // serves that Wheelhouse with Fleet on, ready to click through.
 // `npm run preview:fleet:stop` stops all of it and deletes its directory. Nothing here touches
-// the captain's own Wheelhouse, its config or Keychain, or fleetyard.io: the gateway, its
-// database, the demo home and the Wheelhouse's config, state and tmux server all live in one
-// directory of their own (docs/development.md, "Previewing Fleet").
+// the captain's own Wheelhouse, its config or Keychain, fleetyard.io, or this computer's Fleetyard
+// connector pairing (~/.config/whc-connector): the gateway, its database, the demo home, the
+// Wheelhouse's config, state and tmux server, and a connector directory of its own
+// (WHC_CONNECTOR_DIR) all live in one directory (docs/development.md, "Previewing Fleet").
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -53,6 +62,12 @@ const wheelhouse = `http://127.0.0.1:${port}`;
 const gateway = `http://localhost:${gatewayPort}`;
 const at = (...p) => path.join(dir, ...p);
 const PIDS = ['wheelhouse', 'relay', 'gateway'];
+/**
+ * Fleetyard's connector (`whc-connector`) keeps this computer's pairing in $WHC_CONNECTOR_DIR, or
+ * ~/.config/whc-connector without it. Everything the preview starts gets this one instead, so
+ * a connector run or paired against the preview's gateway never replaces the captain's pairing.
+ */
+const connectorDir = at('whc-connector');
 
 function say(line) {
 	console.log(`preview:fleet: ${line}`);
@@ -246,8 +261,57 @@ function wheelhouseEnv() {
 		WHEELHOUSE_NM_LOGS_DIR: at('none'),
 		WHEELHOUSE_NO_GH: '1',
 		WHEELHOUSE_NO_USAGE: '1',
-		CLAUDE_CONFIG_DIR: at('claude')
+		CLAUDE_CONFIG_DIR: at('claude'),
+		WHC_CONNECTOR_DIR: connectorDir
 	};
+}
+
+/** `p` with every link resolved, for a path that may not exist yet. */
+function canonical(p) {
+	const rest = [];
+	let cur = path.resolve(p);
+	while (!existsSync(cur) && path.dirname(cur) !== cur) {
+		rest.unshift(path.basename(cur));
+		cur = path.dirname(cur);
+	}
+	return path.join(realpathSync(cur), ...rest);
+}
+
+/** Refuses to go on when the preview's connector directory is this computer's real one. */
+function guardConnectorDir() {
+	const own = canonical(connectorDir);
+	for (const home of new Set([homedir(), userInfo().homedir]))
+		if (own === canonical(path.join(home, '.config', 'whc-connector')))
+			fail(
+				`the preview's connector directory ${connectorDir} is this computer's own Fleetyard pairing; set WHEELHOUSE_PREVIEW_FLEET_DIR to somewhere else.`
+			);
+}
+
+/**
+ * ssh reads ~/.ssh/config from the account's home, never $HOME, so the preview's Wheelhouse would
+ * otherwise dial the captain's own Fleetyard aliases. This stand-in, first on its PATH, keeps it
+ * to the preview's own ~/.ssh/config, whose ProxyCommand lines (`whc-connector ssh-setup --write`)
+ * carry the preview's WHC_CONNECTOR_DIR.
+ */
+function sshStandIn() {
+	const real = [
+		path.dirname(process.execPath),
+		'/opt/homebrew/bin',
+		'/usr/local/bin',
+		'/usr/bin',
+		'/bin'
+	]
+		.map((d) => path.join(d, 'ssh'))
+		.find((f) => existsSync(f));
+	if (!real) fail('no ssh on this computer');
+	const config = at('home', '.ssh', 'config');
+	writeFileSync(config, `UserKnownHostsFile "${at('home', '.ssh', 'known_hosts')}"\n`, {
+		mode: 0o600
+	});
+	const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+	writeFileSync(at('bin', 'ssh'), `#!/bin/sh\nexec ${q(real)} -F ${q(config)} "$@"\n`, {
+		mode: 0o755
+	});
 }
 
 function stopAll() {
@@ -320,6 +384,7 @@ async function start() {
 			fail(
 				`port ${p} is taken. Stop whatever holds it, or set WHEELHOUSE_PREVIEW_PORT / WHEELHOUSE_PREVIEW_GATEWAY_PORT.`
 			);
+	guardConnectorDir();
 	if (existsSync(dir) && !existsSync(at(MARKER)))
 		fail(`${dir} exists and is not a Fleet preview's directory; set WHEELHOUSE_PREVIEW_FLEET_DIR.`);
 	rmSync(dir, { recursive: true, force: true });
@@ -332,7 +397,8 @@ async function start() {
 		'plugins',
 		'none',
 		'claude',
-		'gateway-home'
+		'gateway-home',
+		'whc-connector'
 	])
 		mkdirSync(at(d), { recursive: true });
 	writeFileSync(
@@ -355,11 +421,16 @@ async function start() {
 		'-f',
 		at('home', '.ssh', 'id_ed25519')
 	]);
+	sshStandIn();
 
 	const { main, commit } = gatewayCheckout();
 	const bundle = await helper();
 	const runHelper = (args) => {
-		const r = spawnSync(process.execPath, [bundle, ...args], { encoding: 'utf8', cwd: root });
+		const r = spawnSync(process.execPath, [bundle, ...args], {
+			encoding: 'utf8',
+			cwd: root,
+			env: { ...env, WHC_CONNECTOR_DIR: connectorDir }
+		});
 		if (r.status !== 0) fail(`helper ${args[0]} failed:\n${r.stderr || r.stdout}`);
 		return r.stdout;
 	};
@@ -381,6 +452,7 @@ async function start() {
 					PORT: String(gatewayPort),
 					WHC_PUBLIC_URL: gateway,
 					WHC_PGLITE_DIR: at('gateway-db'),
+					WHC_CONNECTOR_DIR: connectorDir,
 					WHC_DOCKET: 'local',
 					WHC_DEMO: '1',
 					WHC_PROVISIONER: 'local',
@@ -442,7 +514,7 @@ async function approve(url) {
 	const r = spawnSync(
 		process.execPath,
 		[await helper(), 'approve', url, at('passkey.json'), LOGIN],
-		{ encoding: 'utf8', cwd: root }
+		{ encoding: 'utf8', cwd: root, env: { ...env, WHC_CONNECTOR_DIR: connectorDir } }
 	);
 	if (r.status !== 0) fail(`approving ${url} failed:\n${r.stderr || r.stdout}`);
 	process.stdout.write(r.stdout);
