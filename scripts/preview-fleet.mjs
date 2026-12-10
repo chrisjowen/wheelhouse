@@ -339,6 +339,11 @@ async function start() {
 		at(MARKER),
 		'Made by npm run preview:fleet; npm run preview:fleet:stop deletes it.\n'
 	);
+	// Fleet is off by default: the preview's own plugins file turns it on.
+	writeFileSync(
+		at('wh-config', 'plugins.json'),
+		JSON.stringify({ plugins: { fleet: { enabled: true } } }, null, '\t') + '\n'
+	);
 	// A `claude` on PATH, as the captain has, so the session is judged on the demo home's lock
 	// alone: it is held, so Wheelhouse never starts a Firstmate session here.
 	writeFileSync(at('bin', 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
