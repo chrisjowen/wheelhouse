@@ -124,6 +124,46 @@ describe('/api/fleet/membership', () => {
 		expect(v.features.map((f) => [f.key, f.on])).toEqual([['remotes', true]]);
 	});
 
+	it('has no gateway set until the captain chooses one, then uses it', async () => {
+		let v = (await (await get()).json()) as FleetView;
+		expect(v.gatewaySet).toBe(false);
+		expect((await post({ action: 'choose', id: 'nope' })).status).toBe(400);
+		v = await viewOf(await post({ action: 'choose', id: 'default' }));
+		expect(v).toMatchObject({ gatewaySet: true, gateway: DEFAULT_GATEWAY, state: 'not-joined' });
+		v = await viewOf(await post({ action: 'add', name: 'Lab', gateway: gw.origin }));
+		const lab = v.gateways.find((g) => g.name === 'Lab')!.id;
+		v = await viewOf(await post({ action: 'choose', id: lab }));
+		expect(v).toMatchObject({ gatewaySet: true, gateway: gw.origin, pairing: null });
+	});
+
+	it('connects with a one-time pairing key, checking the passkey that issued it', async () => {
+		gw.fleet = document;
+		await settings.update((s) => (s.gateway = gw.origin));
+		const key = gw.issuePairingKey();
+		expect((await post({ action: 'redeem', key: 'short' })).status).toBe(400);
+		const v = await viewOf(await post({ action: 'redeem', key: `  ${key}\n` }));
+		expect(v).toMatchObject({ state: 'joined', gatewaySet: true, pairing: null });
+		const { settings: s } = await settings.read();
+		expect(s).toMatchObject({ enabled: true, started: false, gatewayChosen: true });
+		expect(s.device?.pins?.map((p) => p.name)).toEqual(['MacBook Touch ID']);
+		expect(gw.pairings.size).toBe(0);
+	});
+
+	it('refuses a used pairing key, and one whose passkey signature does not check out', async () => {
+		await settings.update((s) => (s.gateway = gw.origin));
+		const key = gw.issuePairingKey();
+		gw.pairingKeys.get(key)!.used = true;
+		const used = await post({ action: 'redeem', key });
+		expect(used.status).toBe(502);
+		expect(((await used.json()) as { message: string }).message).toContain('not valid any more');
+		gw.approvalSignature = (challenge) => gw.passkeys[0].sign(`${challenge}x`, gw.origin);
+		const forged = await post({ action: 'redeem', key: gw.issuePairingKey() });
+		expect(forged.status).toBe(502);
+		expect(((await forged.json()) as { message: string }).message).toContain('did not check out');
+		expect((await settings.read()).settings.device).toBeNull();
+		expect(gw.unpaired).toHaveLength(1);
+	});
+
 	it('cancels a Join waiting for approval', async () => {
 		await settings.update((s) => (s.gateway = gw.origin));
 		await post({ action: 'join' });
@@ -139,7 +179,7 @@ describe('/api/fleet/membership', () => {
 		expect(gw.pairings.size).toBe(0);
 	});
 
-	it('saves gateways, and switching to one not paired starts its Join', async () => {
+	it('saves gateways, and switching to one not paired waits for Connect there', async () => {
 		// Nothing here reaches the real Fleetyard: the first gateway is one nobody answers on.
 		await settings.update((s) => {
 			s.gateway = 'http://127.0.0.1:9';
@@ -155,18 +195,20 @@ describe('/api/fleet/membership', () => {
 		).toBe(400);
 		const local = v.gateways[1].id;
 		v = await viewOf(await post({ action: 'switch', id: local }));
+		// No Join starts by itself: the ship connects there with a pairing key.
+		expect(v).toMatchObject({ gateway: gw.origin, state: 'not-joined', pairing: null });
+		expect(v.gatewaySet).toBe(true);
+		v = await viewOf(await post({ action: 'join' }));
 		const p = await gw.pending();
-		expect(v).toMatchObject({ gateway: gw.origin, state: 'not-joined' });
 		expect(v.pairing?.userCode).toBe(p.code);
-		// Not while that Join waits.
+		// Not while a Join waits.
 		expect((await post({ action: 'switch', id: 'default' })).status).toBe(409);
 		expect((await post({ action: 'remove', id: 'default' })).status).toBe(409);
 		await post({ action: 'cancel' });
 		v = await viewOf(await post({ action: 'edit', id: local, name: 'Lab', gateway: gw.origin }));
 		expect(v.gateways[1].name).toBe('Lab');
-		// Switching back starts a Join there, which says why it can't reach that gateway.
 		const back = await post({ action: 'switch', id: 'default' });
-		expect(back.status).toBe(502);
+		expect(back.status).toBe(200);
 		expect((await viewOf(back)).gateway).toBe('http://127.0.0.1:9');
 		v = await viewOf(await post({ action: 'remove', id: local }));
 		expect(v.gateways.map((g) => g.name)).toEqual(['Nobody']);
@@ -179,8 +221,8 @@ describe('/api/fleet/membership', () => {
 			await post({ action: 'add', name: 'Nobody', gateway: 'http://127.0.0.1:9' })
 		);
 		const other = v.gateways.find((g) => !g.active)!.id;
-		// Its Join can't reach that gateway; the pairing with the first is kept all the same.
-		expect((await post({ action: 'switch', id: other })).status).toBe(502);
+		// The pairing with the first is kept, unused, while the other waits for Connect.
+		expect((await post({ action: 'switch', id: other })).status).toBe(200);
 		expect((await settings.read()).settings.device).toBeNull();
 		v = await viewOf(await post({ action: 'switch', id: 'default' }));
 		expect(v).toMatchObject({ state: 'joined', gateway: gw.origin });

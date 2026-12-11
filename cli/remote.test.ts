@@ -326,7 +326,7 @@ describe('wheelhouse remote status, off, on and disconnect', () => {
 		expect(text).toContain(`Test Mac (fingerprint ${fingerprintOf(pairing.publicKey)})`);
 		expect(text).toMatch(/Sessions:\s+only a session one of these signs is served/);
 		expect(text).toContain(`${fingerprintOf(gw.passkeys[0].publicKey)}  MacBook Touch ID`);
-		// Pairing never starts it: that is Start on Fleet → Remotes (or `remote run`).
+		// Pairing never starts it: that is Start on Fleet → Remote control (or `remote run`).
 		expect(text).toMatch(/Started:\s+no/);
 		expect(text).toMatch(/Connection: off \(not started\)/);
 	});

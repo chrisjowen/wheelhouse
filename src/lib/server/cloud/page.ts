@@ -59,5 +59,5 @@ export async function localFleetView(
 			paired: active ? !!cloud.device : !!g.device
 		};
 	});
-	return fleetView(cloud, cache, gateways);
+	return { ...fleetView(cloud, cache, gateways), gatewaySet: settings.gatewayChosen };
 }

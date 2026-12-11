@@ -731,6 +731,8 @@ export class FakeGateway {
 	lieAboutFingerprint = false;
 	/** The page pair/start names for typing the code; a test can make it carry the code. */
 	verificationUri = (_code: string) => `${this.origin}/pair`;
+	/** One-time pairing keys handed out on the key page, and whether each was used. */
+	readonly pairingKeys = new Map<string, { used: boolean }>();
 	/**
 	 * Each ship's fleet document (§6.11), by device id, as `GET /v1/fleet` answers it; with
 	 * none set the gateway has no fleets, answers 404 and never takes the `fleet` feature.
@@ -815,6 +817,16 @@ export class FakeGateway {
 		}
 		this.devices.set(p.deviceId, { publicKey: p.publicKey, name: p.name, revoked: false });
 		return p.deviceId;
+	}
+
+	/**
+	 * The captain signed in on the key page with their passkey: a one-time pairing key, whose
+	 * sign-in signed its challenge (the pair tag and the SHA-256 of the key).
+	 */
+	issuePairingKey(): string {
+		const key = `fy-pair-${randomBytes(12).toString('base64url')}`;
+		this.pairingKeys.set(key, { used: false });
+		return key;
 	}
 
 	/** The code ran out before anyone typed it. */
@@ -949,6 +961,36 @@ export class FakeGateway {
 					: fingerprintOf(body.publicKey),
 				expiresIn: 600,
 				interval: 0.01
+			});
+		}
+		if (req.url === '/v1/pair/redeem') {
+			if (typeof body.protocol !== 'number' || body.protocol < 1) return send(426);
+			if (typeof body.publicKey !== 'string' || typeof body.pairingKey !== 'string')
+				return send(400, { error: 'invalid_request' });
+			const issued = this.pairingKeys.get(body.pairingKey);
+			if (!issued || issued.used) return send(410, { message: 'Get a new pairing key.' });
+			issued.used = true;
+			const deviceId = randomUUID();
+			this.devices.set(deviceId, {
+				publicKey: body.publicKey,
+				name: String(body.name),
+				revoked: false
+			});
+			const challenge = Buffer.concat([
+				Buffer.from('whc-pair-v2\n'),
+				createHash('sha256').update(`whc-pair-key-v1\n${body.pairingKey}`).digest()
+			]).toString('base64url');
+			return send(201, {
+				deviceId,
+				name: String(body.name),
+				fingerprint: this.lieAboutFingerprint
+					? 'AAAA-AAAA-AAAA-AAAA'
+					: fingerprintOf(body.publicKey),
+				user: { name: 'Captain' },
+				pins: {
+					passkeys: this.passkeys.map((k) => k.pin),
+					assertion: this.approvalSignature(challenge)
+				}
 			});
 		}
 		if (req.url === '/v1/pair/poll') {

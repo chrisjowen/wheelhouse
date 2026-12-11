@@ -301,7 +301,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	};
 	const cmd = new Command('remote')
 		.description(
-			'Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it in Fleet → Remotes, or `remote run`).'
+			'Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it in Fleet → Remote control, or `remote run`).'
 		)
 		.option(
 			'--config-dir <dir>',
@@ -381,7 +381,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			});
 			if (!paired.ok) return fail(paired.error);
 			deps.log(
-				'Start it in Fleet → Remotes in Wheelhouse, which keeps the connection up while `wheelhouse open` runs; or run `wheelhouse remote run`.'
+				'Start it in Fleet → Remote control in Wheelhouse, which keeps the connection up while `wheelhouse open` runs; or run `wheelhouse remote run`.'
 			);
 		});
 
@@ -397,7 +397,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			deps.log('Wheelhouse Cloud');
 			deps.log(`  Turned:     ${v.enabled ? 'on' : 'off'}`);
 			deps.log(
-				`  Started:    ${v.started ? 'yes, in Fleet → Remotes' : 'no (Start in Fleet → Remotes in Wheelhouse, or wheelhouse remote run)'}`
+				`  Started:    ${v.started ? 'yes, in Fleet → Remote control' : 'no (Start in Fleet → Remote control in Wheelhouse, or wheelhouse remote run)'}`
 			);
 			deps.log(`  Gateway:    ${v.gateway}`);
 			deps.log(
@@ -533,7 +533,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 	cmd
 		.command('run')
 		.description(
-			'Keep the connection up now, without starting it in Fleet → Remotes, relaying to the Wheelhouse on --port; pairs first when this machine is not paired yet.'
+			'Keep the connection up now, without starting it in Fleet → Remote control, relaying to the Wheelhouse on --port; pairs first when this machine is not paired yet.'
 		)
 		.option('--port <n>', 'the port the local Wheelhouse listens on', parsePort, 4310)
 		.option(
@@ -569,7 +569,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 		const service = new CloudService({
 			settings,
 			version,
-			// Asked for here, explicitly: no need to start it in Fleet → Remotes too.
+			// Asked for here, explicitly: no need to start it in Fleet → Remote control too.
 			startedOnly: false,
 			appPort: () => o.port,
 			previewPorts: localPreviewPorts(() => o.port),

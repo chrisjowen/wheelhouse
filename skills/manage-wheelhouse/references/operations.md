@@ -24,7 +24,7 @@ Commands:
   upgrade [options]    Upgrade Wheelhouse from its update source (the npm package, or a clone from
                        GitHub) and restart it.
   remote [options]     Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
-                       until you start it in Fleet → Remotes, or `remote run`).
+                       until you start it in Fleet → Remote control, or `remote run`).
   skills [options]     The agent skills Wheelhouse installs for Firstmate and its crew: what is
                        installed, what changed, and settling local edits.
   knowledge [options]  This ship’s access to its teams’ knowledge (Docket) through its fleet: what
@@ -312,7 +312,7 @@ Options:
 Usage: wheelhouse remote [options] [command]
 
 Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it in
-Fleet → Remotes, or `remote run`).
+Fleet → Remote control, or `remote run`).
 
 Options:
   --config-dir <dir>  the Wheelhouse config directory (default: $WHEELHOUSE_CONFIG_DIR, else
@@ -330,8 +330,9 @@ Commands:
   on                  Turn Wheelhouse Cloud back on for this paired machine.
   off                 Turn Wheelhouse Cloud off: the connection closes and nothing is relayed, but
                       the pairing is kept.
-  run [options]       Keep the connection up now, without starting it in Fleet → Remotes, relaying
-                      to the Wheelhouse on --port; pairs first when this machine is not paired yet.
+  run [options]       Keep the connection up now, without starting it in Fleet → Remote control,
+                      relaying to the Wheelhouse on --port; pairs first when this machine is not
+                      paired yet.
   help [command]      display help for command
 ```
 
@@ -442,8 +443,8 @@ Options:
 ```text
 Usage: wheelhouse remote run [options]
 
-Keep the connection up now, without starting it in Fleet → Remotes, relaying to the Wheelhouse on
---port; pairs first when this machine is not paired yet.
+Keep the connection up now, without starting it in Fleet → Remote control, relaying to the
+Wheelhouse on --port; pairs first when this machine is not paired yet.
 
 Options:
   --port <n>       the port the local Wheelhouse listens on (default: 4310)

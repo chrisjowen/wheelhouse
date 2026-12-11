@@ -95,6 +95,15 @@ export function newChallenge(purpose: ChallengePurpose): string {
 }
 
 /**
+ * The challenge a one-time pairing key's approval signs: the pair tag and the SHA-256 of the
+ * key, so the passkey sign-in on the gateway that issued the key, made before this machine
+ * knew of it, can be checked here once the captain pastes the key (`/v1/pair/redeem`).
+ */
+export function pairingKeyChallenge(pairingKey: string): string {
+	return Buffer.concat([TAGS.pair, sha256(`whc-pair-key-v1\n${pairingKey}`)]).toString('base64url');
+}
+
+/**
  * §2.1: why an assertion is not one of `passkeys` signing `challenge` at the
  * gateway's own `origin` (and its RP ID, the origin's host name, unless
  * `rpId` names it: a machine's own origin signs with the gateway's, §12.5)

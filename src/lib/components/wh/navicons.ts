@@ -1,12 +1,15 @@
 import type { Component } from 'svelte';
 import type { SectionKey } from '$lib/nav';
 import {
+	Activity,
 	Blocks,
 	BookOpen,
 	HeartPulse,
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
+	RadioTower,
+	Sailboat,
 	Ship,
 	ShipWheel,
 	UsersRound
@@ -17,9 +20,12 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	firstmate: MessagesSquare,
 	crew: UsersRound,
 	harbour: Ship,
+	secondmates: Sailboat,
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
-	fleet: ShipWheel,
+	membership: ShipWheel,
+	remote: RadioTower,
+	activity: Activity,
 	health: HeartPulse,
 	logbook: BookOpen,
 	plugins: Blocks

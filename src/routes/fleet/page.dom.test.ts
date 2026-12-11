@@ -252,8 +252,8 @@ describe('Fleet → Knowledge', () => {
 	});
 });
 
-describe('Fleet → Remotes', () => {
-	it('is the Remotes page while the fleet allows it', () => {
+describe('Fleet → Remote control', () => {
+	it('is the Remote control page while the fleet allows it', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => new Response('{}'))
@@ -266,7 +266,7 @@ describe('Fleet → Remotes', () => {
 		});
 		flushSync();
 		expect(q('fleet-switched-off')).toBeNull();
-		expect(text()).toContain('Remote access is off until you start it here.');
+		expect(q('remotes-status')).not.toBeNull();
 	});
 
 	it('says who switched it off and why, with the reason code and a way to ask', () => {
@@ -289,6 +289,6 @@ describe('Fleet → Remotes', () => {
 		const ask = new URL((q('fleet-ask') as HTMLAnchorElement).href, 'http://127.0.0.1:4310');
 		expect(ask.pathname).toBe('/');
 		expect(ask.searchParams.get('draft')).toContain('Reach this ship from anywhere');
-		expect(text()).not.toContain('Remote access is off until you start it here.');
+		expect(q('remotes-status')).toBeNull();
 	});
 });

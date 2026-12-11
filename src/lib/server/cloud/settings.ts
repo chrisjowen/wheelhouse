@@ -147,6 +147,11 @@ export interface CloudSettingsData {
 	 * carries only its id: its name, address and pairing are the fields above.
 	 */
 	gateways: GatewayProfile[];
+	/**
+	 * The captain chose the gateway in use (Fleet → Membership). A fresh Wheelhouse has none
+	 * chosen; one already paired, or naming its own gateway, counts as chosen.
+	 */
+	gatewayChosen: boolean;
 }
 
 /** What the running connector last wrote. */
@@ -385,7 +390,8 @@ export class CloudSettings {
 			activeId: FIRST_GATEWAY_ID,
 			gateways: [
 				{ id: FIRST_GATEWAY_ID, name: 'Fleetyard', gateway: DEFAULT_GATEWAY, device: null }
-			]
+			],
+			gatewayChosen: false
 		};
 		let text: string;
 		try {
@@ -422,6 +428,7 @@ export class CloudSettings {
 			profileName,
 			gateway: origin?.ok ? origin.origin : DEFAULT_GATEWAY
 		};
+		const gateways = parseGateways(parsed.gateways, activeId, active);
 		return {
 			settings: {
 				...active,
@@ -430,7 +437,9 @@ export class CloudSettings {
 				device,
 				reconnectAt: str(parsed.reconnectAt) ?? null,
 				activeId,
-				gateways: parseGateways(parsed.gateways, activeId, active)
+				gateways,
+				gatewayChosen:
+					parsed.gatewayChosen === true || !!device || !!gateway || gateways.some((g) => !!g.device)
 			},
 			error: null
 		};

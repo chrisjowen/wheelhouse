@@ -35,7 +35,7 @@ The captain reviews work inside Wheelhouse: a preview of a running page sits on 
 
 ## Fleet changes to Wheelhouse
 
-A preview of a change to Wheelhouse's Fleet pages (Comms, Overview, People, Firstmates & machines, Knowledge, Events) or Fleet → Remotes runs against a gateway of its own, never the captain's Wheelhouse or fleetyard.io. From the Wheelhouse checkout, run `npm ci`, then `npm run preview:fleet`: it starts the open-source gateway on this computer with its demo teams, Knowledge and remotes, pairs a demo Wheelhouse with it, and serves that Wheelhouse with Fleet on at `http://127.0.0.1:4390/fleet` (report that, or the page the change is on). `node scripts/preview-fleet.mjs approve <url>` confirms a gateway page that asks for a passkey, such as a second mate's launch. Stop it with `npm run preview:fleet:stop` once the review is over. `docs/development.md` ("Previewing Fleet") has the ports and settings.
+A preview of a change to Wheelhouse's Fleet pages (Comms, Overview, People, Firstmates & machines, Knowledge, Events) or Fleet → Remote control runs against a gateway of its own, never the captain's Wheelhouse or fleetyard.io. From the Wheelhouse checkout, run `npm ci`, then `npm run preview:fleet`: it starts the open-source gateway on this computer with its demo teams, Knowledge and remotes, pairs a demo Wheelhouse with it, and serves that Wheelhouse with Fleet on at `http://127.0.0.1:4390/fleet` (report that, or the page the change is on). `node scripts/preview-fleet.mjs approve <url>` confirms a gateway page that asks for a passkey, such as a second mate's launch. Stop it with `npm run preview:fleet:stop` once the review is over. `docs/development.md` ("Previewing Fleet") has the ports and settings.
 
 ## Hosted dev environments
 

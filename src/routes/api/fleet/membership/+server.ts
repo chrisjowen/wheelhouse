@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { cloudSettings, localFleet } from '$lib/server/cloud/local';
 import { localFleetView } from '$lib/server/cloud/page';
-import { disconnect } from '$lib/server/cloud/pairing';
+import { disconnect, pairingKey } from '$lib/server/cloud/pairing';
 import { REMOTES_LOCAL_ONLY, viaRelay } from '$lib/server/cloud/remote';
 import { addGateway, editGateway, removeGateway, switchGateway } from '$lib/server/cloud/gateways';
 import { remoteStarter } from '$lib/server/cloud/starter';
@@ -25,7 +25,10 @@ export const GET: RequestHandler = async ({ request }) => {
 
 /**
  * Change it: `{ action }` where action is
- *   join     pair this ship with the gateway in use, leaving remote access off until Start on Remotes
+ *   redeem   connect this ship with a one-time pairing key from the gateway in use (`key`),
+ *            leaving remote access off until Start on Remote control
+ *   choose   use a saved gateway (`id`) as this ship's gateway, before it has connected
+ *   join     pair this ship with the gateway in use by a code to approve there (the older way)
  *   cancel   stop a Join waiting for approval
  *   check    ask the gateway again now
  *   leave    revoke this ship on the gateway in use, delete its key and forget its fleet
@@ -33,19 +36,45 @@ export const GET: RequestHandler = async ({ request }) => {
  *   edit     rename a saved gateway or change its address: `id`, `name`, `gateway`
  *   remove   forget a saved gateway not in use, revoking its pairing there: `id`
  *   switch   use another saved gateway (`id`): the one in use stops and keeps its pairing,
- *            and the chosen one joins at once when it has a pairing, else starts a Join
+ *            and the chosen one joins at once when it has a pairing, else waits for Connect
  * Origin and session token are checked in hooks.server.ts; captain-only (agentauth.ts).
  */
 export const POST: RequestHandler = async ({ request }) => {
 	if (viaRelay(request)) return relayed();
 	const read = await readJson(request, MAX_REQUEST_BYTES);
 	if (!read.ok) return read.response;
-	const { action, gateway, name, id } = read.body;
+	const { action, gateway, name, id, key } = read.body;
 	const settings = cloudSettings();
 	const starter = remoteStarter();
 	const refuse = (message: string, status = 400) =>
 		json({ message }, { status, headers: NO_STORE });
 	switch (action) {
+		case 'redeem': {
+			const pairing = pairingKey(key);
+			if (!pairing) return refuse('Paste the whole pairing key the gateway gave you.');
+			const r = await starter.redeem(pairing);
+			if (!r.ok) {
+				return json(
+					{ message: r.error, view: await localFleetView({ wait: false }) },
+					{ status: 502, headers: NO_STORE }
+				);
+			}
+			return json({ view: await localFleetView(), note: null }, { headers: NO_STORE });
+		}
+		case 'choose': {
+			const { settings: current } = await settings.read();
+			if (typeof id !== 'string' || !current.gateways.some((g) => g.id === id))
+				return refuse('Choose one of the saved gateways.');
+			if (id !== current.activeId) {
+				if (starter.pairingInFlight) return refuse('Cancel the Join in progress first.', 409);
+				const r = await switchGateway(settings, id);
+				if (!r.ok) return refuse(r.error, r.status);
+				starter.clear();
+				await localFleet().forget();
+			}
+			await settings.update((x) => (x.gatewayChosen = true));
+			break;
+		}
 		case 'join': {
 			const { settings: current } = await settings.read();
 			if (current.device && (await settings.findKey())) {
@@ -79,15 +108,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			if (action === 'switch') {
 				starter.clear();
 				await localFleet().forget();
-				if ('needsJoin' in r && r.needsJoin) {
-					const joined = await starter.join();
-					if (!joined.ok) {
-						return json(
-							{ message: joined.error, view: await localFleetView({ wait: false }) },
-							{ status: 502, headers: NO_STORE }
-						);
-					}
-				}
+				// A gateway without a pairing here waits for Connect and a pairing key from it.
+				await settings.update((x) => (x.gatewayChosen = true));
 				return json({ view: await localFleetView(), note: null }, { headers: NO_STORE });
 			}
 			return json(
@@ -123,7 +145,9 @@ export const POST: RequestHandler = async ({ request }) => {
 			break;
 		}
 		default:
-			return refuse('action must be join, cancel, check, leave, add, edit, remove or switch.');
+			return refuse(
+				'action must be redeem, choose, join, cancel, check, leave, add, edit, remove or switch.'
+			);
 	}
 	return json({ view: await localFleetView({ wait: false }), note: null }, { headers: NO_STORE });
 };

@@ -1,5 +1,11 @@
 import { hostname } from 'node:os';
-import { assertionProblem, newChallenge, parsePasskeys, type PinnedPasskey } from './passkeys';
+import {
+	assertionProblem,
+	newChallenge,
+	pairingKeyChallenge,
+	parsePasskeys,
+	type PinnedPasskey
+} from './passkeys';
 import { fingerprint, PROTOCOL, pollSig, unpairSig, type DeviceKey } from './protocol';
 import { keySlotFor, type CloudSettings } from './settings';
 
@@ -180,6 +186,97 @@ export async function startPairing(
 		};
 	}
 	return { ok: true, start };
+}
+
+/**
+ * A one-time pairing key, as the captain pastes it: letters, digits, `-` and `_`, 16 to 200
+ * of them, spaces around it dropped; null when it cannot be one.
+ */
+export function pairingKey(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const key = raw.trim();
+	return /^[A-Za-z0-9_-]{16,200}$/.test(key) ? key : null;
+}
+
+/**
+ * Pair with a one-time pairing key the gateway gave the captain after they signed in there
+ * with their passkey: this machine sends the key with its public key, and the gateway answers
+ * with the device it made for the key's account. The passkey sign-in that issued the key
+ * signed pairingKeyChallenge(key), so the passkeys it names are pinned here only once that
+ * signature checks out, as an approval's are (§3.2). Unknown, used and expired keys are refused.
+ */
+export async function redeemPairingKey(
+	gateway: string,
+	key: DeviceKey,
+	pairing: string,
+	machine: { name: string; platform: string; version: string },
+	deps: PairingDeps = {}
+): Promise<{ ok: true; device: Approved } | { ok: false; error: string }> {
+	const f = deps.fetch ?? fetch;
+	let r: Response;
+	try {
+		r = await post(f, `${gateway}/v1/pair/redeem`, {
+			protocol: PROTOCOL,
+			pairingKey: pairing,
+			publicKey: key.publicKey,
+			name: machine.name.slice(0, 60) || 'Wheelhouse',
+			platform: machine.platform.slice(0, 40),
+			agent: { name: 'wheelhouse', version: machine.version.slice(0, 40) }
+		});
+	} catch (e) {
+		return { ok: false, error: unreachable(gateway, e) };
+	}
+	const b = await body(r);
+	const said = typeof b.message === 'string' ? ` ${b.message.slice(0, 200)}` : '';
+	if (r.status === 426) {
+		return {
+			ok: false,
+			error:
+				'The gateway no longer speaks this Wheelhouse’s protocol. Update Wheelhouse: wheelhouse upgrade.'
+		};
+	}
+	if (r.status === 404 || r.status === 410) {
+		return {
+			ok: false,
+			error: `That pairing key is not valid any more: it was used, it expired, or it was mistyped. Get a new one on the gateway.${said}`
+		};
+	}
+	if (r.status === 429) {
+		const wait =
+			typeof b.retryAfter === 'number' ? ` Try again in ${Math.ceil(b.retryAfter / 60)} min.` : '';
+		return { ok: false, error: `The gateway is refusing more pairings for now.${wait}` };
+	}
+	if ((r.status !== 201 && r.status !== 200) || typeof b.deviceId !== 'string' || !b.deviceId) {
+		return {
+			ok: false,
+			error: `The gateway did not take the pairing key (${r.status}).${said}`
+		};
+	}
+	const own = fingerprint(key.publicKey);
+	if (typeof b.fingerprint === 'string' && b.fingerprint !== own) {
+		await unpair(gateway, key, b.deviceId, deps);
+		return {
+			ok: false,
+			error: `The gateway reports this machine’s key as ${b.fingerprint}, not ${own}. Nothing was paired; do not use this gateway.`
+		};
+	}
+	const pinned = approvedPins(b.pins, pairingKeyChallenge(pairing), gateway);
+	if (!pinned.ok) {
+		await unpair(gateway, key, b.deviceId, deps);
+		return {
+			ok: false,
+			error: `The pairing key’s passkey signature did not check out on this machine (${pinned.problem}), so it was not paired. Do not use this gateway until you know why.`
+		};
+	}
+	return {
+		ok: true,
+		device: {
+			deviceId: b.deviceId,
+			name: typeof b.name === 'string' ? b.name : '',
+			user: isObj(b.user) && typeof b.user.name === 'string' ? b.user.name : null,
+			pins: pinned.pins
+		}
+	};
 }
 
 /** §3.2: poll until the pairing is approved, denied or expired. */

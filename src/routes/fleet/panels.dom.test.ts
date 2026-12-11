@@ -245,7 +245,7 @@ describe('Fleet panels (experimental)', () => {
 		await vi.waitFor(() => expect(calls).toEqual([{ action: 'join' }]));
 	});
 
-	it('shows Remotes as a state bar with Stop, a map, the latest sessions and the controls folded away', async () => {
+	it('shows Remotes as a state bar with Pause, a map, the latest sessions and the controls folded away', async () => {
 		setPage(true);
 		const calls: unknown[] = [];
 		vi.stubGlobal(
@@ -258,7 +258,7 @@ describe('Fleet panels (experimental)', () => {
 			})
 		);
 		show(Remotes, { membership: joined, view: cloud(), gateway: null });
-		expect(q('remotes-status')?.textContent).toContain('Remote access is on');
+		expect(q('remotes-status')?.textContent).toContain('Remote control is on');
 		expect(q('remotes-status')?.getAttribute('data-tone')).toBe('ok');
 		expect(q('remotes-sessions')!.querySelectorAll('tbody tr')).toHaveLength(3);
 		expect(document.body.textContent).toContain('View all 5 sessions');
@@ -266,7 +266,7 @@ describe('Fleet panels (experimental)', () => {
 		expect(q('remotes-pending')).toBeNull();
 		(q('remotes-toggle') as HTMLButtonElement).click();
 		await vi.waitFor(() =>
-			expect(q('remotes-status')?.textContent).toContain('Remote access is off')
+			expect(q('remotes-status')?.textContent).toContain('Remote control is paused')
 		);
 		expect(calls).toEqual([{ action: 'stop' }]);
 	});
