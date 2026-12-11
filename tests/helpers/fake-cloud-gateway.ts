@@ -731,8 +731,21 @@ export class FakeGateway {
 	lieAboutFingerprint = false;
 	/** The page pair/start names for typing the code; a test can make it carry the code. */
 	verificationUri = (_code: string) => `${this.origin}/pair`;
-	/** One-time pairing keys handed out on the key page, and whether each was used. */
-	readonly pairingKeys = new Map<string, { used: boolean }>();
+	/**
+	 * One-time pairing keys handed out on the Connect a computer page, and what became of each:
+	 * used (by the machine with `publicKey`, as `deviceId`), expired or cancelled.
+	 */
+	readonly pairingKeys = new Map<
+		string,
+		{
+			used: boolean;
+			expired?: boolean;
+			cancelled?: boolean;
+			publicKey?: string;
+			deviceId?: string;
+			name?: string;
+		}
+	>();
 	/**
 	 * Each ship's fleet document (§6.11), by device id, as `GET /v1/fleet` answers it; with
 	 * none set the gateway has no fleets, answers 404 and never takes the `fleet` feature.
@@ -820,11 +833,13 @@ export class FakeGateway {
 	}
 
 	/**
-	 * The captain signed in on the key page with their passkey: a one-time pairing key, whose
-	 * sign-in signed its challenge (the pair tag and the SHA-256 of the key).
+	 * The captain signed in on the Connect a computer page with their passkey: a one-time
+	 * pairing key (§3.7), whose sign-in signed its challenge (the pair-key tag and the SHA-256
+	 * of the key). As Fleetyard does, making one cancels the keys not used yet.
 	 */
 	issuePairingKey(): string {
-		const key = `fy-pair-${randomBytes(12).toString('base64url')}`;
+		for (const k of this.pairingKeys.values()) if (!k.used) k.cancelled = true;
+		const key = `whpk_${randomBytes(24).toString('base64url')}`;
 		this.pairingKeys.set(key, { used: false });
 		return key;
 	}
@@ -964,34 +979,64 @@ export class FakeGateway {
 			});
 		}
 		if (req.url === '/v1/pair/redeem') {
+			// As Fleetyard answers it (wheelhouse-cloud docs/protocol.md §3.7, src/api.ts redeem).
 			if (typeof body.protocol !== 'number' || body.protocol < 1) return send(426);
-			if (typeof body.publicKey !== 'string' || typeof body.pairingKey !== 'string')
-				return send(400, { error: 'invalid_request' });
-			const issued = this.pairingKeys.get(body.pairingKey);
-			if (!issued || issued.used) return send(410, { message: 'Get a new pairing key.' });
+			const key = typeof body.key === 'string' ? body.key.trim() : '';
+			if (
+				!/^whpk_[A-Za-z0-9_-]{32}$/.test(key) ||
+				typeof body.publicKey !== 'string' ||
+				Buffer.from(body.publicKey, 'base64url').length !== 32 ||
+				typeof body.sig !== 'string' ||
+				typeof body.name !== 'string' ||
+				!body.name
+			) {
+				return send(400, {
+					error: 'invalid_request',
+					message: 'key, publicKey, sig, name, platform or agent is invalid'
+				});
+			}
+			if (!verified(body.publicKey, `whc-pair-redeem-v1\n${key}`, body.sig))
+				return send(401, { error: 'unauthorized' });
+			const issued = this.pairingKeys.get(key);
+			if (!issued) return send(401, { error: 'invalid_key' });
+			const challenge = Buffer.concat([
+				Buffer.from('whc-pair-key-v2\n'),
+				createHash('sha256').update(key).digest()
+			]).toString('base64url');
+			const approved = (status: number) =>
+				send(status, {
+					status: 'approved',
+					deviceId: issued.deviceId,
+					name: issued.name,
+					user: { name: 'Captain' },
+					fleets: [],
+					...(Math.min(body.protocol as number, this.protocol) >= 2
+						? {
+								pins: {
+									passkeys: this.passkeys.map((k) => k.pin),
+									assertion: this.approvalSignature(challenge)
+								}
+							}
+						: {})
+				});
+			if (issued.used) {
+				// The same machine asking again, its answer lost, gets the same answer.
+				return issued.publicKey === body.publicKey && issued.deviceId
+					? approved(200)
+					: send(410, { error: 'key_used' });
+			}
+			if (issued.cancelled) return send(410, { error: 'key_cancelled' });
+			if (issued.expired) return send(410, { error: 'key_expired' });
 			issued.used = true;
-			const deviceId = randomUUID();
-			this.devices.set(deviceId, {
+			issued.publicKey = body.publicKey;
+			issued.deviceId = randomUUID();
+			issued.name = body.name;
+			this.devices.set(issued.deviceId, {
 				publicKey: body.publicKey,
-				name: String(body.name),
+				name: body.name,
 				revoked: false
 			});
-			const challenge = Buffer.concat([
-				Buffer.from('whc-pair-v2\n'),
-				createHash('sha256').update(`whc-pair-key-v1\n${body.pairingKey}`).digest()
-			]).toString('base64url');
-			return send(201, {
-				deviceId,
-				name: String(body.name),
-				fingerprint: this.lieAboutFingerprint
-					? 'AAAA-AAAA-AAAA-AAAA'
-					: fingerprintOf(body.publicKey),
-				user: { name: 'Captain' },
-				pins: {
-					passkeys: this.passkeys.map((k) => k.pin),
-					assertion: this.approvalSignature(challenge)
-				}
-			});
+			return approved(201);
 		}
 		if (req.url === '/v1/pair/poll') {
 			const p = this.pairings.get(String(body.pairingId));
