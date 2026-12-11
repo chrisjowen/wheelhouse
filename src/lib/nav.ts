@@ -1,4 +1,4 @@
-import { FLEET_FIRST_VERSION } from './fleet';
+import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
 
 /**
  * The main sections, in the left menu (and across the header on a narrow screen, where
@@ -53,14 +53,15 @@ export interface SubSection {
 /**
  * Fleet's own pages, each one its own page under Fleet in the menu: first Comms, the fleet's
  * conversations and who is around; the Overview, where this Mac connects and the captain
- * makes or joins a fleet; then the other pages that reach through that connection. Every
- * page but the Overview is locked until the connection is made. A new cloud machine (/fleet/machines/new) is
- * under Firstmates & machines, and so are cloud second mates (/fleet/mates). Remote access is not one of them: it
- * is Wheelhouse's own, in Settings → Remote access, and works whether or not Fleet is on.
+ * makes or joins a fleet; Remotes, remote access and the pairing with the gateway; then the
+ * other pages that reach through that connection. Every page but the Overview and Remotes is
+ * locked until the connection is made. A new cloud machine (/fleet/machines/new) is under
+ * Firstmates & machines, and so are cloud second mates (/fleet/mates).
  */
 export const FLEET_PAGES = [
 	{ href: '/fleet/comms', label: 'Comms', needsGateway: true, soon: false },
 	{ href: '/fleet', label: 'Overview', needsGateway: false, soon: false },
+	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: false, soon: false },
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
@@ -71,9 +72,15 @@ export const FLEET_PAGES = [
 export const FLEET_LOCKED =
 	'Connect this Mac in Fleet → Overview first: every Fleet page works through it.';
 
-/** Fleet's pages for the menu: locked, but for the Overview, until this ship has a gateway. */
+/**
+ * Fleet's pages for the menu: locked, but for the Overview and Remotes, until this ship has a
+ * gateway. In Fleet's first version, the Overview and Remotes alone.
+ */
 export function fleetPages(pathname: string, joined: boolean): SubSection[] {
-	return FLEET_PAGES.map((p) => ({
+	const pages = FLEET_FIRST_VERSION
+		? FLEET_PAGES.filter((p) => FLEET_FIRST_PAGES.includes(p.href))
+		: FLEET_PAGES;
+	return pages.map((p) => ({
 		href: p.href,
 		label: p.label,
 		// A page's own pages (a team's knowledge under Knowledge) keep it lit.
@@ -106,13 +113,13 @@ export const PLUGIN_SECTIONS: Record<
 	(pathname: string, fleetJoined: boolean) => Section & { key: SectionKey }
 > = {
 	// Fleet gathers what reaches beyond this computer, each its own page in the menu under it;
-	// in its first version, the Fleet overview alone, with nothing under it.
+	// in its first version, the Fleet overview and Remotes.
 	'fleet/menu': (pathname, fleetJoined) => ({
 		href: '/fleet',
 		label: 'Fleet',
 		key: 'fleet',
 		on: pathname === '/fleet' || pathname.startsWith('/fleet/'),
-		...(FLEET_FIRST_VERSION ? {} : { children: fleetPages(pathname, fleetJoined) })
+		children: fleetPages(pathname, fleetJoined)
 	})
 };
 

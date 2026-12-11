@@ -10,7 +10,7 @@
 	 * The saved gateways (Fleetyard, one the captain hosts, one for testing):
 	 * add, edit, remove, and switch which one this ship uses, after a
 	 * confirmation; and leaving the fleet. Joining and the fleet itself are
-	 * Fleet → Overview’s, which shows this below them; Settings → Remote access shows it
+	 * Fleet → Overview’s, which shows this below them; Fleet → Remotes shows it
 	 * too. Only on this machine, never through the gateway.
 	 */
 	let {

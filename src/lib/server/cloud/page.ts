@@ -21,7 +21,7 @@ export async function remotesPage(
 }
 
 /**
- * Settings → Remote access's data: the pairing and the fleet this ship is in. The page
+ * Fleet → Remotes's data: the pairing and the fleet this ship is in. The page
  * opens on the answer kept, never waiting for the gateway; a stale one is asked
  * for again meanwhile, for the page's next look. Through the cloud, only the
  * gateway the page came through, as for the Remotes page.
@@ -37,7 +37,7 @@ export async function fleetPage(
 }
 
 /**
- * This Wheelhouse's fleet as Settings → Remote access shows it, asking the gateway
+ * This Wheelhouse's fleet as Fleet → Remotes shows it, asking the gateway
  * again when the answer kept is stale, or at once (`force`: Check now);
  * `wait: false` shows the answer kept without waiting for that ask.
  */

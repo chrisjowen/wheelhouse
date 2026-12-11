@@ -10,8 +10,8 @@ const outcome = (headers: Record<string, string> = {}) => {
 };
 
 describe('legacy Settings → Cloud route', () => {
-	it('redirects to Settings → Remote access', () => {
-		expect(outcome()).toMatchObject({ status: 307, location: '/settings/remote' });
+	it('redirects to Fleet → Remotes', () => {
+		expect(outcome()).toMatchObject({ status: 307, location: '/fleet/remotes' });
 	});
 
 	it('refuses a request that came through the cloud', () => {

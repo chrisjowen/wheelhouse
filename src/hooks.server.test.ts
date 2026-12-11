@@ -197,13 +197,14 @@ describe('Fleet routes', () => {
 				'/api/events',
 				'/api/fleet',
 				'/settings/experimental',
-				'/settings/remote',
 				'/settings/gateway',
 				'/settings/cloud',
 				'/api/fleet/membership'
 			]) {
 				expect((await request('127.0.0.1:4310', { path: route })).status, route).toBe(200);
 			}
+			// Remote access and the pairing are Fleet → Remotes now.
+			expect((await request('127.0.0.1:4310', { path: '/settings/remote' })).status).toBe(307);
 		} finally {
 			if (prior === undefined) delete process.env.WHEELHOUSE_CONFIG_DIR;
 			else process.env.WHEELHOUSE_CONFIG_DIR = prior;
@@ -237,11 +238,11 @@ describe('the Fleet area', () => {
 
 	it('opens, and the pages that moved go into it, query and all', async () => {
 		expect(await status('/fleet')).toBe(200);
-		// Remote access and the pairing are Wheelhouse's own, in Settings → Remote access.
-		for (const from of ['/remotes', '/fleet/remotes', '/settings/fleet']) {
+		// Remote access and the pairing are in Fleet → Remotes.
+		for (const from of ['/remotes', '/settings/remote', '/settings/fleet']) {
 			const moved = await request(HOST, { path: `${from}?from=menu` });
 			expect(moved.status, from).toBe(307);
-			expect(moved.headers.get('location'), from).toBe('/settings/remote?from=menu');
+			expect(moved.headers.get('location'), from).toBe('/fleet/remotes?from=menu');
 		}
 		for (const [from, to] of [
 			['/events', '/fleet/events'],
@@ -254,7 +255,7 @@ describe('the Fleet area', () => {
 		}
 		// The APIs it uses stay where they are.
 		expect(await status('/api/fleet/membership')).toBe(200);
-		expect(await status('/settings/remote')).toBe(200);
+		expect(await status('/fleet/remotes')).toBe(200);
 	});
 });
 

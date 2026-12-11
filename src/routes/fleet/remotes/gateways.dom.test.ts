@@ -6,7 +6,7 @@ import type { FleetView } from '$lib/fleet';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session' },
-		url: new URL('http://127.0.0.1:4310/settings/remote')
+		url: new URL('http://127.0.0.1:4310/fleet/remotes')
 	}
 }));
 
@@ -81,7 +81,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** Settings → Remote access with only the pairing to show (no remote access view to draw). */
+/** Fleet → Remotes with only the pairing to show (no remote access view to draw). */
 function mountPage(membership: FleetView) {
 	app = mount(Page, {
 		target: document.body,
@@ -90,11 +90,11 @@ function mountPage(membership: FleetView) {
 	flushSync();
 }
 
-describe('Settings → Remote access: the pairing', () => {
+describe('Fleet → Remotes: the pairing', () => {
 	it('keeps the gateways for a ship that is not paired, with no Join of Fleet’s own', () => {
 		vi.stubGlobal('fetch', vi.fn());
 		mountPage(notJoined);
-		expect(document.querySelector('a[aria-current="page"]')?.textContent).toBe('Remote access');
+		expect(document.querySelector('.mono-label')?.textContent).toBe('Fleet · Remotes');
 		expect(document.querySelector('[data-testid="remote-pairing"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-gateways"]')).not.toBeNull();
 		expect(document.querySelector('[data-testid="fleet-join"]')).toBeNull();

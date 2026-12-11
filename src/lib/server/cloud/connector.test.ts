@@ -254,7 +254,7 @@ describe('the device socket', () => {
 		expect(v.lastSeen).not.toBeNull();
 	});
 
-	it('asks for its fleet when the gateway says it changed, and keeps it for Settings → Remote access', async () => {
+	it('asks for its fleet when the gateway says it changed, and keeps it for Fleet → Remotes', async () => {
 		let version = 'v-1';
 		gw.fleet = (id) => ({
 			schema: 'fleetyard-fleet.v1',

@@ -14,7 +14,7 @@ const MAX_REQUEST_BYTES = 4 * 1024;
 const relayed = () => json({ message: REMOTES_LOCAL_ONLY }, { status: 403, headers: NO_STORE });
 
 /**
- * The fleet this ship is in, for Settings → Remote access: the pairing, the fleet, the
+ * The fleet this ship is in, for Fleet → Remotes: the pairing, the fleet, the
  * captain's role there and what this ship may use. Never the key. Only on this
  * computer: never through the gateway (REMOTES_LOCAL_ONLY).
  */

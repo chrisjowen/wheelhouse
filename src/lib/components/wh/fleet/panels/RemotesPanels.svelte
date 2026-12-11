@@ -11,7 +11,7 @@
 	import PanelMap from './PanelMap.svelte';
 
 	/**
-	 * Settings → Remote access as panels (the `fleetPanels` flag): whether this ship can be
+	 * Fleet → Remotes as panels (the `fleetPanels` flag): whether this ship can be
 	 * reached, with Start and Stop; the path a browser takes to it; what keeps it
 	 * safe; the latest sessions; and every control and detail (pairing, passkeys,
 	 * revoking) in the Remotes panel, folded away unless something waits on you there.

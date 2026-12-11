@@ -5,7 +5,7 @@ import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'session-token' },
-		url: new URL('http://127.0.0.1:4310/settings/remote')
+		url: new URL('http://127.0.0.1:4310/fleet/remotes')
 	}
 }));
 
@@ -90,7 +90,7 @@ const show = (v: CloudView) => {
 	flushSync();
 };
 
-describe('Settings → Remote access', () => {
+describe('Fleet → Remotes', () => {
 	it('through the gateway, says it is already remote and links to the gateway, without the controls', () => {
 		app = mount(Page, {
 			target: document.body,
@@ -307,7 +307,7 @@ describe('Settings → Remote access', () => {
 		);
 		expect(
 			document.querySelector('[data-testid="gateway-from-overview"] a')!.getAttribute('href')
-		).toBe('/settings/remote#remote-pairing');
+		).toBe('/fleet/remotes#remote-pairing');
 	});
 
 	it('revokes only after a second click', async () => {

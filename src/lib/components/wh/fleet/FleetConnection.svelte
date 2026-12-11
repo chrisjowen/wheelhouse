@@ -88,8 +88,8 @@
 			{#if remoteOn}
 				Remote access is on: open it from anywhere on Fleetyard.
 			{:else}
-				Remote access is off: start it in <a class="underline" href="/settings/remote"
-					>Settings → Remote access</a
+				Remote access is off: start it in <a class="underline" href="/fleet/remotes"
+					>Fleet → Remotes</a
 				> to open this computer from anywhere.
 			{/if}
 		</p>

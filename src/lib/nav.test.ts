@@ -55,6 +55,7 @@ describe('the main sections', () => {
 		expect(on('/events')).toEqual([]);
 		expect(on('/settings/events')).toEqual([]);
 		expect(on('/remotes')).toEqual([]);
+		expect(on('/settings/remote')).toEqual([]);
 		expect(on('/plugins')).toEqual(['Plugins']);
 		expect(on('/health')).toEqual(['Health']);
 		for (const p of ['/headroom', '/time', '/decisions']) expect(on(p)).toEqual(['Logbook']);
@@ -97,13 +98,13 @@ describe('the main sections', () => {
 		);
 	});
 
-	it('lists Fleet’s own pages under it, Comms first, each its own page, locked but the Overview until it has joined', () => {
+	it('lists Fleet’s own pages under it, Comms first, each its own page, locked but the Overview and Remotes until it has joined', () => {
 		const pages = (p: string, joined: boolean) =>
 			mainSections(p, [], 0, joined, FLEET).find((s) => s.key === 'fleet')!.children!;
-		// Remote access is not one of them: it is in Settings → Remote access, Fleet or not.
 		expect(pages('/fleet/people', true)).toEqual([
 			{ href: '/fleet/comms', label: 'Comms', on: false, locked: null, soon: false },
 			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
+			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null, soon: false },
 			{ href: '/fleet/people', label: 'People', on: true, locked: null, soon: false },
 			{
 				href: '/fleet/machines',
@@ -119,6 +120,7 @@ describe('the main sections', () => {
 		const unjoined = pages('/fleet', false);
 		expect(unjoined.map((p) => p.locked)).toEqual([
 			FLEET_LOCKED,
+			null,
 			null,
 			FLEET_LOCKED,
 			FLEET_LOCKED,

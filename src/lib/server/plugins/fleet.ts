@@ -6,8 +6,9 @@ import { defaultConfigDir, isEnabled, PLUGINS_FILE, PluginConfigFile } from './c
  * Fleet, the plugin bundled with Wheelhouse (plugins/fleet): Fleet's menu
  * section and pages, the header's team chip and the team knowledge Firstmate
  * and its crews reach. It has one switch for the whole of Wheelhouse and is off
- * by default while it is being built. The pairing with the gateway and remote access are Wheelhouse's
- * own (Settings → Remote access) and never depend on it.
+ * by default while it is being built. Its pages include Fleet → Remotes, remote
+ * access and the pairing with the gateway; off, both keep running as they are, managed with
+ * `wheelhouse remote` in a terminal.
  */
 export const FLEET_PLUGIN = 'fleet';
 

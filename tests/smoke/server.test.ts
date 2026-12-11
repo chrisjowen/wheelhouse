@@ -1262,8 +1262,8 @@ describe('wheelhouse open', () => {
 			await new Promise((r) => setTimeout(r, 4000));
 			expect(gw.connects).toHaveLength(0);
 			expect((await (await fetch(`${base}/api/cloud`)).json()).state).toBe('off');
-			// Start, as the Remotes page sends it.
-			const html = await (await fetch(`${base}/fleet/remotes`)).text();
+			// Start, as the Remotes page sends it (Fleet → Remotes, behind the Fleet switch, off here).
+			const html = await (await fetch(`${base}/`)).text();
 			const local = /sessionToken:"([A-Za-z0-9_-]+)"/.exec(html)?.[1] ?? '';
 			const started = await fetch(`${base}/api/cloud`, {
 				method: 'POST',
@@ -1293,12 +1293,14 @@ describe('wheelhouse open', () => {
 			expect(html).toContain(`preview:"${RELAY.previewOrigin}"`);
 			// Remote access is managed only on this machine, never through the cloud: its pages say
 			// the session is already remote, without the controls, and the rest refuses.
-			for (const p of ['/settings/remote', '/settings/gateway']) {
-				const page = await sock.request({ path: p });
-				expect(page.status).toBe(200);
-				expect(page.body.toString()).toContain('You are already connected remotely');
-				expect(page.body.toString()).not.toContain('Remote access is off until you start it here');
-			}
+			const gateway = await sock.request({ path: '/settings/gateway' });
+			expect(gateway.status).toBe(200);
+			expect(gateway.body.toString()).toContain('You are already connected remotely');
+			expect(gateway.body.toString()).not.toContain('Remote access is off until you start it here');
+			// Settings → Remote access moved into Fleet → Remotes.
+			const moved = await sock.request({ path: '/settings/remote' });
+			expect(moved.status).toBe(307);
+			expect(new Map(moved.headers).get('location')).toBe('/fleet/remotes');
 			for (const p of ['/settings/cloud', '/api/cloud']) {
 				const page = await sock.request({ path: p });
 				expect(page.status).toBe(403);

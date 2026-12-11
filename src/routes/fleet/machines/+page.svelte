@@ -98,7 +98,7 @@
 						{#snippet actions()}
 							{#if m.thisShip}<a
 									class="inline-flex items-center gap-1.5 text-xs text-muted-foreground underline"
-									href="/settings/remote"
+									href="/fleet/remotes"
 									><RadioTower class="size-3.5" aria-hidden="true" />Remote access: you only</a
 								>{/if}
 							{#if org}<RemoveMachine
