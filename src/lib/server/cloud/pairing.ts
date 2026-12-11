@@ -6,7 +6,7 @@ import {
 	parsePasskeys,
 	type PinnedPasskey
 } from './passkeys';
-import { fingerprint, PROTOCOL, pollSig, unpairSig, type DeviceKey } from './protocol';
+import { fingerprint, PROTOCOL, pollSig, redeemSig, unpairSig, type DeviceKey } from './protocol';
 import { keySlotFor, type CloudSettings } from './settings';
 
 /**
@@ -189,21 +189,22 @@ export async function startPairing(
 }
 
 /**
- * A one-time pairing key, as the captain pastes it: letters, digits, `-` and `_`, 16 to 200
- * of them, spaces around it dropped; null when it cannot be one.
+ * A one-time pairing key, as the captain pastes it (§3.7): `whpk_` and 32 b64u characters,
+ * spaces around it dropped; null when it cannot be one.
  */
 export function pairingKey(raw: unknown): string | null {
 	if (typeof raw !== 'string') return null;
 	const key = raw.trim();
-	return /^[A-Za-z0-9_-]{16,200}$/.test(key) ? key : null;
+	return /^whpk_[A-Za-z0-9_-]{32}$/.test(key) ? key : null;
 }
 
 /**
- * Pair with a one-time pairing key the gateway gave the captain after they signed in there
- * with their passkey: this machine sends the key with its public key, and the gateway answers
- * with the device it made for the key's account. The passkey sign-in that issued the key
- * signed pairingKeyChallenge(key), so the passkeys it names are pinned here only once that
- * signature checks out, as an approval's are (§3.2). Unknown, used and expired keys are refused.
+ * §3.7: pair with a one-time pairing key the gateway gave the captain after they signed in
+ * there with their passkey: this machine sends the key with its public key, signed with its
+ * device key, and the gateway answers with the device it made for the key's account. The
+ * passkey sign-in that issued the key signed pairingKeyChallenge(key), so the passkeys it names
+ * are pinned here only once that signature checks out, as an approval's are (§3.2). Unknown
+ * (401), used, expired and cancelled (410) keys are refused.
  */
 export async function redeemPairingKey(
 	gateway: string,
@@ -217,8 +218,9 @@ export async function redeemPairingKey(
 	try {
 		r = await post(f, `${gateway}/v1/pair/redeem`, {
 			protocol: PROTOCOL,
-			pairingKey: pairing,
+			key: pairing,
 			publicKey: key.publicKey,
+			sig: redeemSig(key, pairing),
 			name: machine.name.slice(0, 60) || 'Wheelhouse',
 			platform: machine.platform.slice(0, 40),
 			agent: { name: 'wheelhouse', version: machine.version.slice(0, 40) }
@@ -235,7 +237,13 @@ export async function redeemPairingKey(
 				'The gateway no longer speaks this Wheelhouse’s protocol. Update Wheelhouse: wheelhouse upgrade.'
 		};
 	}
-	if (r.status === 404 || r.status === 410) {
+	if (r.status === 400) {
+		return {
+			ok: false,
+			error: `The gateway could not read that pairing key. Paste the whole key it gave you.${said}`
+		};
+	}
+	if (r.status === 410 || (r.status === 401 && b.error === 'invalid_key')) {
 		return {
 			ok: false,
 			error: `That pairing key is not valid any more: it was used, it expired, or it was mistyped. Get a new one on the gateway.${said}`
@@ -260,7 +268,7 @@ export async function redeemPairingKey(
 			error: `The gateway reports this machine’s key as ${b.fingerprint}, not ${own}. Nothing was paired; do not use this gateway.`
 		};
 	}
-	const pinned = approvedPins(b.pins, pairingKeyChallenge(pairing), gateway);
+	const pinned = approvedPins(b.pins, pairingKeyChallenge(pairing), gateway, 'pairKey');
 	if (!pinned.ok) {
 		await unpair(gateway, key, b.deviceId, deps);
 		return {
@@ -327,7 +335,7 @@ export async function pollPairing(
 		}
 		if (b.status === 'approved' && typeof b.deviceId === 'string' && b.deviceId) {
 			const user = isObj(b.user) && typeof b.user.name === 'string' ? b.user.name : null;
-			const pinned = approvedPins(b.pins, start.pinChallenge, gateway);
+			const pinned = approvedPins(b.pins, start.pinChallenge, gateway, 'pair');
 			if (!pinned.ok) {
 				// The machine must not be kept: the gateway is told to forget it, and its key is dropped.
 				await unpair(gateway, key, b.deviceId, deps);
@@ -362,14 +370,15 @@ export async function pollPairing(
 function approvedPins(
 	v: unknown,
 	challenge: string,
-	gateway: string
+	gateway: string,
+	purpose: 'pair' | 'pairKey'
 ): { ok: true; pins: PinnedPasskey[] | null } | { ok: false; problem: string } {
 	if (v === undefined) return { ok: true, pins: null };
 	const pins = isObj(v) ? parsePasskeys(v.passkeys) : null;
 	if (!pins || !isObj(v)) return { ok: false, problem: 'the passkeys it names are malformed' };
 	const origin = new URL(gateway).origin;
 	const problem = assertionProblem(v.assertion, {
-		purpose: 'pair',
+		purpose,
 		challenge,
 		origin,
 		passkeys: pins

@@ -71,17 +71,19 @@ export const passkeyFingerprint = (p: PinnedPasskey) => fingerprint(p.publicKey)
 const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest();
 
 /**
- * What a challenge this machine issues is for: a pairing's approval, opening
- * a session, changing the pins, or signing in on its own origin (§12.5).
+ * What a challenge is for: a pairing's approval, opening a session, changing the
+ * pins, signing in on this machine's own origin (§12.5), or making a one-time
+ * pairing key on the gateway (§3.7), the one challenge this machine does not issue.
  */
-export type ChallengePurpose = 'pair' | 'session' | 'pins' | 'originSession';
+export type ChallengePurpose = 'pair' | 'session' | 'pins' | 'originSession' | 'pairKey';
 
 /** The tag each challenge starts with (§2.1, §12.5), so its purpose travels with it. */
 const TAGS: Record<ChallengePurpose, Buffer> = {
 	pair: Buffer.from('whc-pair-v2\n', 'utf8'),
 	session: Buffer.from('whc-session-v2\n', 'utf8'),
 	pins: Buffer.from('whc-pins-v2\n', 'utf8'),
-	originSession: Buffer.from('whc-origin-session-v3\n', 'utf8')
+	originSession: Buffer.from('whc-origin-session-v3\n', 'utf8'),
+	pairKey: Buffer.from('whc-pair-key-v2\n', 'utf8')
 };
 
 /**
@@ -95,12 +97,13 @@ export function newChallenge(purpose: ChallengePurpose): string {
 }
 
 /**
- * The challenge a one-time pairing key's approval signs: the pair tag and the SHA-256 of the
- * key, so the passkey sign-in on the gateway that issued the key, made before this machine
- * knew of it, can be checked here once the captain pastes the key (`/v1/pair/redeem`).
+ * The challenge a one-time pairing key's approval signs (§3.7): the pair-key tag and the
+ * SHA-256 of the key, so the passkey sign-in on the gateway that issued the key, made before
+ * this machine knew of it, can be checked here once the captain pastes the key
+ * (`/v1/pair/redeem`).
  */
 export function pairingKeyChallenge(pairingKey: string): string {
-	return Buffer.concat([TAGS.pair, sha256(`whc-pair-key-v1\n${pairingKey}`)]).toString('base64url');
+	return Buffer.concat([TAGS.pairKey, sha256(pairingKey)]).toString('base64url');
 }
 
 /**

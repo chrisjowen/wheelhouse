@@ -137,19 +137,21 @@ describe('Fleet → Membership', () => {
 		(q('fleet-join') as HTMLButtonElement).click();
 		flushSync();
 		expect(open).toHaveBeenCalledWith(
-			`${DEFAULT_GATEWAY}/pair/key`,
+			`${DEFAULT_GATEWAY}/pair`,
 			expect.any(String),
 			expect.any(String)
 		);
 		expect(state()).toBe('waiting');
 		expect(calls).toEqual([]);
 		const input = q('fleet-pairing-key') as HTMLInputElement;
-		input.value = '  fy-pair-7Hq2LmNpXr4sTv9w  ';
+		input.value = '  whpk_7Hq2LmNpXr4sTv9wAb3Cd5Ef7Gh9Jk1M  ';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		flushSync();
 		(q('fleet-redeem') as HTMLButtonElement).click();
 		await vi.waitFor(() =>
-			expect(calls).toEqual([{ action: 'redeem', key: '  fy-pair-7Hq2LmNpXr4sTv9w  ' }])
+			expect(calls).toEqual([
+				{ action: 'redeem', key: '  whpk_7Hq2LmNpXr4sTv9wAb3Cd5Ef7Gh9Jk1M  ' }
+			])
 		);
 		await vi.waitFor(() => expect(state()).toBe('connected'));
 	});

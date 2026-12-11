@@ -156,6 +156,16 @@ describe('/api/fleet/membership', () => {
 		const used = await post({ action: 'redeem', key });
 		expect(used.status).toBe(502);
 		expect(((await used.json()) as { message: string }).message).toContain('not valid any more');
+		const expired = gw.issuePairingKey();
+		gw.pairingKeys.get(expired)!.expired = true;
+		const cancelled = gw.issuePairingKey();
+		gw.issuePairingKey();
+		const unknown = `whpk_${'A'.repeat(32)}`;
+		for (const k of [expired, cancelled, unknown]) {
+			const r = await post({ action: 'redeem', key: k });
+			expect(r.status).toBe(502);
+			expect(((await r.json()) as { message: string }).message).toContain('not valid any more');
+		}
 		gw.approvalSignature = (challenge) => gw.passkeys[0].sign(`${challenge}x`, gw.origin);
 		const forged = await post({ action: 'redeem', key: gw.issuePairingKey() });
 		expect(forged.status).toBe(502);

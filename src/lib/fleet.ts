@@ -24,8 +24,11 @@ export const FLEET_FIRST_VERSION = true;
 /** Where the captain reads how to run a gateway of their own (Fleet → Membership). */
 export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
 
-/** Fleetyard's page that signs the captain in with their passkey and gives a one-time pairing key. */
-export const pairingKeyPage = (gateway: string) => `${gateway}/pair/key`;
+/**
+ * Fleetyard's Connect a computer page (`/pair`, its docs/protocol.md §3.7), which signs the
+ * captain in with their passkey and gives a one-time pairing key.
+ */
+export const pairingKeyPage = (gateway: string) => `${gateway}/pair`;
 
 /**
  * Fleet's pages in its first version: Membership, Members (a fleet's people and their ships),
