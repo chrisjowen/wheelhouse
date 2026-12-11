@@ -1,7 +1,14 @@
 import { version } from '../../../../package.json';
 import type { CloudPairingView, CloudView } from '../../cloud';
 import { cloudSettings } from './local';
-import { keepDevice, machineName, pollPairing, startPairing, type PairingDeps } from './pairing';
+import {
+	keepDevice,
+	machineName,
+	pollPairing,
+	redeemPairingKey,
+	startPairing,
+	type PairingDeps
+} from './pairing';
 import { fingerprint, newDeviceKey } from './protocol';
 import { gatewayOrigin, type CloudSettings } from './settings';
 
@@ -86,6 +93,35 @@ export class RemoteStarter {
 		const { settings: s } = await this.settings.read();
 		if (s.device && (await this.settings.findKey())) return { ok: true };
 		return this.pair(false);
+	}
+
+	/**
+	 * Connect with a one-time pairing key the captain pasted from the gateway (Fleet →
+	 * Membership): a new key made here, kept once the gateway takes the pairing key, with
+	 * remote access left off until Start. A ship already paired has connected.
+	 */
+	async redeem(pairing: string): Promise<{ ok: true } | { ok: false; error: string }> {
+		if (this.pairingInFlight) await this.stop();
+		const settings = this.settings;
+		const { settings: s } = await settings.read();
+		if (s.device && (await settings.findKey())) return { ok: true };
+		if (s.device) await settings.forget();
+		const gateway = gatewayOrigin(s.gateway);
+		if (!gateway.ok) return { ok: false, error: gateway.error };
+		const key = newDeviceKey();
+		const name = (this.deps.machineName ?? machineName)();
+		const r = await redeemPairingKey(
+			gateway.origin,
+			key,
+			pairing,
+			{ name, platform: `${process.platform}-${process.arch}`, version },
+			this.deps.pairing
+		);
+		if (!r.ok) return r;
+		this.pending = null;
+		await keepDevice(settings, gateway.origin, key, name, r.device, { start: false });
+		await settings.update((x) => (x.gatewayChosen = true));
+		return { ok: true };
 	}
 
 	/** Pair this machine with the gateway in the settings; `start` also starts remote access once approved. */

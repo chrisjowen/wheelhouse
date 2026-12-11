@@ -1,13 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
 
 /** The Fleet plugin, on: its menu section. */
-// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
-vi.mock('$lib/fleet', async (actual) => ({
-	...(await actual<typeof import('$lib/fleet')>()),
-	FLEET_FIRST_VERSION: false
-}));
-
 const FLEET = ['fleet/menu'];
 
 const on = (path: string, pages: { href: string; label: string }[] = []) =>
@@ -16,20 +10,37 @@ const on = (path: string, pages: { href: string; label: string }[] = []) =>
 		.map((s) => s.label);
 
 describe('the main sections', () => {
-	it('lists the built-in sections in order, then the plugin pages', () => {
+	const SHIP = [
+		'Harbor',
+		'Firstmate',
+		'Second Mates',
+		'Ship Decisions',
+		'Documents',
+		'Logbook',
+		'Health'
+	];
+
+	it('lists Your Ship, then Fleet, then the plugin pages and Plugins, each in its group', () => {
 		const pages = [{ href: '/plugins/improve/proposals', label: 'Improvements' }];
-		expect(mainSections('/', pages, 0, false, FLEET).map((s) => s.label)).toEqual([
-			'Firstmate',
-			'Harbour',
-			'Decisions',
-			'Documents',
-			'Fleet',
-			'Health',
-			'Logbook',
-			'Plugins',
-			'Improvements'
+		const sections = mainSections('/', pages, 0, false, FLEET);
+		expect(sections.map((s) => s.label)).toEqual([
+			...SHIP,
+			'Membership',
+			'Remote control',
+			'Activity',
+			'Improvements',
+			'Plugins'
 		]);
-		expect(mainSections('/', pages).at(-1)!.key).toBeNull();
+		expect(sections.map((s) => s.group)).toEqual([
+			...SHIP.map(() => 'ship'),
+			'fleet',
+			'fleet',
+			'fleet',
+			'plugins',
+			'plugins'
+		]);
+		expect(sections.find((s) => s.label === 'Improvements')!.key).toBeNull();
+		expect(sections.at(-1)!.href).toBe('/plugins');
 	});
 
 	it('lists Crew after Firstmate only while a crew discussion is open, or on its page', () => {
@@ -38,20 +49,22 @@ describe('the main sections', () => {
 			mainSections('/', [], 2)
 				.map((s) => s.label)
 				.slice(0, 3)
-		).toEqual(['Firstmate', 'Crew', 'Harbour']);
+		).toEqual(['Harbor', 'Firstmate', 'Crew']);
 		expect(on('/crew')).toEqual(['Crew']);
 	});
 
 	it('marks the section the page belongs to', () => {
 		expect(on('/')).toEqual(['Firstmate']);
-		expect(on('/harbour')).toEqual(['Harbour']);
-		expect(on('/tasks/t1/doc')).toEqual(['Harbour']);
+		expect(on('/harbour')).toEqual(['Harbor']);
+		expect(on('/tasks/t1/doc')).toEqual(['Harbor']);
+		expect(on('/second-mates')).toEqual(['Second Mates']);
+		expect(on('/second-mates/docket')).toEqual(['Second Mates']);
 		expect(on('/documents')).toEqual(['Documents']);
 		expect(on('/records/wheelhouse/wh-x')).toEqual(['Documents']);
 		expect(on('/library/wheelhouse/guides/x')).toEqual(['Documents']);
-		expect(on('/projects/lumen')).toEqual(['Harbour']);
-		expect(on('/projects/lumen/passage/edit')).toEqual(['Harbour']);
-		expect(on('/inbox')).toEqual(['Decisions']);
+		expect(on('/projects/lumen')).toEqual(['Harbor']);
+		expect(on('/projects/lumen/passage/edit')).toEqual(['Harbor']);
+		expect(on('/inbox')).toEqual(['Ship Decisions']);
 		expect(on('/events')).toEqual([]);
 		expect(on('/settings/events')).toEqual([]);
 		expect(on('/remotes')).toEqual([]);
@@ -59,77 +72,29 @@ describe('the main sections', () => {
 		expect(on('/plugins')).toEqual(['Plugins']);
 		expect(on('/health')).toEqual(['Health']);
 		for (const p of ['/headroom', '/time', '/decisions']) expect(on(p)).toEqual(['Logbook']);
-		// Settings, Plugins among them, sits behind the header's gear, not in the menu.
+		// Settings sits at the menu's foot, not among the sections.
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('puts Fleet after Documents while the Fleet plugin is on', () => {
-		expect(mainSections('/', [], 0, false, FLEET).map((s) => s.label)).toEqual([
-			'Firstmate',
-			'Harbour',
-			'Decisions',
-			'Documents',
-			'Fleet',
-			'Health',
-			'Logbook',
-			'Plugins'
-		]);
+	it('marks Membership for Fleet’s pages but Remote control’s, and Activity as Soon', () => {
 		const here = (p: string) =>
 			mainSections(p, [], 0, false, FLEET)
 				.filter((s) => s.on)
 				.map((s) => s.label);
-		expect(here('/fleet')).toEqual(['Fleet']);
-		expect(here('/fleet/events')).toEqual(['Fleet']);
+		expect(here('/fleet')).toEqual(['Membership']);
+		expect(here('/fleet/new')).toEqual(['Membership']);
+		expect(here('/fleet/remotes')).toEqual(['Remote control']);
 		expect(here('/fleetwood')).toEqual([]);
+		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
+		expect(activity).toMatchObject({ soon: true, on: false });
+		expect(FLEET_LOCKED).toContain('Fleet → Membership');
 	});
 
-	it('has no Fleet at all while the Fleet plugin is off', () => {
-		expect(mainSections('/fleet', [], 0, true).map((s) => s.label)).toEqual([
-			'Firstmate',
-			'Harbour',
-			'Decisions',
-			'Documents',
-			'Health',
-			'Logbook',
-			'Plugins'
-		]);
-		expect(mainSections('/', [], 0, true, ['nobody/menu']).map((s) => s.key)).not.toContain(
+	it('has no Fleet group at all while the Fleet plugin is off', () => {
+		expect(mainSections('/fleet', [], 0, true).map((s) => s.label)).toEqual([...SHIP, 'Plugins']);
+		expect(mainSections('/', [], 0, true, ['nobody/menu']).map((s) => s.group)).not.toContain(
 			'fleet'
 		);
-	});
-
-	it('lists Fleet’s own pages under it, Comms first, each its own page, locked but the Overview and Remotes until it has joined', () => {
-		const pages = (p: string, joined: boolean) =>
-			mainSections(p, [], 0, joined, FLEET).find((s) => s.key === 'fleet')!.children!;
-		expect(pages('/fleet/people', true)).toEqual([
-			{ href: '/fleet/comms', label: 'Comms', on: false, locked: null, soon: false },
-			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
-			{ href: '/fleet/remotes', label: 'Remotes', on: false, locked: null, soon: false },
-			{ href: '/fleet/people', label: 'People', on: true, locked: null, soon: false },
-			{
-				href: '/fleet/machines',
-				label: 'Firstmates & machines',
-				on: false,
-				locked: null,
-				soon: false
-			},
-			{ href: '/fleet/knowledge', label: 'Knowledge', on: false, locked: null, soon: false },
-			// Coming soon: listed, and its page says so.
-			{ href: '/fleet/events', label: 'Events', on: false, locked: null, soon: false }
-		]);
-		const unjoined = pages('/fleet', false);
-		expect(unjoined.map((p) => p.locked)).toEqual([
-			FLEET_LOCKED,
-			null,
-			null,
-			FLEET_LOCKED,
-			FLEET_LOCKED,
-			FLEET_LOCKED,
-			FLEET_LOCKED
-		]);
-		expect(FLEET_LOCKED).toContain('Fleet → Overview');
-		// No other section has pages under it.
-		expect(mainSections('/', [], 0, false, FLEET).filter((s) => s.children)).toHaveLength(1);
 	});
 
 	it('opens Settings → Plugins from the Logbook’s row too', () => {

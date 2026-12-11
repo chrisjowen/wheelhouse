@@ -83,80 +83,119 @@ function show(membership: FleetView, list: FleetsView = fleets([])) {
 	flushSync();
 }
 
-describe('Fleet overview, Fleet’s first version', () => {
-	it('has the Overview and Remotes alone under Fleet in the menu, neither locked', () => {
-		const fleet = mainSections('/fleet/remotes', [], 0, false, ['fleet/menu']).find(
-			(s) => s.key === 'fleet'
+describe('Fleet → Membership', () => {
+	const acting = (answer: (body: Record<string, unknown>) => FleetView) => {
+		const calls: Record<string, unknown>[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+				const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+				calls.push(body);
+				return new Response(JSON.stringify({ view: answer(body) }));
+			})
 		);
-		expect(fleet?.href).toBe('/fleet');
-		expect(fleet?.children).toEqual([
-			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
-			{ href: '/fleet/remotes', label: 'Remotes', on: true, locked: null, soon: false }
+		return calls;
+	};
+
+	it('is Membership in the menu’s Fleet group, beside Remote control and Activity (soon)', () => {
+		const fleet = mainSections('/fleet/remotes', [], 0, false, ['fleet/menu']).filter(
+			(s) => s.group === 'fleet'
+		);
+		expect(fleet.map((s) => [s.label, s.href, s.on, !!s.soon])).toEqual([
+			['Membership', '/fleet', false, false],
+			['Remote control', '/fleet/remotes', true, false],
+			['Activity', '/fleet/activity', false, true]
 		]);
 	});
 
-	it('not connected: one Connect, which starts the pairing and shows the code to match', async () => {
-		const calls: Record<string, unknown>[] = [];
-		vi.stubGlobal(
-			'open',
-			vi.fn(() => null)
+	it('with no gateway set: choose Fleetyard, or add your own, with a way to set one up', async () => {
+		const calls = acting(() => notConnected);
+		show(
+			{ ...notConnected, gatewaySet: false },
+			{ paired: false, list: null, error: null, current: null }
 		);
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-				return new Response(
-					JSON.stringify({
-						view: {
-							...notConnected,
-							pairing: {
-								gateway: DEFAULT_GATEWAY,
-								verificationUri: `${DEFAULT_GATEWAY}/pair`,
-								userCode: 'KQ7-4FD',
-								fingerprint: 'ABCD-EFGH-IJKL-MNOP',
-								expiresAt: new Date(Date.now() + 60_000).toISOString(),
-								error: null
-							}
-						}
-					})
-				);
-			})
+		expect(state()).toBe('no-gateway');
+		expect(words('fleet-connection')).toContain('No gateway set');
+		expect(q('gateway-self-host')?.getAttribute('href')).toBe(
+			'https://github.com/chrisjowen/wheelhouse'
 		);
+		(q('gateway-use') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(calls).toEqual([{ action: 'choose', id: 'default' }]));
+		await vi.waitFor(() => expect(state()).toBe('not-connected'));
+	});
+
+	it('not connected: Connect opens the gateway’s key page, and the pasted key connects this Mac', async () => {
+		const open = vi.fn(() => null);
+		vi.stubGlobal('open', open);
+		const calls = acting(() => connected);
 		show(notConnected, { paired: false, list: null, error: null, current: null });
 		expect(state()).toBe('not-connected');
 		expect(words('fleet-connection')).toContain('Not connected to the Gateway');
-		expect(q('fleet-fleets')).toBeNull();
+		// Gateways are managed here.
+		expect(q('fleet-gateways')).not.toBeNull();
 		(q('fleet-join') as HTMLButtonElement).click();
-		await vi.waitFor(() => expect(state()).toBe('waiting'));
-		expect(q('fleet-code')?.textContent).toBe('KQ7-4FD');
-		expect(calls).toEqual([{ action: 'join' }]);
+		flushSync();
+		expect(open).toHaveBeenCalledWith(
+			`${DEFAULT_GATEWAY}/pair/key`,
+			expect.any(String),
+			expect.any(String)
+		);
+		expect(state()).toBe('waiting');
+		expect(calls).toEqual([]);
+		const input = q('fleet-pairing-key') as HTMLInputElement;
+		input.value = '  fy-pair-7Hq2LmNpXr4sTv9w  ';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		(q('fleet-redeem') as HTMLButtonElement).click();
+		await vi.waitFor(() =>
+			expect(calls).toEqual([{ action: 'redeem', key: '  fy-pair-7Hq2LmNpXr4sTv9w  ' }])
+		);
+		await vi.waitFor(() => expect(state()).toBe('connected'));
 	});
 
-	it('connected, in no fleet: a green light and the way to Fleetyard', () => {
-		show(connected);
+	it('connected, in no fleet: a green light, No fleets yet, and Create or Join on the gateway', () => {
+		const own = fleets(['Just me']);
+		own.list!.fleets[0].kind = 'personal';
+		show(connected, own);
 		expect(state()).toBe('connected');
 		expect(words('fleet-connection')).toContain('Connected to the Gateway');
-		expect(words('fleet-fleets')).toContain('No fleets yet.');
-		expect(q('fleet-fleets')?.querySelector('a')?.getAttribute('href')).toBe(
-			`${DEFAULT_GATEWAY}/fleets`
-		);
+		// A fleet of one's own is never listed.
+		expect(words('fleet-fleets')).toContain('No fleets yet');
+		expect(words('fleet-fleets')).not.toContain('Just me');
+		expect(q('fleet-create')?.getAttribute('href')).toBe(`${DEFAULT_GATEWAY}/fleets/new`);
+		expect(q('fleet-join-fleet')?.getAttribute('href')).toBe(`${DEFAULT_GATEWAY}/join`);
 	});
 
-	it('connected, in fleets: their names, managed on Fleetyard', () => {
+	it('connected, in fleets: each listed with the captain’s role, managed on the gateway', () => {
 		show(connected, fleets(['Core Wheelhouse', 'Night Watch']));
-		expect(words('fleet-fleets')).toContain('In Core Wheelhouse and Night Watch.');
-		expect(words('fleet-fleets')).toContain('Manage fleets on Fleetyard');
+		expect(
+			[...document.querySelectorAll('[data-fleet]')].map((r) => r.querySelector('b')?.textContent)
+		).toEqual(['Core Wheelhouse', 'Night Watch']);
+		expect(words('fleet-fleets')).toContain('Member');
+		expect(words('fleet-glance')).toContain('2 Fleets');
+	});
+
+	it('switches gateway only after saying what happens', async () => {
+		const two: FleetView = {
+			...connected,
+			gateways: [
+				...connected.gateways,
+				{ id: 'g-1', name: 'Lab', gateway: 'http://127.0.0.1:4472', active: false, paired: false }
+			]
+		};
+		const calls = acting(() => two);
+		show(two, fleets([]));
+		const lab = document.querySelector('[data-gateway="g-1"]')!;
+		(lab.querySelector('[data-testid="gateway-switch"]') as HTMLButtonElement).click();
+		flushSync();
+		expect(calls).toEqual([]);
+		expect(lab.querySelector('[role="group"]')!.textContent).toContain('pairing is kept');
+		(lab.querySelector('[data-testid="gateway-confirm"]') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(calls).toEqual([{ action: 'switch', id: 'g-1' }]));
 	});
 
 	it('disconnects after a confirm', async () => {
-		const calls: Record<string, unknown>[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-				return new Response(JSON.stringify({ view: notConnected }));
-			})
-		);
+		const calls = acting(() => notConnected);
 		show(connected);
 		(q('fleet-leave') as HTMLButtonElement).click();
 		flushSync();

@@ -19,7 +19,7 @@
 	import FleetFacts from '$lib/components/wh/settings/FleetFacts.svelte';
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
 	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
-	import FleetConnection from '$lib/components/wh/fleet/FleetConnection.svelte';
+	import Membership from '$lib/components/wh/fleet/membership/Membership.svelte';
 	import FleetOverviewPanels from '$lib/components/wh/fleet/panels/FleetOverviewPanels.svelte';
 	import FleetChoose from '$lib/components/wh/fleet/journey/FleetChoose.svelte';
 	import FleetHome from '$lib/components/wh/fleet/journey/FleetHome.svelte';
@@ -35,7 +35,7 @@
 	 * shows the fleet document alone, as before: which fleet and the captain's place in it,
 	 * this ship's remote access and Second mates, and what this ship may use. Below, the
 	 * gateways and leaving. Only on this machine, never through the gateway. Fleet's first
-	 * version is the connection alone (FleetConnection); the rest waits, dormant.
+	 * version is Membership alone (membership/Membership); the rest waits, dormant.
 	 */
 	let { data } = $props();
 	const fleets = $derived(
@@ -97,16 +97,17 @@
 		fresh = (await readFleet()) ?? fresh;
 	}
 
-	async function act(action: string) {
+	async function act(action: string, extra: Record<string, unknown> = {}): Promise<boolean> {
 		busy = action;
 		error = '';
 		note = '';
-		const acted = await fleetAction(page.data.sessionToken as string, action);
+		const acted = await fleetAction(page.data.sessionToken as string, action, extra);
 		if (acted.view) fresh = acted.view;
 		now = Date.now();
 		error = acted.error;
 		note = acted.note;
 		busy = null;
+		return acted.ok;
 	}
 
 	// Each second while a Join waits for approval, every few while the gateway is being asked,
@@ -124,13 +125,23 @@
 	});
 </script>
 
-<svelte:head><title>Fleet · Wheelhouse</title></svelte:head>
+<svelte:head><title>Membership · Fleet · Wheelhouse</title></svelte:head>
 
 {#if !view}
 	<h1 class="text-2xl">Fleet</h1>
 	{#if data.relayGateway}<AlreadyRemote gateway={data.relayGateway} />{/if}
 {:else if FLEET_FIRST_VERSION}
-	<FleetConnection {view} {fleets} {remote} {busy} {error} {note} {now} onact={act} />
+	<Membership
+		{view}
+		{fleets}
+		{remote}
+		{busy}
+		{error}
+		{note}
+		{now}
+		onact={act}
+		onchange={(v) => (fresh = v)}
+	/>
 {:else if view.state === 'not-joined'}
 	<FleetStart
 		{view}

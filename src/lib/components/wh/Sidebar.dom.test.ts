@@ -92,65 +92,48 @@ afterEach(() => {
 });
 
 describe('the left-hand menu', () => {
-	it('lists Fleet’s pages under it, the one open marked, locked until this ship has joined', () => {
-		open('/fleet/events', 0, true);
-		const sub = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a')];
-		const name = (a: HTMLAnchorElement) => a.querySelector('span')?.textContent?.trim();
-		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
-			['Comms', '/fleet/comms'],
-			['Overview', '/fleet'],
-			['Remotes', '/fleet/remotes'],
-			['People', '/fleet/people'],
-			['Firstmates & machines', '/fleet/machines'],
-			['Knowledge', '/fleet/knowledge'],
-			['Events', '/fleet/events']
+	it('groups the sections under Your Ship, Fleet and Plugins, the current one marked', () => {
+		open('/tasks/t1');
+		expect(links().map((l) => l.text)).toEqual([
+			'Harbor',
+			'Firstmate',
+			'Second Mates',
+			'Ship Decisions',
+			'Documents',
+			'Logbook',
+			'Health',
+			'Membership',
+			'Remote control',
+			'Improvements',
+			'Plugins'
 		]);
-		expect(sub.filter((a) => a.getAttribute('aria-current') === 'page').map(name)).toEqual([
-			'Events'
+		expect(links().filter((l) => l.current === 'page')).toEqual([
+			{ href: '/harbour', text: 'Harbor', current: 'page' }
 		]);
-		// Every page is offered now: none says Soon.
-		expect(sub.filter((a) => a.querySelector('[data-soon]')).map(name)).toEqual([]);
-		// Fleet itself shows where you are, without claiming the page.
 		expect(
-			document.querySelector('aside nav a[href="/fleet"].nav-item')!.getAttribute('aria-current')
-		).toBe('true');
+			[...document.querySelectorAll('aside [data-group]')].map((g) => g.textContent?.trim())
+		).toEqual(['Your Ship', 'Fleet', 'Plugins']);
+		// Activity is listed, marked Soon, and leads nowhere yet.
+		const activity = document.querySelector('aside [data-soon]')!;
+		expect(activity.tagName).toBe('SPAN');
+		expect(activity.textContent?.replace(/\s+/g, ' ').trim()).toBe('Activity Soon');
+		// Settings sits at the menu's foot.
+		expect(
+			document.querySelector('aside [data-testid="menu-settings"]')!.getAttribute('href')
+		).toBe('/settings');
+	});
+
+	it('marks Membership on Fleet’s pages and Remote control on its own', () => {
+		open('/fleet/remotes', 0, true);
+		expect(links().filter((l) => l.current === 'page')).toEqual([
+			{ href: '/fleet/remotes', text: 'Remote control', current: 'page' }
+		]);
 		unmount(app!);
 		app = null;
 		open('/fleet', 0, false);
-		const locked = [
-			...document.querySelectorAll<HTMLAnchorElement>('[aria-label="Fleet pages"] a[data-locked]')
-		];
-		expect(locked.map((a) => a.textContent?.trim())).toEqual([
-			'Comms',
-			'People',
-			'Firstmates & machines',
-			'Knowledge',
-			'Events'
-		]);
-		for (const a of locked) {
-			expect(a.getAttribute('href')).toBe('/fleet');
-			expect(a.getAttribute('aria-disabled')).toBe('true');
-			expect(a.title).toContain('Fleet → Overview');
-		}
-	});
-
-	it('holds every main section, then the plugin pages, the current one marked', () => {
-		open('/tasks/t1');
-		expect(links().map((l) => l.text)).toEqual([
-			'Firstmate',
-			'Harbour',
-			'Decisions',
-			'Documents',
-			'Fleet',
-			'Health',
-			'Logbook',
-			'Plugins',
-			'Improvements'
-		]);
 		expect(links().filter((l) => l.current === 'page')).toEqual([
-			{ href: '/harbour', text: 'Harbour', current: 'page' }
+			{ href: '/fleet', text: 'Membership', current: 'page' }
 		]);
-		expect(links().at(-1)!.href).toBe('/plugins/improve/proposals');
 	});
 
 	it('draws a plugin page’s own icon, an SVG in the menu’s ink, else the generic one', () => {
@@ -190,7 +173,7 @@ describe('the left-hand menu', () => {
 	it('counts the open decisions', () => {
 		open('/', 3);
 		const d = document.querySelector('aside a[href="/inbox"]')!;
-		expect(d.getAttribute('aria-label')).toBe('Decisions, 3 open');
+		expect(d.getAttribute('aria-label')).toBe('Ship Decisions, 3 open');
 		expect(d.textContent).toContain('3');
 	});
 
@@ -208,7 +191,7 @@ describe('the left-hand menu', () => {
 		expect(localStorage.getItem('wheelhouse-nav')).toBe('full');
 	});
 
-	it('counts the work in play beside the Harbour, and a plugin page’s own badge', () => {
+	it('counts the work in play beside the Harbor, and a plugin page’s own badge', () => {
 		live.fleet = fleetOf([
 			taskSummary('a', 'working'),
 			taskSummary('b', 'needs-review'),
@@ -225,107 +208,24 @@ describe('the left-hand menu', () => {
 		});
 		flushSync();
 		const harbour = document.querySelector('aside a[href="/harbour"]')!;
-		expect(harbour.getAttribute('aria-label')).toBe('Harbour, 2 in play');
+		expect(harbour.getAttribute('aria-label')).toBe('Harbor, 2 in play');
 		expect(harbour.textContent).toContain('2');
 		const reviews = document.querySelector('aside a[href="/plugins/review/reviews"]')!;
 		expect(reviews.getAttribute('aria-label')).toBe('Reviews, 3');
 		expect(reviews.textContent).toContain('3');
 	});
 
-	it('lists the second mates: initials, where each runs and how it is', () => {
+	it('counts the second mates beside Second Mates, without listing them or an Add', () => {
 		live.fleet = {
 			...fleetOf([]),
-			secondMates: [
-				mate('east-mate', 'build-box'),
-				mate('docs-scout', null, { tone: 'captain', stateLabel: 'Needs your decision' }),
-				mate('west-mate', 'test-rig', {
-					health: { ...mate('x', null).health, online: 'offline', text: 'Offline' }
-				})
-			]
+			secondMates: [mate('east-mate', 'build-box'), mate('docs-scout', null)]
 		};
-		open();
-		const rows = [...document.querySelectorAll<HTMLAnchorElement>('aside [data-mate]')];
-		expect(document.getElementById('menu-mates')!.textContent).toBe('Second mates');
-		expect(rows.map((r) => r.getAttribute('href'))).toEqual([
-			'/second-mates#mate-east-mate',
-			'/second-mates#mate-docs-scout',
-			'/second-mates#mate-west-mate'
-		]);
-		expect(rows.map((r) => r.querySelector('.mate-avatar')!.textContent)).toEqual([
-			'EM',
-			'DS',
-			'WM'
-		]);
-		expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
-			'east-mate, on build-box: Online',
-			'docs-scout, on this computer: waiting on you',
-			'west-mate, on test-rig: Offline'
-		]);
-		expect(rows[0].querySelector('.mate-dot')!.getAttribute('data-online')).toBe('online');
-		expect(rows[1].querySelector('.mate-dot')!.getAttribute('data-tone')).toBe('captain');
-		expect(rows[2].querySelector('.mate-dot')!.getAttribute('data-online')).toBe('offline');
-	});
-
-	it('names a Fleetyard second mate’s machine and shows its link as the dot', () => {
-		const status = (health: 'linked' | 'down' | 'pending') => ({
-			machine: 'mate-demo',
-			here: 'this Mac',
-			health,
-			online: health !== 'down',
-			approved: health === 'linked',
-			problem: null,
-			checkedAt: '2026-11-15T13:00:00Z',
-			urls: { machines: null, approve: null }
-		});
-		const on = (id: string, health: 'linked' | 'down' | 'pending') =>
-			mate(id, 'fy-mate-demo', {
-				tone: 'quiet',
-				link: { via: 'fleetyard', machine: 'mate-demo', status: status(health) }
-			});
-		live.fleet = {
-			...fleetOf([]),
-			secondMates: [on('a-mate', 'linked'), on('b-mate', 'down'), on('c-mate', 'pending')]
-		};
-		open();
-		const rows = [...document.querySelectorAll<HTMLAnchorElement>('aside [data-mate]')];
-		expect(rows.map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-			'AM a-mate via Fleetyard · mate-demo',
-			'BM b-mate via Fleetyard · mate-demo',
-			'CM c-mate via Fleetyard · mate-demo'
-		]);
-		expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
-			'a-mate, on mate-demo, through Fleetyard: linked',
-			'b-mate, on mate-demo, through Fleetyard: can’t be reached',
-			'c-mate, on mate-demo, through Fleetyard: not linked yet'
-		]);
-		expect(rows.map((r) => r.querySelector('.mate-dot')!.getAttribute('data-link'))).toEqual([
-			'linked',
-			'down',
-			'pending'
-		]);
-		expect(document.querySelector('aside')!.textContent).not.toMatch(/ssh|fy-mate-demo/i);
-	});
-
-	it('keeps the standard list visible, with no Add while Fleet is off', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => Response.json({ enabled: { fleet: false } }))
-		);
-		live.fleet = fleetOf([]);
-		open();
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		flushSync();
-		expect(document.getElementById('menu-mates')?.textContent).toBe('Second mates');
+		open('/', 0, true);
+		const item = document.querySelector('aside a[href="/second-mates"]')!;
+		expect(item.textContent?.replace(/\s+/g, ' ').trim()).toBe('Second Mates 2');
 		expect(document.querySelectorAll('aside [data-mate]')).toHaveLength(0);
 		expect(document.querySelector('aside a[href="/second-mates/add"]')).toBeNull();
-	});
-
-	it('offers no Add second mate, even with Fleet on: launching is coming soon', () => {
-		open('/', 0, true);
 		expect(document.querySelector('aside a[href="/fleet/mates#launch"]')).toBeNull();
-		expect(document.querySelector('aside a[href="/second-mates/add"]')).toBeNull();
-		expect(document.querySelector('aside [aria-label="Add a second mate"]')).toBeNull();
-		expect(document.getElementById('menu-mates')?.textContent).toBe('Second mates');
 	});
 
 	it('marks Firstmate working only while its own session is mid-turn', () => {

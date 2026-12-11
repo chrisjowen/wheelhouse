@@ -81,7 +81,6 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** Fleet → Remotes with only the pairing to show (no remote access view to draw). */
 function mountPage(membership: FleetView) {
 	app = mount(Page, {
 		target: document.body,
@@ -90,97 +89,18 @@ function mountPage(membership: FleetView) {
 	flushSync();
 }
 
-describe('Fleet → Remotes: the pairing', () => {
-	it('keeps the gateways for a ship that is not paired, with no Join of Fleet’s own', () => {
+describe('Fleet → Remote control: no gateways here', () => {
+	it('names the page Remote control and manages no gateway, joined or not', () => {
 		vi.stubGlobal('fetch', vi.fn());
-		mountPage(notJoined);
-		expect(document.querySelector('.mono-label')?.textContent).toBe('Fleet · Remotes');
-		expect(document.querySelector('[data-testid="remote-pairing"]')).not.toBeNull();
-		expect(document.querySelector('[data-testid="fleet-gateways"]')).not.toBeNull();
-		expect(document.querySelector('[data-testid="fleet-join"]')).toBeNull();
-		expect(document.querySelector('[data-testid="fleet-leave"]')).toBeNull();
-	});
-
-	it('keeps the gateways and leaving for a paired ship, without the fleet’s own pages', () => {
-		vi.stubGlobal('fetch', vi.fn());
-		mountPage(joined);
-		expect(document.querySelector('[data-testid="fleet-gateways"]')).not.toBeNull();
-		expect(document.querySelector('[data-testid="fleet-leave"]')).not.toBeNull();
-		expect(document.querySelector('[data-testid="fleet-features"]')).toBeNull();
-		expect(document.querySelector('[data-testid="fleet-join"]')).toBeNull();
-	});
-
-	it('lists the saved gateways and switches only after a confirmation that says what happens', async () => {
-		const calls: Record<string, unknown>[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-				return new Response(JSON.stringify({ view: notJoined, note: null }));
-			})
-		);
-		mountPage({ ...joined, gateways: notJoined.gateways.map((g) => ({ ...g, paired: true })) });
-		const rows = [...document.querySelectorAll('[data-gateway]')];
-		expect(rows.map((r) => r.textContent)).toEqual([
-			expect.stringContaining('In use'),
-			expect.stringContaining('Paired')
-		]);
-		// The one in use can't be switched to or removed.
-		expect(rows[0].querySelector('[data-testid="gateway-switch"]')).toBeNull();
-		expect(rows[0].querySelector('[data-testid="gateway-remove"]')).toBeNull();
-		rows[1].querySelector<HTMLButtonElement>('[data-testid="gateway-switch"]')!.click();
-		flushSync();
-		expect(calls).toEqual([]);
-		const ask = rows[1].querySelector('[role="group"]')!.textContent!;
-		expect(ask).toContain('stops using Fleetyard');
-		expect(ask).toContain('pairing is kept');
-		expect(ask).toContain('rejoins its fleet through Lab at once');
-		rows[1].querySelector<HTMLButtonElement>('[data-testid="gateway-confirm"]')!.click();
-		await vi.waitFor(() => expect(calls).toEqual([{ action: 'switch', id: 'g-1' }]));
-	});
-
-	it('adds a gateway with a name and address', async () => {
-		const calls: Record<string, unknown>[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-				return new Response(JSON.stringify({ view: notJoined, note: null }));
-			})
-		);
-		mountPage(notJoined);
-		document.querySelector<HTMLButtonElement>('[data-testid="gateway-add"]')!.click();
-		flushSync();
-		const set = (label: string, value: string) => {
-			const input = document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
-			input.value = value;
-			input.dispatchEvent(new Event('input', { bubbles: true }));
-		};
-		set('Gateway name', 'Ours');
-		set('Gateway URL', 'https://gw.example.org');
-		flushSync();
-		document.querySelector<HTMLButtonElement>('[data-testid="gateway-save"]')!.click();
-		await vi.waitFor(() =>
-			expect(calls).toEqual([{ action: 'add', name: 'Ours', gateway: 'https://gw.example.org' }])
-		);
-	});
-	it('leaves only after a confirmation', async () => {
-		const calls: Record<string, unknown>[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-				return new Response(JSON.stringify({ view: notJoined, note: null }));
-			})
-		);
-		mountPage(joined);
-		document.querySelector<HTMLButtonElement>('[data-testid="fleet-leave"]')?.click();
-		flushSync();
-		expect(calls).toEqual([]);
-		document.querySelector<HTMLButtonElement>('[data-testid="fleet-leave-confirm"]')?.click();
-		await vi.waitFor(() =>
-			expect(document.querySelector('[data-testid="fleet-leave"]')).toBeNull()
-		);
-		expect(calls).toEqual([{ action: 'leave' }]);
+		for (const membership of [notJoined, joined]) {
+			mountPage(membership);
+			expect(document.querySelector('.mono-label')?.textContent).toBe('Fleet›Remote control');
+			expect(document.querySelector('h1')?.textContent?.trim()).toBe('Remote control');
+			expect(document.querySelector('[data-testid="fleet-gateways"]')).toBeNull();
+			expect(document.querySelector('[data-testid="gateway-add"]')).toBeNull();
+			expect(document.querySelector('[data-testid="fleet-leave"]')).toBeNull();
+			unmount(app!);
+			app = null;
+		}
 	});
 });

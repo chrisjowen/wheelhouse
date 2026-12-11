@@ -1,40 +1,54 @@
 import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
 
 /**
- * The main sections, in the left menu (and across the header on a narrow screen, where
- * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
- * or on its page: talking to a worker directly is occasional), Harbour, Decisions, Documents
- * (every task's report, the prototypes and the library), Fleet (the Fleet plugin's menu
- * section, while it is on: everything beyond this computer, with its own pages under it),
- * Health (what is running now, and Soundings' health check), the Logbook and Plugins
- * (finding plugins in the registries to install), then each plugin's own page (a
- * nav.page entry). Each section's own pages sit in a row at its top, so the menu lists only
- * the sections, but for Fleet, whose pages are listed under it.
+ * The main sections, in the left-hand menu (and a phone's menu drawer), in three groups.
+ * Your Ship: Harbor, Firstmate, Crew (only while a crew discussion is open, or on its page:
+ * talking to a worker directly is occasional), Second Mates, Ship Decisions, Documents (every
+ * task's report, the prototypes and the library), the Logbook and Health. Fleet, while the
+ * Fleet plugin is on: Membership (the gateway, connecting this Mac and the fleets it is in),
+ * Remote control, and Activity, coming soon. Plugins: each plugin's own page (a nav.page
+ * entry), then Plugins (finding and managing them). Settings sits at the menu's foot.
  */
 
 export type SectionKey =
 	| 'firstmate'
 	| 'crew'
 	| 'harbour'
+	| 'secondmates'
 	| 'decisions'
 	| 'documents'
-	| 'fleet'
+	| 'membership'
+	| 'remote'
+	| 'activity'
 	| 'health'
 	| 'logbook'
 	| 'plugins';
+
+/** The menu's groups, in order, each under its own heading. */
+export type SectionGroup = 'ship' | 'fleet' | 'plugins';
+
+export const GROUP_LABELS: Record<SectionGroup, string> = {
+	ship: 'Your Ship',
+	fleet: 'Fleet',
+	plugins: 'Plugins'
+};
 
 export interface Section {
 	href: string;
 	label: string;
 	/** A built-in section, else null for a plugin's page. */
 	key: SectionKey | null;
+	/** The group it is listed under. */
+	group: SectionGroup;
 	/** The page you are on belongs to it. */
 	on: boolean;
+	/** Not offered yet: listed, marked Soon, and not a link. */
+	soon?: boolean;
 	/** A plugin page's own menu icon (a same-origin path), else it shows the generic one. */
 	icon?: string;
 	/** A plugin page's own count to show beside it (its contribution's badge), if any. */
 	badge?: number | null;
-	/** Its own pages, listed under it in the menu (Fleet's). */
+	/** Its own pages, listed under it in the menu. */
 	children?: SubSection[];
 }
 
@@ -60,8 +74,8 @@ export interface SubSection {
  */
 export const FLEET_PAGES = [
 	{ href: '/fleet/comms', label: 'Comms', needsGateway: true, soon: false },
-	{ href: '/fleet', label: 'Overview', needsGateway: false, soon: false },
-	{ href: '/fleet/remotes', label: 'Remotes', needsGateway: false, soon: false },
+	{ href: '/fleet', label: 'Membership', needsGateway: false, soon: false },
+	{ href: '/fleet/remotes', label: 'Remote control', needsGateway: false, soon: false },
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
@@ -70,7 +84,7 @@ export const FLEET_PAGES = [
 
 /** What a Fleet page says, in the menu and on the page, before this Mac is connected. */
 export const FLEET_LOCKED =
-	'Connect this Mac in Fleet → Overview first: every Fleet page works through it.';
+	'Connect this Mac in Fleet → Membership first: every Fleet page works through it.';
 
 /**
  * Fleet's pages for the menu: locked, but for the Overview and Remotes, until this ship has a
@@ -108,19 +122,36 @@ const LOGBOOK = ['/headroom', '/time', '/decisions'];
  * The menu sections a plugin bundled with Wheelhouse can add (its nav.section names one):
  * each drawn from Wheelhouse's own pages, where a built-in section would be.
  */
-export const PLUGIN_SECTIONS: Record<
-	string,
-	(pathname: string, fleetJoined: boolean) => Section & { key: SectionKey }
-> = {
-	// Fleet gathers what reaches beyond this computer, each its own page in the menu under it;
-	// in its first version, the Fleet overview and Remotes.
-	'fleet/menu': (pathname, fleetJoined) => ({
-		href: '/fleet',
-		label: 'Fleet',
-		key: 'fleet',
-		on: pathname === '/fleet' || pathname.startsWith('/fleet/'),
-		children: fleetPages(pathname, fleetJoined)
-	})
+export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = {
+	// Fleet: Membership (its overview, and the pages that make or join a fleet), Remote control,
+	// and Activity, coming soon.
+	'fleet/menu': (pathname) => {
+		const remote = pathname === '/fleet/remotes' || pathname.startsWith('/fleet/remotes/');
+		return [
+			{
+				href: '/fleet',
+				label: 'Membership',
+				key: 'membership',
+				group: 'fleet',
+				on: !remote && (pathname === '/fleet' || pathname.startsWith('/fleet/'))
+			},
+			{
+				href: '/fleet/remotes',
+				label: 'Remote control',
+				key: 'remote',
+				group: 'fleet',
+				on: remote
+			},
+			{
+				href: '/fleet/activity',
+				label: 'Activity',
+				key: 'activity',
+				group: 'fleet',
+				on: false,
+				soon: true
+			}
+		];
+	}
 };
 
 export function mainSections(
@@ -128,49 +159,86 @@ export function mainSections(
 	pluginPages: { href: string; label: string; icon?: string; badge?: number | null }[] = [],
 	/** How many crew discussions are open. */
 	discussions = 0,
-	/** This ship has joined a fleet through a gateway, which Fleet's other pages reach through. */
-	fleetJoined = false,
+	/** This ship has joined a fleet through a gateway (kept for the callers; every Fleet item opens). */
+	_fleetJoined = false,
 	/** The menu sections of the bundled plugins that are on (PLUGIN_SECTIONS names). */
 	pluginSections: string[] = []
 ): Section[] {
 	const under = (p: string) => pathname.startsWith(`${p}/`);
 	const fleet = pluginSections.includes('fleet/menu')
-		? PLUGIN_SECTIONS['fleet/menu'](pathname, fleetJoined)
-		: null;
-	const built: Section[] = [
-		{ href: '/', label: 'Firstmate', key: 'firstmate', on: pathname === '/' },
-		...(discussions || pathname === '/crew'
-			? [{ href: '/crew', label: 'Crew', key: 'crew' as const, on: pathname === '/crew' }]
-			: []),
-		// Every project is on the Harbour, so a project's own pages and a task's are part of it.
+		? PLUGIN_SECTIONS['fleet/menu'](pathname)
+		: [];
+	const ship: Section[] = [
+		// Every project is on the Harbor, so a project's own pages and a task's are part of it.
 		{
 			href: '/harbour',
-			label: 'Harbour',
+			label: 'Harbor',
 			key: 'harbour',
-			on:
-				pathname === '/harbour' ||
-				pathname === '/second-mates' ||
-				under('/projects') ||
-				under('/tasks')
+			group: 'ship',
+			on: pathname === '/harbour' || under('/projects') || under('/tasks')
 		},
-		{ href: '/inbox', label: 'Decisions', key: 'decisions', on: pathname === '/inbox' },
+		{ href: '/', label: 'Firstmate', key: 'firstmate', group: 'ship', on: pathname === '/' },
+		...(discussions || pathname === '/crew'
+			? [
+					{
+						href: '/crew',
+						label: 'Crew',
+						key: 'crew' as const,
+						group: 'ship' as const,
+						on: pathname === '/crew'
+					}
+				]
+			: []),
+		{
+			href: '/second-mates',
+			label: 'Second Mates',
+			key: 'secondmates',
+			group: 'ship',
+			on: pathname === '/second-mates' || under('/second-mates')
+		},
+		{
+			href: '/inbox',
+			label: 'Ship Decisions',
+			key: 'decisions',
+			group: 'ship',
+			on: pathname === '/inbox'
+		},
 		// Every task's report, the prototypes, and the library; each document's page is part of it.
 		{
 			href: '/documents',
 			label: 'Documents',
 			key: 'documents',
+			group: 'ship',
 			on:
 				pathname === '/documents' || under('/records') || under('/library') || under('/prototypes')
 		},
-		// The Fleet plugin's section, while it is on.
-		...(fleet ? [fleet] : []),
+		{
+			href: '/headroom',
+			label: 'Logbook',
+			key: 'logbook',
+			group: 'ship',
+			on: LOGBOOK.includes(pathname)
+		},
 		// What is running on this computer now, and Soundings' health check of it and of Wheelhouse.
-		{ href: '/health', label: 'Health', key: 'health', on: pathname === '/health' },
-		{ href: '/headroom', label: 'Logbook', key: 'logbook', on: LOGBOOK.includes(pathname) },
-		// The marketplace; a plugin's own pages (under /plugins/<id>/) are its own menu entries.
-		{ href: '/plugins', label: 'Plugins', key: 'plugins', on: pathname === '/plugins' }
+		{ href: '/health', label: 'Health', key: 'health', group: 'ship', on: pathname === '/health' }
 	];
-	return [...built, ...pluginPages.map((p) => ({ ...p, key: null, on: pathname === p.href }))];
+	const plugins: Section[] = [
+		...pluginPages.map((p) => ({
+			...p,
+			key: null,
+			group: 'plugins' as const,
+			on: pathname === p.href
+		})),
+		// The marketplace, and the plugins installed here.
+		{
+			href: '/plugins',
+			label: 'Plugins',
+			key: 'plugins',
+			group: 'plugins',
+			on: pathname === '/plugins'
+		}
+	];
+	return [...ship, ...fleet, ...plugins];
 }
 
 /** The Harbour board, scoped to one project when given: where a task's page goes back to. */

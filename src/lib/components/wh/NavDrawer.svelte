@@ -2,7 +2,7 @@
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import type { Section } from '$lib/nav';
+	import { GROUP_LABELS, type Section } from '$lib/nav';
 	import { currentCrew, currentFleet, currentHealth } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { navDrawer } from '$lib/client/navdrawer.svelte';
@@ -115,51 +115,62 @@
 				<p class="mono-label px-3 pb-2" aria-hidden="true">Project</p>
 				<div class="px-1 pb-4">{@render scope()}</div>
 
-				<p class="mono-label px-3 pb-2" aria-hidden="true">Bridge</p>
 				{#each sections as s, i (s.href)}
 					{@const Icon = s.key ? sectionIcons[s.key] : Puzzle}
 					{@const count = countOf(s)}
 					{@const strong = s.key === 'decisions'}
-					{#if !s.key && sections[i - 1]?.key}<div
-							class="mx-3 my-2.5 border-t"
-							aria-hidden="true"
-						></div>{/if}
-					<a
-						href={s.href}
-						class="nav-item"
-						aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
-						aria-label={count
-							? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
-							: undefined}
-					>
-						{#if s.icon && /\.svg(\?|$)/.test(s.icon)}<span
-								class="plugin-icon block size-[1.1rem] shrink-0 bg-current"
-								style:--icon="url('{s.icon}')"
+					{#if s.group !== sections[i - 1]?.group}
+						{#if s.group === 'plugins'}<div
+								class="mx-3 mt-3 mb-1 border-t"
 								aria-hidden="true"
-							></span>{:else if s.icon}<img
-								src={s.icon}
-								alt=""
-								class="block size-[1.1rem] shrink-0 object-contain"
-							/>{:else}<Icon
-								class="size-[1.1rem] shrink-0"
-								strokeWidth={1.75}
-								aria-hidden="true"
-							/>{/if}
-						<span class="flex-1 truncate">{s.label}</span>
-						{#if s.key === 'firstmate' && firstmateChat.needsYou}<span
-								class="nav-working nav-needs"
-								aria-hidden="true">Needs you</span
-							>{:else if s.key === 'firstmate' && firstmateChat.atWork}<span
-								class="nav-working"
-								aria-hidden="true">Working</span
-							>{/if}
-						{#if count}<span
-								class="tabular {strong
-									? 'rounded-full bg-sea/15 px-1.5 text-xs leading-5 font-medium text-sea'
-									: 'font-mono text-[0.72rem] text-muted-foreground'}"
-								aria-hidden="true">{count}</span
-							>{/if}
-					</a>
+							></div>{/if}
+						<p class="mono-label px-3 pb-2 {i ? 'pt-4' : ''}" aria-hidden="true">
+							{GROUP_LABELS[s.group]}
+						</p>
+					{/if}
+					{#if s.soon}<span class="nav-item opacity-60" aria-disabled="true" data-soon="true"
+							><Icon class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" /><span
+								class="flex-1 truncate">{s.label}</span
+							><span
+								class="rounded border px-1.5 font-mono text-[0.6rem] leading-4 tracking-wide text-muted-foreground uppercase"
+								>Soon</span
+							></span
+						>{:else}<a
+							href={s.href}
+							class="nav-item"
+							aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
+							aria-label={count
+								? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
+								: undefined}
+						>
+							{#if s.icon && /\.svg(\?|$)/.test(s.icon)}<span
+									class="plugin-icon block size-[1.1rem] shrink-0 bg-current"
+									style:--icon="url('{s.icon}')"
+									aria-hidden="true"
+								></span>{:else if s.icon}<img
+									src={s.icon}
+									alt=""
+									class="block size-[1.1rem] shrink-0 object-contain"
+								/>{:else}<Icon
+									class="size-[1.1rem] shrink-0"
+									strokeWidth={1.75}
+									aria-hidden="true"
+								/>{/if}
+							<span class="flex-1 truncate">{s.label}</span>
+							{#if s.key === 'firstmate' && firstmateChat.needsYou}<span
+									class="nav-working nav-needs"
+									aria-hidden="true">Needs you</span
+								>{:else if s.key === 'firstmate' && firstmateChat.atWork}<span
+									class="nav-working"
+									aria-hidden="true">Working</span
+								>{/if}
+							{#if count}<span
+									class="tabular {strong
+										? 'rounded-full bg-sea/15 px-1.5 text-xs leading-5 font-medium text-sea'
+										: 'font-mono text-[0.72rem] text-muted-foreground'}"
+									aria-hidden="true">{count}</span
+								>{/if}
+						</a>{/if}
 					{#if s.children}<NavSub pages={s.children} label="{s.label} pages" />{/if}
 					{#if s.key === 'firstmate'}
 						<!-- On deck: what is waiting on the captain, beside the chat on a wide screen. -->

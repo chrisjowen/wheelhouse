@@ -21,6 +21,12 @@ import type { CloudPairingView } from './cloud';
  */
 export const FLEET_FIRST_VERSION = true;
 
+/** Where the captain reads how to run a gateway of their own (Fleet → Membership). */
+export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
+
+/** Fleetyard's page that signs the captain in with their passkey and gives a one-time pairing key. */
+export const pairingKeyPage = (gateway: string) => `${gateway}/pair/key`;
+
 /** Fleet's pages in its first version: the Overview, and Remotes (remote access and the pairing). */
 export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/remotes'];
 
@@ -153,6 +159,11 @@ export interface FleetView {
 	pairing: CloudPairingView | null;
 	/** This page itself came through the gateway. */
 	viaRelay: boolean;
+	/**
+	 * The captain chose the gateway in use (Fleet → Membership). False on a fresh Wheelhouse,
+	 * which shows "No gateway set" until one is chosen; absent counts as chosen.
+	 */
+	gatewaySet?: boolean;
 }
 
 /** A Knowledge card in Fleet's Overview, when the fleet offers the dev portal. */
