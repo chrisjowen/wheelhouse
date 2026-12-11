@@ -275,15 +275,23 @@ describe('Fleet, bundled, with one switch for the whole of Wheelhouse', () => {
 		bundled = await loadBundledPlugins(BUNDLED);
 	});
 
-	it('is on by default, with no project at all, and adds the Fleet section and the team chip', async () => {
+	it('is off by default: no Fleet section, team chip or cloud', async () => {
 		const reg = registry({ vault: { enabled: false } });
 		expect(reg.status().find((s) => s.id === 'fleet')).toMatchObject({
 			state: 'loaded',
 			source: 'builtin',
-			enabledByDefault: true,
+			enabledByDefault: false,
 			perProject: false,
 			slots: ['nav.section', 'header.indicator']
 		});
+		expect(await reg.isOn('fleet')).toBe(false);
+		expect(await reg.capable('fleet', 'cloud')).toBe(false);
+		expect(await reg.navSections()).toEqual([]);
+		expect((await reg.slots({ scope: 'fleet' })).entries).toEqual([]);
+	});
+
+	it('once the captain turns it on, with no project at all, adds the Fleet section and the team chip', async () => {
+		const reg = registry({ vault: { enabled: false }, fleet: { enabled: true } });
 		expect(await reg.isOn('fleet')).toBe(true);
 		expect(await reg.navSections()).toEqual(['fleet/menu']);
 		const entries = (await reg.slots({ scope: 'fleet' })).entries;
@@ -295,7 +303,7 @@ describe('Fleet, bundled, with one switch for the whole of Wheelhouse', () => {
 	});
 
 	it('reads the captain’s fleets through its cloud capability, and changes none of them', async () => {
-		const reg = registry({ vault: { enabled: false } });
+		const reg = registry({ vault: { enabled: false }, fleet: { enabled: true } });
 		expect(reg.status().find((s) => s.id === 'fleet')?.capabilities).toEqual(['cloud']);
 		expect(await reg.capable('fleet', 'cloud')).toBe(true);
 		expect(await reg.capable('vault', 'cloud')).toBe(false);
