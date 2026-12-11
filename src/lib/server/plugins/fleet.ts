@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { FLEET_FIRST_VERSION } from '../../fleet';
 import { defaultConfigDir, isEnabled, PLUGINS_FILE, PluginConfigFile } from './config';
 
 /**
@@ -28,4 +29,13 @@ export async function fleetSwitchedOn(env: NodeJS.ProcessEnv = process.env): Pro
 	if (!f) files.set(file, (f = new PluginConfigFile(file)));
 	const { config } = await f.current();
 	return isEnabled(config, RULE, '', true);
+}
+
+/**
+ * Whether Fleet's later pieces may run outside the web server: the team knowledge servers
+ * Firstmate and its crews reach, and the fleets' comms the connector keeps. In Fleet's first
+ * version (lib/fleet.ts) they wait, whether Fleet is on or off.
+ */
+export async function fleetLaterSwitchedOn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+	return !FLEET_FIRST_VERSION && (await fleetSwitchedOn(env));
 }

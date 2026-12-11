@@ -11,6 +11,17 @@ import type { CloudPairingView } from './cloud';
  */
 
 /**
+ * Fleet's first version, the captain's clean start (2026-12): with Fleet on, it is one page,
+ * the Fleet overview, where this computer connects to the Gateway, waits for Fleetyard to
+ * approve it, and once connected shows a green light and the fleets the captain is in. Fleets,
+ * people and invites are made on Fleetyard. Everything else Fleet had (Comms, People,
+ * Firstmates & machines, Knowledge, Events, reviews by the fleet, the team chip) stays in the
+ * code, dormant: hidden, and none of its background work running, until it is brought back
+ * piece by piece. While this is true, nothing of it shows.
+ */
+export const FLEET_FIRST_VERSION = true;
+
+/**
  *   not-joined  no gateway knows this ship yet (Join pairs it)
  *   joined      paired, and the gateway answered with this ship's fleet
  *   no-fleets   paired with a gateway that has no fleets (an older or self-hosted one):

@@ -7,6 +7,12 @@ import type { FirstmateSessionView, SecondMate } from '$lib/types';
 import { fleetOf, taskSummary } from '../../../../tests/helpers/task-summary';
 import Sidebar from './Sidebar.test-fixture.svelte';
 
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 const mate = (id: string, host: string | null, o: Partial<SecondMate> = {}): SecondMate => ({
 	id,
 	where: host ? 'remote' : 'local',

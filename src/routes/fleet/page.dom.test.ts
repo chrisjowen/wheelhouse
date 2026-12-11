@@ -3,6 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 import type { FleetView } from '$lib/fleet';
 
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session', features: { remotes: true, fleet: true } },

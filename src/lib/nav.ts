@@ -1,3 +1,5 @@
+import { FLEET_FIRST_VERSION } from './fleet';
+
 /**
  * The main sections, in the left menu (and across the header on a narrow screen, where
  * there is no room for the menu): Firstmate, Crew (only while a crew discussion is open,
@@ -103,13 +105,14 @@ export const PLUGIN_SECTIONS: Record<
 	string,
 	(pathname: string, fleetJoined: boolean) => Section & { key: SectionKey }
 > = {
-	// Fleet gathers what reaches beyond this computer, each its own page in the menu under it.
+	// Fleet gathers what reaches beyond this computer, each its own page in the menu under it;
+	// in its first version, the Fleet overview alone, with nothing under it.
 	'fleet/menu': (pathname, fleetJoined) => ({
 		href: '/fleet',
 		label: 'Fleet',
 		key: 'fleet',
 		on: pathname === '/fleet' || pathname.startsWith('/fleet/'),
-		children: fleetPages(pathname, fleetJoined)
+		...(FLEET_FIRST_VERSION ? {} : { children: fleetPages(pathname, fleetJoined) })
 	})
 };
 

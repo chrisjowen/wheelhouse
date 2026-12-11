@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
 
 /** The Fleet plugin, on: its menu section. */
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 const FLEET = ['fleet/menu'];
 
 const on = (path: string, pages: { href: string; label: string }[] = []) =>
