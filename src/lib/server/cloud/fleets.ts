@@ -131,6 +131,21 @@ function href(v: unknown): string | null {
 	return u && (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
 }
 
+/**
+ * A time as the pages take it, an ISO string: Fleetyard sends milliseconds since the epoch
+ * (its database's numbers, sometimes as digits), and an ISO string is kept as it is.
+ */
+function stamp(v: unknown): string | null {
+	const n =
+		typeof v === 'number' ? v : typeof v === 'string' && /^\d{9,16}$/.test(v) ? Number(v) : NaN;
+	if (Number.isFinite(n) && n > 0) {
+		const d = new Date(n < 1e12 ? n * 1000 : n);
+		return Number.isNaN(d.getTime()) ? null : d.toISOString();
+	}
+	const s = line(v, 40);
+	return s && !Number.isNaN(Date.parse(s)) ? s : null;
+}
+
 const count = (v: unknown) =>
 	typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
 
@@ -184,7 +199,7 @@ function waiting(v: unknown): FleetInviteWaiting | null {
 		fleet,
 		role: line(v.role, 20) ?? 'member',
 		inviter: line(v.inviter, 80),
-		expiresAt: line(v.expiresAt, 40)
+		expiresAt: stamp(v.expiresAt)
 	};
 }
 
@@ -217,7 +232,7 @@ function person(v: unknown): FleetPerson | null {
 		name: line(v.name, 80) ?? line(v.login, 64) ?? 'Someone',
 		login: line(v.login, 64),
 		role: line(v.role, 20) ?? 'member',
-		joinedAt: line(v.joinedAt, 40),
+		joinedAt: stamp(v.joinedAt),
 		online: v.online === true,
 		machines: count(v.machines),
 		tasks: count(v.tasks)
@@ -233,8 +248,8 @@ function inviteOut(v: unknown): FleetInviteOut | null {
 		kind: line(v.kind, 20) ?? 'person',
 		address: line(v.address, 200),
 		role: line(v.role, 20) ?? 'member',
-		createdAt: line(v.createdAt, 40),
-		expiresAt: line(v.expiresAt, 40)
+		createdAt: stamp(v.createdAt),
+		expiresAt: stamp(v.expiresAt)
 	};
 }
 
@@ -281,8 +296,8 @@ function machine(v: unknown): FleetMachine | null {
 			tone,
 			tasks: typeof s.tasks === 'number' ? count(s.tasks) : null
 		},
-		lastSeenAt: line(v.lastSeenAt, 40),
-		since: line(v.since, 40)
+		lastSeenAt: stamp(v.lastSeenAt),
+		since: stamp(v.since)
 	};
 }
 
@@ -309,7 +324,7 @@ export function parseInviteLookup(v: unknown): FleetInviteLookup | null {
 		fleet,
 		role: line(i.role, 20) ?? 'member',
 		inviter: line(i.inviter, 80),
-		expiresAt: line(i.expiresAt, 40),
+		expiresAt: stamp(i.expiresAt),
 		already: i.already === true
 	};
 }

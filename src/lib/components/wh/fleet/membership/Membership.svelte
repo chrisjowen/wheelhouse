@@ -204,12 +204,11 @@
 									class="inline-flex items-center gap-1.5 rounded-full border border-success/35 bg-success/10 px-2.5 py-0.5 text-xs text-success"
 									><span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>In</span
 								>
-								{#if f.manage}<a
-										class="text-[0.8rem] text-muted-foreground hover:text-foreground"
-										href={f.manage}
-										target="_blank"
-										rel="noreferrer noopener">Open ↗</a
-									>{/if}
+								<a
+									class="text-[0.8rem] font-medium text-gold hover:underline"
+									href="/fleet/members?fleet={encodeURIComponent(f.slug)}"
+									data-testid="fleet-members-link">Members →</a
+								>
 							</li>
 						{/each}
 					</ul>

@@ -11,6 +11,7 @@ import {
 	parseFleetCloud,
 	parseFleetEvents,
 	parseFleetMachines,
+	parseFleetPeople,
 	parseFleetsList,
 	parserFor
 } from './fleets';
@@ -246,6 +247,37 @@ describe('answers, checked and trimmed', () => {
 		expect(got.machines[0].status).toEqual({ word: 'Working', tone: 'work', tasks: 3 });
 		expect(parserFor('GET', '/v1/fleets/larkspur/people')).not.toBeNull();
 		expect(parserFor('GET', '/v1/elsewhere')).toBeNull();
+	});
+
+	it('reads Fleetyard’s times, milliseconds since the epoch, as ISO strings', () => {
+		const at = Date.parse('2026-12-01T09:30:00.000Z');
+		const got = parseFleetPeople({
+			fleet: { slug: 'larkspur', name: 'Larkspur Market', kind: 'company', role: 'owner' },
+			people: [
+				{ id: 'u-1', name: 'Dev Kapoor', role: 'owner', joinedAt: at, online: true },
+				{ id: 'u-2', name: 'Priya Nair', role: 'member', joinedAt: String(at) },
+				{ id: 'u-3', name: 'Tom Okafor', role: 'member', joinedAt: 'not a time' }
+			],
+			waiting: [
+				{
+					id: 'i-1',
+					kind: 'person',
+					address: 'sam@rivera.test',
+					role: 'member',
+					createdAt: at,
+					expiresAt: '2026-12-08T09:30:00.000Z'
+				}
+			]
+		})!;
+		expect(got.people.map((p) => p.joinedAt)).toEqual([
+			'2026-12-01T09:30:00.000Z',
+			'2026-12-01T09:30:00.000Z',
+			null
+		]);
+		expect(got.waiting![0]).toMatchObject({
+			createdAt: '2026-12-01T09:30:00.000Z',
+			expiresAt: '2026-12-08T09:30:00.000Z'
+		});
 	});
 
 	it('reads a fleet’s cloud policy and the captain’s cloud machines, never more', () => {

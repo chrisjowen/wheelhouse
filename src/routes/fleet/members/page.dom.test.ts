@@ -1,0 +1,219 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_GATEWAY } from '$lib/cloud';
+import type { FleetView } from '$lib/fleet';
+import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult, FleetsView } from '$lib/fleets';
+
+vi.mock('$app/state', () => ({
+	page: {
+		data: { sessionToken: 'test-session', features: {} },
+		url: new URL('http://127.0.0.1:4310/fleet/members')
+	}
+}));
+vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
+
+const { default: Page } = await import('./+page.svelte');
+
+const view: FleetView = {
+	schema: 'wheelhouse-fleet.v1',
+	state: 'joined',
+	gateway: DEFAULT_GATEWAY,
+	fleetyard: true,
+	ship: { name: 'dev-mbp', fingerprint: 'ABCD', pairedAt: '' },
+	fleet: null,
+	features: [],
+	checkedAt: new Date().toISOString(),
+	error: null,
+	gateways: [
+		{ id: 'default', name: 'Fleetyard', gateway: DEFAULT_GATEWAY, active: true, paired: true }
+	],
+	pairing: null,
+	viaRelay: false
+};
+
+const fleet = (role: string): FleetEntry => ({
+	id: 'f-1',
+	slug: 'larkspur',
+	name: 'Larkspur Market',
+	kind: 'company',
+	role,
+	thisShip: true,
+	manage: 'https://fleetyard.io/fleets/larkspur'
+});
+
+const fleets = (f: FleetEntry | null): FleetsView => ({
+	paired: true,
+	error: null,
+	current: f,
+	list: f
+		? {
+				ship: { id: 's1', name: 'dev-mbp', kind: 'computer' },
+				fleets: [f],
+				waiting: [],
+				canCreate: { team: true, personal: true },
+				console: null
+			}
+		: null
+});
+
+const people = (role: string): FleetsResult<FleetPeople> => ({
+	ok: true,
+	value: {
+		fleet: { ...fleet(role) },
+		people: [
+			{
+				id: 'u-1',
+				name: 'Dev Kapoor',
+				login: 'dev-kapoor',
+				role,
+				joinedAt: '2026-12-01T00:00:00.000Z',
+				online: true,
+				machines: 1,
+				tasks: 2
+			},
+			{
+				id: 'u-2',
+				name: 'Priya Nair',
+				login: 'priya',
+				role: 'member',
+				joinedAt: '2026-12-02T00:00:00.000Z',
+				online: false,
+				machines: 1,
+				tasks: 0
+			}
+		],
+		waiting:
+			role === 'member'
+				? null
+				: [
+						{
+							id: 'i-1',
+							kind: 'person',
+							address: 'sam@rivera.test',
+							role: 'admin',
+							createdAt: '2026-12-10T00:00:00.000Z',
+							expiresAt: '2026-12-17T00:00:00.000Z'
+						}
+					],
+		manage: 'https://fleetyard.io/fleets/larkspur/people'
+	}
+});
+
+const machine = (id: string, owner: string, online: boolean) => ({
+	id,
+	ids: [id],
+	name: `${owner}-ship`,
+	kind: 'computer' as const,
+	platform: null,
+	agentVersion: '0.57.1',
+	firstmateLink: true,
+	owner: { id: owner, name: owner, login: null },
+	yours: owner === 'u-1',
+	thisShip: owner === 'u-1',
+	status: online
+		? { word: 'Working', tone: 'work' as const, tasks: 2 }
+		: { word: 'Offline', tone: 'off' as const, tasks: null },
+	lastSeenAt: '2026-12-09T00:00:00.000Z',
+	since: '2026-12-03T00:00:00.000Z'
+});
+
+const machines: FleetsResult<FleetMachines> = {
+	ok: true,
+	value: {
+		fleet: fleet('owner'),
+		machines: [machine('m-1', 'u-1', true), machine('m-2', 'u-2', false)],
+		yoursOutside: [],
+		manage: null
+	}
+};
+
+let app: ReturnType<typeof mount> | null = null;
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	document.body.innerHTML = '';
+});
+
+function show(role: string | null) {
+	const f = role ? fleet(role) : null;
+	app = mount(Page, {
+		target: document.body,
+		props: {
+			data: {
+				membership: view,
+				fleets: fleets(f),
+				fleet: f,
+				people: role ? people(role) : null,
+				machines: role ? machines : null
+			} as never
+		}
+	});
+	flushSync();
+}
+
+const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+const words = (id: string) => q(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+describe('Fleet → Members', () => {
+	it('shows the crew roster: each member’s presence, ship and tasks, and the counts', () => {
+		show('owner');
+		expect(words('members-title')).toBe('Larkspur Market');
+		expect(words('members-glance')).toContain('2 Members');
+		expect(words('members-glance')).toContain('1 / 2 Ships online');
+		expect(words('members-glance')).toContain('2 Tasks moving');
+		// No ship reports what landed: it says so rather than make a number up.
+		expect(words('members-glance')).toContain('— Landed today not reported yet');
+		const tiles = [...document.querySelectorAll('[data-member]')];
+		const text = (i: number) => tiles[i].textContent?.replace(/\s+/g, ' ') ?? '';
+		expect(tiles.map((t) => t.getAttribute('data-online'))).toEqual(['true', 'false']);
+		expect(text(0)).toContain('Dev Kapoor (you)');
+		expect(text(0)).toContain('On u-1-ship · Wheelhouse 0.57.1');
+		expect(text(0)).toContain('2 tasks');
+		expect(text(1)).toContain('u-2-ship is offline');
+		expect(text(1)).toContain('no tasks');
+		// Who joined, from the same answers.
+		expect(words('members-feed')).toContain('Priya’s ship u-2-ship joined the fleet');
+	});
+
+	it('opens a member’s drawer with their ship', async () => {
+		show('owner');
+		const open = document.querySelectorAll<HTMLButtonElement>('[data-testid="member-open"]')[1];
+		open.click();
+		flushSync();
+		await vi.waitFor(() => expect(q('member-drawer')).not.toBeNull());
+		expect(words('member-drawer')).toContain('Priya Nair');
+		expect(words('member-ships')).toContain('u-2-ship · their computer');
+		expect(words('member-tasks')).toContain('Ship offline');
+		expect(q('member-remove')?.getAttribute('href')).toBe(
+			'https://fleetyard.io/fleets/larkspur/people'
+		);
+	});
+
+	it('lets an owner or manager invite, and lists the invites waiting', () => {
+		show('admin');
+		expect(words('members-waiting')).toContain('sam@rivera.test');
+		expect(words('members-waiting')).toContain('Manager');
+		(q('members-invite') as HTMLButtonElement).click();
+		flushSync();
+		expect(q('invite-panel')).not.toBeNull();
+		const input = q('invite-to') as HTMLInputElement;
+		input.value = 'sam@rivera.test';
+		input.dispatchEvent(new Event('input'));
+		(q('invite-send') as HTMLButtonElement).click();
+		flushSync();
+		expect(words('invite-panel')).toContain('has an invite waiting already');
+	});
+
+	it('shows a member no invites, and says managers do that', () => {
+		show('member');
+		expect(q('members-invite')).toBeNull();
+		expect(q('members-waiting')).toBeNull();
+		expect(words('members-member-note')).toContain('Managers invite and remove members');
+	});
+
+	it('says to connect or join a fleet first, rather than show anyone', () => {
+		show(null);
+		expect(words('members-empty')).toContain('No fleets yet');
+		expect(document.querySelector('[data-member]')).toBeNull();
+	});
+});

@@ -6,7 +6,8 @@ import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
  * talking to a worker directly is occasional), Second Mates, Ship Decisions, Documents (every
  * task's report, the prototypes and the library), the Logbook and Health. Fleet, while the
  * Fleet plugin is on: Membership (the gateway, connecting this Mac and the fleets it is in),
- * Remote control, and Activity, coming soon. Plugins: each plugin's own page (a nav.page
+ * Members (a fleet's people, their ships and what those report), Remote control, and Activity,
+ * coming soon. Plugins: each plugin's own page (a nav.page
  * entry), then Plugins (finding and managing them). Settings sits at the menu's foot.
  */
 
@@ -18,6 +19,7 @@ export type SectionKey =
 	| 'decisions'
 	| 'documents'
 	| 'membership'
+	| 'members'
 	| 'remote'
 	| 'activity'
 	| 'health'
@@ -123,17 +125,26 @@ const LOGBOOK = ['/headroom', '/time', '/decisions'];
  * each drawn from Wheelhouse's own pages, where a built-in section would be.
  */
 export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = {
-	// Fleet: Membership (its overview, and the pages that make or join a fleet), Remote control,
-	// and Activity, coming soon.
+	// Fleet: Membership (its overview, and the pages that make or join a fleet), Members, Remote
+	// control, and Activity, coming soon.
 	'fleet/menu': (pathname) => {
-		const remote = pathname === '/fleet/remotes' || pathname.startsWith('/fleet/remotes/');
+		const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+		const remote = at('/fleet/remotes');
+		const members = at('/fleet/members');
 		return [
 			{
 				href: '/fleet',
 				label: 'Membership',
 				key: 'membership',
 				group: 'fleet',
-				on: !remote && (pathname === '/fleet' || pathname.startsWith('/fleet/'))
+				on: !remote && !members && at('/fleet')
+			},
+			{
+				href: '/fleet/members',
+				label: 'Members',
+				key: 'members',
+				group: 'fleet',
+				on: members
 			},
 			{
 				href: '/fleet/remotes',

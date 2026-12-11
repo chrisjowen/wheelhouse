@@ -1,0 +1,371 @@
+<script lang="ts">
+	import { Lock } from '@lucide/svelte';
+	import { untrack } from 'svelte';
+	import { invalidate } from '$app/navigation';
+	import { poll } from '$lib/console';
+	import { ago } from '$lib/format';
+	import {
+		crewChanges,
+		crewGlance,
+		crewHistory,
+		crewOf,
+		lastSeen,
+		managesPeople,
+		memberRole,
+		type CrewMember,
+		type ShipEvent
+	} from '$lib/fleetmembers';
+	import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult } from '$lib/fleets';
+	import { Button } from '$lib/components/ui/button';
+	import InvitePanel from './InvitePanel.svelte';
+	import MemberDrawer from './MemberDrawer.svelte';
+	import MemberFace from './MemberFace.svelte';
+	import ShipFeed from './ShipFeed.svelte';
+
+	/**
+	 * Fleet → Members: everyone in the fleet as a crew roster, one tile each with whether their
+	 * ship is online, how it is doing and how many tasks it reports moving; a tile opens the
+	 * member's drawer (their ships, and the latest from them). Beside it, "From their ships":
+	 * who joined and when, then what changes as the page asks Fleetyard again (twice a minute,
+	 * until paused). The fleet's owners and managers see the invites waiting, and invite or
+	 * remove people on Fleetyard, which does that behind their passkey.
+	 */
+	let {
+		fleet,
+		people,
+		machines,
+		gateway,
+		now
+	}: {
+		fleet: FleetEntry;
+		people: FleetsResult<FleetPeople>;
+		machines: FleetsResult<FleetMachines> | null;
+		/** The gateway's name: Fleetyard, or the captain's own. */
+		gateway: string;
+		now: number;
+	} = $props();
+
+	const answer = $derived(people.ok ? people.value : null);
+	const crew = $derived(
+		answer ? crewOf(answer, machines?.ok ? machines.value : null) : ([] as CrewMember[])
+	);
+	const glance = $derived(crewGlance(crew));
+	const canManage = $derived(managesPeople(answer?.fleet.role ?? fleet.role));
+	const manage = $derived(answer?.manage ?? fleet.manage);
+	const waiting = $derived(answer?.waiting ?? []);
+	const alone = $derived(crew.length === 1);
+	const words = $derived(fleet.name.split(/\s+/));
+
+	let live = $state(true);
+	let inviting = $state(false);
+	let note = $state('');
+	let open = $state<string | null>(null);
+	const member = $derived(open ? (crew.find((m) => m.id === open) ?? null) : null);
+
+	// "From their ships": who joined and when, then each change between two answers, newest first.
+	let changes = $state<ShipEvent[]>([]);
+	let fresh = $state(new Set<string>());
+	let flash = $state(new Set<string>());
+	let before: CrewMember[] | null = null;
+	$effect(() => {
+		const next = crew;
+		untrack(() => {
+			if (before && answer) {
+				const got = crewChanges(before, next, new Date().toISOString());
+				if (got.length) {
+					changes = [...got.reverse(), ...changes].slice(0, 40);
+					fresh = new Set(got.map((e) => e.id));
+					flash = new Set(got.map((e) => e.member.id));
+					setTimeout(() => (flash = new Set()), 1600);
+				}
+			}
+			if (answer) before = next;
+		});
+	});
+	const feed = $derived([...changes, ...crewHistory(crew)].slice(0, 30));
+
+	// Ask Fleetyard again twice a minute while the page shows and the events are live.
+	$effect(() => {
+		if (!live) return;
+		return poll({
+			load: () => invalidate('fleet:members'),
+			intervalMs: 30_000,
+			immediate: false,
+			onresult: () => {},
+			onerror: () => {},
+			doc: document
+		});
+	});
+
+	// The waiting invites' and the members' times move on.
+	let tick = $state(Date.now());
+	$effect(() => {
+		tick = now;
+		const t = setInterval(() => (tick = Date.now()), 30_000);
+		return () => clearInterval(t);
+	});
+
+	const shipLine = (m: CrewMember) => {
+		const s = m.ships[0];
+		if (!s) return null;
+		return { name: s.name, more: m.ships.length - 1, version: s.version };
+	};
+</script>
+
+<div class="flex flex-wrap items-end justify-between gap-3">
+	<div class="min-w-0">
+		<p class="mono-label flex gap-2">
+			<a class="hover:text-foreground" href="/fleet">Fleet</a><span aria-hidden="true">›</span><span
+				>Members</span
+			>
+		</p>
+		<h1 class="mt-3 text-[2.5rem] leading-[1.05] text-balance" data-testid="members-title">
+			{#if words.length > 1}{words.slice(0, -1).join(' ')}
+				<em class="text-gold">{words.at(-1)}</em>{:else}<em class="text-gold">{fleet.name}</em>{/if}
+		</h1>
+		<p class="mt-1.5 max-w-prose text-muted-foreground">
+			Everyone in the fleet, their ship, and how it is doing, as their ships report it.
+		</p>
+	</div>
+	<span class="flex flex-wrap items-center gap-2.5">
+		<button
+			type="button"
+			class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.8rem] {live
+				? 'border-success/35 bg-success/10 text-success'
+				: 'text-muted-foreground'}"
+			title={live ? 'Pause the live events' : 'Resume the live events'}
+			aria-pressed={live}
+			onclick={() => (live = !live)}
+			data-testid="members-live"
+			><span
+				class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
+				aria-hidden="true"
+			></span>{live ? 'Live events' : 'Paused'}</button
+		>
+		{#if canManage && manage}
+			<Button
+				class="whitespace-nowrap"
+				onclick={() => (inviting = !inviting)}
+				data-testid="members-invite">+ Invite member</Button
+			>
+		{/if}
+	</span>
+</div>
+
+{#if inviting && canManage && manage}
+	<InvitePanel
+		fleetName={fleet.name}
+		{crew}
+		{waiting}
+		{manage}
+		onclose={() => (inviting = false)}
+		onsent={(n) => {
+			note = n;
+			inviting = false;
+		}}
+	/>
+{/if}
+{#if note}<p class="mt-3 text-sm text-muted-foreground" role="status">{note}</p>{/if}
+
+{#if !people.ok}
+	<p class="mt-5 text-sm text-danger" role="alert" data-testid="members-error">
+		{people.message}
+		{#if people.manage}<a
+				class="font-medium underline"
+				href={people.manage}
+				target="_blank"
+				rel="noreferrer noopener">Open it on Fleetyard ↗</a
+			>{/if}
+	</p>
+{:else}
+	<div
+		class="mt-6 grid grid-cols-2 divide-x rounded-xl border bg-card sm:grid-cols-4"
+		data-testid="members-glance"
+	>
+		{@render count(glance.members, null, 'Members', '')}
+		{@render count(glance.shipsOnline, glance.ships, 'Ships online', 'text-success')}
+		{@render count(glance.tasks, null, 'Tasks moving', '')}
+		{@render count(null, null, 'Landed today', '')}
+	</div>
+
+	<div class="mt-7 grid items-start gap-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+		<div class="min-w-0">
+			<div class="mb-3 flex items-baseline justify-between gap-3">
+				<h2 class="text-[1.0625rem] font-medium">Members</h2>
+				<span class="text-[0.8rem] text-muted-foreground"
+					>{glance.members} · {glance.shipsOnline}
+					{glance.shipsOnline === 1 ? 'ship' : 'ships'} online</span
+				>
+			</div>
+			<ul
+				class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3.5 p-0"
+				data-testid="members-roster"
+			>
+				{#each crew as m (m.id)}
+					{@const line = shipLine(m)}
+					<li
+						class="flex flex-col items-center rounded-xl border bg-card px-3.5 pt-5 pb-3.5 text-center transition-colors {m
+							.ships.length && !m.online
+							? 'opacity-70'
+							: ''} {open === m.id || flash.has(m.id) ? 'border-gold/60' : ''}"
+						data-member={m.id}
+						data-online={m.online}
+					>
+						<MemberFace name={m.name} online={m.online} />
+						<b class="mt-3 font-semibold">{m.name}{m.you ? ' (you)' : ''}</b>
+						<span
+							class="mt-1 rounded border px-1.5 py-px text-[0.65rem] tracking-[0.12em] uppercase {m.role ===
+								'owner' || m.role === 'admin'
+								? 'border-gold/50 text-gold'
+								: 'text-muted-foreground'}">{memberRole(m.role)}</span
+						>
+						<span class="mt-2.5 min-h-[2.4rem] text-xs leading-snug text-muted-foreground">
+							{#if !line}No ship in the fleet yet
+							{:else if !m.online}<b class="font-medium text-foreground/80">{line.name}</b> is
+								offline{lastSeen(m) ? ` · seen ${ago(lastSeen(m), tick)}` : ''}
+							{:else}On <b class="font-medium text-foreground/80">{line.name}</b>{line.version
+									? ` · Wheelhouse ${line.version}`
+									: ''}{line.more ? ` · +${line.more} more` : ''}{/if}
+						</span>
+						<button
+							type="button"
+							class="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.8rem] hover:border-gold/50 hover:text-foreground {open ===
+							m.id
+								? 'border-gold/50 text-foreground'
+								: 'text-muted-foreground'}"
+							onclick={() => (open = m.id)}
+							aria-haspopup="dialog"
+							data-testid="member-open"
+							><span
+								class="font-title text-lg leading-none {m.online && m.tasks
+									? 'text-gold'
+									: 'text-muted-foreground'}">{m.online ? m.tasks : '–'}</span
+							>{` ${m.online ? (m.tasks === 1 ? 'task' : 'tasks') : 'no tasks'} ›`}</button
+						>
+						{#if m.online && m.tasks}
+							<span class="mt-2 flex gap-1" aria-hidden="true">
+								{#each Array.from({ length: Math.min(m.tasks, 8) }, (_, i) => i) as i (i)}
+									<i class="size-1.5 rounded-full bg-gold"></i>
+								{/each}
+							</span>
+						{/if}
+					</li>
+				{/each}
+				{#if alone && canManage && manage}
+					<li class="contents">
+						<button
+							type="button"
+							class="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed bg-card px-3.5 py-5 text-center hover:border-gold/50"
+							onclick={() => (inviting = true)}
+						>
+							<span
+								class="grid size-14 place-items-center rounded-full border border-dashed border-gold/60 text-xl text-gold"
+								aria-hidden="true">+</span
+							>
+							<span class="mt-3 font-title text-xl"
+								>Bring in your <em class="text-gold">crew</em></span
+							>
+							<span class="mt-2 text-xs text-muted-foreground"
+								>Invite people by email or GitHub. Their ships show here with how they are doing.</span
+							>
+						</button>
+					</li>
+				{/if}
+			</ul>
+
+			{#if canManage}
+				<div class="mt-7 mb-3 flex items-baseline justify-between gap-3">
+					<h2 class="text-[1.0625rem] font-medium">Waiting invites</h2>
+					<span class="text-[0.8rem] text-muted-foreground">not yet accepted</span>
+				</div>
+				<div class="rounded-xl border bg-card" data-testid="members-waiting">
+					{#if waiting.length}
+						<ul class="m-0 list-none divide-y p-0">
+							{#each waiting as w (w.id)}
+								<li class="flex flex-wrap items-center gap-3 px-4 py-3" data-invite={w.id}>
+									<span class="min-w-0 flex-1">
+										<b class="block truncate font-medium"
+											>{w.address ?? 'A link anyone signed in can use'}</b
+										>
+										<span class="block text-[0.8rem] text-muted-foreground"
+											>{memberRole(w.role)}{w.createdAt
+												? ` · sent ${ago(w.createdAt, tick)}`
+												: ''}{w.expiresAt
+												? ` · expires ${new Date(w.expiresAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`
+												: ''}</span
+										>
+									</span>
+									{#if manage}<a
+											class="text-[0.8rem] text-muted-foreground hover:text-foreground"
+											href={manage}
+											target="_blank"
+											rel="noreferrer noopener">Cancel on Fleetyard ↗</a
+										>{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-4 py-3.5 text-sm text-muted-foreground">No invites waiting.</p>
+					{/if}
+				</div>
+			{:else}
+				<p
+					class="mt-5 flex items-center gap-2 text-[0.8rem] text-muted-foreground"
+					data-testid="members-member-note"
+				>
+					<Lock class="size-4" aria-hidden="true" />Managers invite and remove members. You’re a {memberRole(
+						fleet.role
+					)} of {fleet.name}.
+				</p>
+			{/if}
+		</div>
+
+		<div class="min-w-0">
+			<div class="mb-3 flex items-baseline justify-between gap-3">
+				<h2 class="text-[1.0625rem] font-medium">From their ships</h2>
+				<span class="text-[0.8rem] text-muted-foreground">as it happens</span>
+			</div>
+			<div class="rounded-xl border bg-card px-4 pt-3 pb-1.5" data-testid="members-feed">
+				<p class="flex items-center gap-2 border-b pb-2.5 text-[0.8rem] text-muted-foreground">
+					<span
+						class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
+						aria-hidden="true"
+					></span>{live
+						? `Live · from each ship, through ${gateway}`
+						: 'Paused · resume to hear from the ships again'}
+				</p>
+				<ShipFeed events={feed} now={tick} {fresh} empty="Nothing from their ships yet." />
+			</div>
+			<p class="mt-3 flex items-start gap-2 text-[0.8rem] text-muted-foreground">
+				<Lock class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span
+					>Ships share whether they are connected, their Wheelhouse version and how many tasks are
+					moving. Never task names, code, chat or files.</span
+				>
+			</p>
+		</div>
+	</div>
+{/if}
+
+<MemberDrawer
+	{member}
+	events={feed.filter((e) => e.member.id === member?.id).slice(0, 6)}
+	{gateway}
+	{manage}
+	{canManage}
+	now={tick}
+	onclose={() => (open = null)}
+/>
+
+{#snippet count(n: number | null, of: number | null, label: string, tone: string)}
+	<div class="px-2 py-4 text-center">
+		<span
+			class="block font-title text-3xl leading-none {n !== null ? tone : 'text-muted-foreground'}"
+			>{n ?? '—'}{#if of !== null}<span class="text-base text-muted-foreground">{` / ${of}`}</span
+				>{/if}</span
+		>
+		<span class="mt-1.5 block text-xs text-muted-foreground">{label}</span>
+		{#if n === null}<span class="mt-0.5 block text-[0.7rem] text-muted-foreground/80"
+				>not reported yet</span
+			>{/if}
+	</div>
+{/snippet}

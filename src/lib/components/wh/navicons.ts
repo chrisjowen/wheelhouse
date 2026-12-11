@@ -12,6 +12,7 @@ import {
 	Sailboat,
 	Ship,
 	ShipWheel,
+	Users,
 	UsersRound
 } from '@lucide/svelte';
 
@@ -24,6 +25,7 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
 	membership: ShipWheel,
+	members: Users,
 	remote: RadioTower,
 	activity: Activity,
 	health: HeartPulse,
