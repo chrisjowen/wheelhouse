@@ -65,7 +65,7 @@ export function serverHarness(env: NodeJS.ProcessEnv): Harness {
  * read, or while the Fleet plugin, which brings the team's knowledge, is off.
  */
 async function knowledgeOf(env: NodeJS.ProcessEnv) {
-	if (!(await fleetSwitchedOn(env).catch(() => true))) return null;
+	if (!(await fleetSwitchedOn(env).catch(() => false))) return null;
 	return readKnowledgeRule(cloudSettings(env)).catch(() => null);
 }
 
