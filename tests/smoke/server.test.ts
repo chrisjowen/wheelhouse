@@ -527,12 +527,12 @@ describe('wheelhouse open', () => {
 	it('loads the bundled plugins and renders their slots', async () => {
 		const plugins = await (await fetch(`${base}/api/plugins`)).json();
 		expect(plugins.plugins).toEqual([
-			// Fleet: one switch for the whole of Wheelhouse, on by default.
+			// Fleet: one switch for the whole of Wheelhouse, off by default.
 			expect.objectContaining({
 				id: 'fleet',
 				state: 'loaded',
 				source: 'builtin',
-				enabledByDefault: true,
+				enabledByDefault: false,
 				perProject: false
 			}),
 			expect.objectContaining({ id: 'github-issues', state: 'loaded', source: 'builtin' }),
@@ -565,7 +565,7 @@ describe('wheelhouse open', () => {
 			})
 		]);
 		// The home has no improve to suggest.
-		expect(plugins.enabled.wheelhouse).toEqual(['fleet', 'project-links', 'vault', 'mcp-app-demo']);
+		expect(plugins.enabled.wheelhouse).toEqual(['project-links', 'vault', 'mcp-app-demo']);
 		expect(plugins.suggested).toEqual([]);
 		// Once the home uses improve, the Plugins page and its Improvements page say how to install it.
 		const improveJson = path.join(fm.root, '.harness', 'improve.json');
