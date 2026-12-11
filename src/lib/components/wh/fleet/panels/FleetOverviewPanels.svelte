@@ -222,13 +222,13 @@
 			<h2 class="section-label flex-1">Remote access</h2>
 			{#if remote && !remotesOff}<a
 					class="text-sm font-medium text-gold hover:underline"
-					href="/settings/remote">Manage →</a
+					href="/fleet/remotes">Manage →</a
 				>{/if}
 		</div>
 		<div class="mt-3">
 			{#if remotesOff}
 				{@render locked(
-					'/settings/remote',
+					'/fleet/remotes',
 					RadioTower,
 					'Remote access',
 					remotesOff,
@@ -237,7 +237,7 @@
 			{:else if remote}
 				<a
 					class="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 hover:bg-muted/30"
-					href="/settings/remote"
+					href="/fleet/remotes"
 					data-testid="fleet-card-remotes"
 					data-on={remoteOn ? 'true' : 'false'}
 				>

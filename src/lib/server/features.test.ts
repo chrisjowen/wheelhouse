@@ -175,11 +175,12 @@ describe('feature settings', () => {
 		expect(featureForPath('/fleetwood')).toBeNull();
 	});
 
-	it('sends the pages that moved there: remote access to Settings, the rest into Fleet', () => {
+	it('sends the pages that moved there: remote access to Fleet → Remotes, the rest into Fleet too', () => {
 		const at = (p: string) => new URL(`http://127.0.0.1:4310${p}`);
-		expect(fleetMoved(at('/remotes?x=1'))).toBe('/settings/remote?x=1');
-		expect(fleetMoved(at('/fleet/remotes'))).toBe('/settings/remote');
-		expect(fleetMoved(at('/settings/fleet'))).toBe('/settings/remote');
+		expect(fleetMoved(at('/remotes?x=1'))).toBe('/fleet/remotes?x=1');
+		expect(fleetMoved(at('/settings/remote'))).toBe('/fleet/remotes');
+		expect(fleetMoved(at('/settings/fleet'))).toBe('/fleet/remotes');
+		expect(fleetMoved(at('/fleet/remotes'))).toBeNull();
 		expect(fleetMoved(at('/remotes/x'))).toBeNull();
 		expect(fleetMoved(at('/events'))).toBe('/fleet/events');
 		expect(fleetMoved(at('/settings/events'))).toBe('/fleet/events');

@@ -84,12 +84,15 @@ function show(membership: FleetView, list: FleetsView = fleets([])) {
 }
 
 describe('Fleet overview, Fleet’s first version', () => {
-	it('is the only Fleet page in the menu', () => {
-		const fleet = mainSections('/fleet', [], 0, true, ['fleet/menu']).find(
+	it('has the Overview and Remotes alone under Fleet in the menu, neither locked', () => {
+		const fleet = mainSections('/fleet/remotes', [], 0, false, ['fleet/menu']).find(
 			(s) => s.key === 'fleet'
 		);
 		expect(fleet?.href).toBe('/fleet');
-		expect(fleet?.children).toBeUndefined();
+		expect(fleet?.children).toEqual([
+			{ href: '/fleet', label: 'Overview', on: false, locked: null, soon: false },
+			{ href: '/fleet/remotes', label: 'Remotes', on: true, locked: null, soon: false }
+		]);
 	});
 
 	it('not connected: one Connect, which starts the pairing and shows the code to match', async () => {

@@ -242,7 +242,7 @@ describe('FleetSync', () => {
 	});
 });
 
-describe('what Settings → Remote access shows', () => {
+describe('what Fleet → Remotes shows', () => {
 	const cloud = (over: Partial<CloudView> = {}): CloudView => ({
 		schema: 'wheelhouse-cloud.v1',
 		enabled: true,

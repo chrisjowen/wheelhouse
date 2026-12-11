@@ -1,7 +1,7 @@
 import type { CloudPairingView } from './cloud';
 
 /**
- * The fleet this ship has joined, as the browser sees it on Settings → Remote access:
+ * The fleet this ship has joined, as the browser sees it on Fleet → Remotes:
  * the gateway, the fleet (an org on Fleetyard: everyone's own fleet of one, or
  * a company's), the captain's role there, and which features the gateway says
  * this ship may use, with why any are off. It comes from the gateway's fleet
@@ -20,6 +20,9 @@ import type { CloudPairingView } from './cloud';
  * piece by piece. While this is true, nothing of it shows.
  */
 export const FLEET_FIRST_VERSION = true;
+
+/** Fleet's pages in its first version: the Overview, and Remotes (remote access and the pairing). */
+export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/remotes'];
 
 /**
  *   not-joined  no gateway knows this ship yet (Join pairs it)
@@ -52,7 +55,7 @@ export const FLEET_REASONS: readonly FleetReason[] = [
 ];
 
 /**
- * The features Wheelhouse knows, in the order Settings → Remote access lists them,
+ * The features Wheelhouse knows, in the order Fleet → Remotes lists them,
  * with the words it uses for each. The gateway's catalogue may hold more; a
  * key not named here is ignored (§6.11).
  */
@@ -107,7 +110,7 @@ export interface FleetFeatureView {
 	why: string | null;
 }
 
-/** A gateway the captain saved, as Settings → Remote access lists it. */
+/** A gateway the captain saved, as Fleet → Remotes lists it. */
 export interface FleetGatewayView {
 	id: string;
 	name: string;

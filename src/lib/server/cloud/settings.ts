@@ -37,7 +37,7 @@ import { exportKey, fingerprint, importKey, type DeviceKey } from './protocol';
  * (service `wheelhouse-cloud`); where that cannot be used, `device.key` holds
  * it, alone, readable by the captain's user only (0600 in a 0700 directory).
  *
- * The captain may save several gateways (Settings → Remote access) and use one at a
+ * The captain may save several gateways (Fleet → Remotes) and use one at a
  * time: the one in use is the file's own `gateway`, `profileName` and
  * `device`, as before, and `gateways` lists every saved one in order, the
  * others with the pairing each keeps while not in use. Each pairing's key has
@@ -642,7 +642,7 @@ export class CloudSettings {
 		return (await Promise.all([this.file, this.keyFile].map(one))).join('|');
 	}
 
-	/** What the Remotes page, Settings → Remote access and `wheelhouse remote status` show. */
+	/** What the Remotes page, Fleet → Remotes and `wheelhouse remote status` show. */
 	async view(viaRelay = false): Promise<CloudView> {
 		const { settings, error } = await this.read();
 		const found = settings.device ? await this.findKey() : null;

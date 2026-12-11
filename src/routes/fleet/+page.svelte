@@ -86,7 +86,7 @@
 
 	const STATES: Record<'refused' | 'unknown' | 'no-fleets', string> = {
 		refused:
-			'The gateway no longer lets this ship in its fleet. Leave in Settings → Remote access, then join again.',
+			'The gateway no longer lets this ship in its fleet. Leave in Fleet → Remotes, then join again.',
 		unknown: 'Paired. Asking the gateway which fleet this ship is in…',
 		'no-fleets':
 			'This gateway has no fleets, so there is nothing more to show here. Remote access works through it as before.'
@@ -220,7 +220,7 @@
 	<div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 		{#if remotesOff}
 			{@render locked(
-				'/settings/remote',
+				'/fleet/remotes',
 				RadioTower,
 				'Remote access',
 				remotesOff,
@@ -229,7 +229,7 @@
 		{:else if remote}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
-				href="/settings/remote"
+				href="/fleet/remotes"
 				data-testid="fleet-card-remotes"
 			>
 				<span class="flex items-center gap-2.5 font-medium">

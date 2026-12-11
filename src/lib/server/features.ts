@@ -36,13 +36,13 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 }
 
 /**
- * Pages that moved: remote access and the pairing to Settings → Remote access (Wheelhouse's
- * own, whether or not the Fleet plugin is on), and the old addresses of Events and Second
+ * Pages that moved: remote access and the pairing back into Fleet → Remotes (Settings →
+ * Remote access was their home for a while), and the old addresses of Events and Second
  * mates into Fleet.
  */
 export function fleetMoved(url: URL): string | null {
-	if (['/remotes', '/fleet/remotes', '/settings/fleet'].includes(url.pathname))
-		return `/settings/remote${url.search}`;
+	if (['/remotes', '/settings/remote', '/settings/fleet'].includes(url.pathname))
+		return `/fleet/remotes${url.search}`;
 	if (url.pathname === '/events' || url.pathname === '/settings/events')
 		return `/fleet/events${url.search}`;
 	if (url.pathname === '/second-mates/add') return '/fleet/machines/new';

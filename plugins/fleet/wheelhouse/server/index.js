@@ -21,8 +21,8 @@
  * Off, Wheelhouse has no Fleet anywhere: no menu section, no Fleet pages, no
  * team chip, and no team knowledge for Firstmate and its crews (their
  * `docket-<team>` servers are removed and the brief no longer mentions them).
- * The pairing with the gateway and remote access are Wheelhouse's own
- * (Settings → Remote access) and stay as they are.
+ * The pairing with the gateway and remote access keep running; their page,
+ * Fleet → Remotes, is Fleet's, so they are managed with `wheelhouse remote`.
  *
  * It has one switch for the whole of Wheelhouse (`perProject: false`), never
  * one per project.

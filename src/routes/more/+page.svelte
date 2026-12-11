@@ -161,7 +161,7 @@
 				<ChevronRight class="size-4 text-muted-foreground" />
 			</a>
 			<a
-				href="/settings/remote"
+				href="/fleet/remotes"
 				class="flex items-center justify-between px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted"
 			>
 				<span>Fleet</span>

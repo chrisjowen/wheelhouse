@@ -45,7 +45,7 @@ import {
  * leaves the socket to it.
  *
  * When the gateway says this ship's fleet changed (`fleet.changed`, §6.11),
- * it asks for the fleet document again and keeps it for Settings → Remote access.
+ * it asks for the fleet document again and keeps it for Fleet → Remotes.
  *
  * With `knowledge` given, the connector asks for its teams' knowledge access
  * (§6.13): it keeps each `knowledge.access` set (knowledge.ts), registers

@@ -99,6 +99,7 @@ describe('the left-hand menu', () => {
 		expect(sub.map((a) => [name(a), a.getAttribute('href')])).toEqual([
 			['Comms', '/fleet/comms'],
 			['Overview', '/fleet'],
+			['Remotes', '/fleet/remotes'],
 			['People', '/fleet/people'],
 			['Firstmates & machines', '/fleet/machines'],
 			['Knowledge', '/fleet/knowledge'],

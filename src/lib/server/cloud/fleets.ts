@@ -478,7 +478,7 @@ function refusal(status: number, code: string | null, message: string | null): s
 		case 'rate_limited':
 			return 'Fleetyard asked this Mac to slow down. Try again in a few minutes.';
 		case 'unknown_device':
-			return 'Fleetyard no longer knows this Mac. Connect it again in Settings → Remote access.';
+			return 'Fleetyard no longer knows this Mac. Connect it again in Fleet → Remotes.';
 	}
 	if (message) return message;
 	if (status === 404) return 'There is no such fleet, or you are not in it.';
@@ -607,7 +607,7 @@ export class CloudFleets {
 			return refused(
 				409,
 				'no_key',
-				'This Mac’s key is missing: connect it again in Settings → Remote access.'
+				'This Mac’s key is missing: connect it again in Fleet → Remotes.'
 			);
 		const got = await fleetsCall(
 			device.gateway,
