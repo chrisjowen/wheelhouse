@@ -1206,6 +1206,17 @@ export async function fleetCloud(): Promise<CloudFleets | null> {
 }
 
 /**
+ * The same way to the captain's fleets, for Fleet → Members, which reads a fleet's people
+ * and machines in Fleet's first version too; null while Fleet is off or has no `cloud`.
+ */
+export async function fleetMembersCloud(): Promise<CloudFleets | null> {
+	const r = await getRuntime();
+	return r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+		? localCloudFleets()
+		: null;
+}
+
+/**
  * The captain's fleets for Fleet's pages and the header's fleet chip: the Fleet plugin's
  * `fleets` provider (`GET /v1/fleets` through its `cloud` capability, kept a minute),
  * and the fleet to show, the one named by `wanted` (the fleet cookie) while the

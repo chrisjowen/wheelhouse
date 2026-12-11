@@ -26,6 +26,7 @@ describe('the main sections', () => {
 		expect(sections.map((s) => s.label)).toEqual([
 			...SHIP,
 			'Membership',
+			'Members',
 			'Remote control',
 			'Activity',
 			'Improvements',
@@ -33,6 +34,7 @@ describe('the main sections', () => {
 		]);
 		expect(sections.map((s) => s.group)).toEqual([
 			...SHIP.map(() => 'ship'),
+			'fleet',
 			'fleet',
 			'fleet',
 			'fleet',
@@ -76,7 +78,7 @@ describe('the main sections', () => {
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('marks Membership for Fleet’s pages but Remote control’s, and Activity as Soon', () => {
+	it('marks Membership for Fleet’s pages but Members’ and Remote control’s, and Activity as Soon', () => {
 		const here = (p: string) =>
 			mainSections(p, [], 0, false, FLEET)
 				.filter((s) => s.on)
@@ -84,6 +86,7 @@ describe('the main sections', () => {
 		expect(here('/fleet')).toEqual(['Membership']);
 		expect(here('/fleet/new')).toEqual(['Membership']);
 		expect(here('/fleet/remotes')).toEqual(['Remote control']);
+		expect(here('/fleet/members')).toEqual(['Members']);
 		expect(here('/fleetwood')).toEqual([]);
 		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
 		expect(activity).toMatchObject({ soon: true, on: false });

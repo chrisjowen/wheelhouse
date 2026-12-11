@@ -97,12 +97,13 @@ describe('Fleet → Membership', () => {
 		return calls;
 	};
 
-	it('is Membership in the menu’s Fleet group, beside Remote control and Activity (soon)', () => {
+	it('is Membership in the menu’s Fleet group, beside Members, Remote control and Activity (soon)', () => {
 		const fleet = mainSections('/fleet/remotes', [], 0, false, ['fleet/menu']).filter(
 			(s) => s.group === 'fleet'
 		);
 		expect(fleet.map((s) => [s.label, s.href, s.on, !!s.soon])).toEqual([
 			['Membership', '/fleet', false, false],
+			['Members', '/fleet/members', false, false],
 			['Remote control', '/fleet/remotes', true, false],
 			['Activity', '/fleet/activity', false, true]
 		]);
@@ -173,6 +174,10 @@ describe('Fleet → Membership', () => {
 		).toEqual(['Core Wheelhouse', 'Night Watch']);
 		expect(words('fleet-fleets')).toContain('Member');
 		expect(words('fleet-glance')).toContain('2 Fleets');
+		// Each opens its Members.
+		for (const a of document.querySelectorAll('[data-testid="fleet-members-link"]'))
+			expect(a.getAttribute('href')).toMatch(/^\/fleet\/members\?fleet=/);
+		expect(document.querySelectorAll('[data-testid="fleet-members-link"]')).toHaveLength(2);
 	});
 
 	it('switches gateway only after saying what happens', async () => {

@@ -27,8 +27,11 @@ export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
 /** Fleetyard's page that signs the captain in with their passkey and gives a one-time pairing key. */
 export const pairingKeyPage = (gateway: string) => `${gateway}/pair/key`;
 
-/** Fleet's pages in its first version: the Overview, and Remotes (remote access and the pairing). */
-export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/remotes'];
+/**
+ * Fleet's pages in its first version: Membership, Members (a fleet's people and their ships),
+ * and Remote control (remote access and the pairing).
+ */
+export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/members', '/fleet/remotes'];
 
 /**
  *   not-joined  no gateway knows this ship yet (Join pairs it)
