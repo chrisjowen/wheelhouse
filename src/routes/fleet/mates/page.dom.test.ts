@@ -164,7 +164,7 @@ const text = () => document.body.textContent ?? '';
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 describe('Fleet → Second mates', () => {
-	it('shows the cloud second mates with Stop and the rest by count; Launch is coming soon', () => {
+	it('shows the cloud second mates with Stop and the rest by count; a new one is a cloud machine', () => {
 		server();
 		app = mount(Mates, {
 			target: document.body,
@@ -178,9 +178,9 @@ describe('Fleet → Second mates', () => {
 			'1 more runs on this computer or your own hosts'
 		);
 		expect(q('fleet-switched-off')).toBeNull();
-		// The gateway says cloud second mates are on, but launching is not offered yet.
-		expect(q('fleet-mates-coming-soon')?.textContent).toContain('Coming soon');
-		expect(q('fleet-mates-coming-soon')?.textContent).toContain('Launching second mates');
+		// A new one is Firstmates & machines → New cloud machine; on your own hosts, coming soon.
+		expect(q('fleet-mates-new')?.getAttribute('href')).toBe('/fleet/machines/new');
+		expect(q('fleet-mates-coming-soon')?.textContent).toContain('Second mates on your own hosts');
 		expect(q('add-second-mate')).toBeNull();
 		expect(text()).not.toContain('Launch a second mate');
 		expect(text()).not.toContain('Where should it run?');

@@ -19,6 +19,8 @@ import { NO_STORE, readJson } from '$lib/server/http';
 import type { RequestHandler } from './$types';
 
 const MAX_BODY = 16 * 1024;
+/** A fleet's address on Fleetyard (wheelhouse-cloud docs/protocol.md §6.14). */
+const FLEET_SLUG = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SSH_KEY =
 	/^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}(?: .{0,200})?$/;
@@ -144,10 +146,10 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ view: await remoteStarter().view() }, { headers: NO_STORE });
 	}
 
-	// Launching a second mate, on a Fleetyard machine or one of the captain's own hosts, is
-	// coming soon (lib/fleet.ts FLEET_COMING_SOON): refused here too, not only left off the page.
-	if (action === 'test-ssh' || action === 'launch-ssh' || action === 'create-machine')
-		return refuse(MATE_LAUNCH_COMING_SOON, 403);
+	// Launching a second mate on one of the captain's own hosts is coming soon (lib/fleet.ts
+	// FLEET_COMING_SOON): refused here too, not only left off the page. On a new Fleetyard
+	// machine of its own, it is Fleet → Firstmates & machines → New cloud machine.
+	if (action === 'test-ssh' || action === 'launch-ssh') return refuse(MATE_LAUNCH_COMING_SOON, 403);
 
 	if (action === 'test-ssh') return testSsh(read.body, refuse);
 	if (action === 'launch-ssh') return launchSsh(read.body, refuse);
@@ -175,8 +177,23 @@ async function createMachine(
 	deviceKey: DeviceKey,
 	refuse: (message: string, status?: number) => Response
 ) {
-	const { name, charter, projects, size, region, keyId, runtime, requestId, messageRequestId } =
-		body;
+	const {
+		name,
+		charter,
+		projects,
+		size,
+		region,
+		keyId,
+		runtime,
+		requestId,
+		messageRequestId,
+		fleet,
+		ephemeral
+	} = body;
+	if (fleet !== undefined && (typeof fleet !== 'string' || !FLEET_SLUG.test(fleet)))
+		return refuse('Choose a fleet you are in.');
+	if (ephemeral !== undefined && typeof ephemeral !== 'boolean')
+		return refuse('Say whether the machine is ephemeral.');
 	if (typeof name !== 'string' || !MATE_NAME_PATTERN.test(name))
 		return refuse('Use a short name with lowercase letters, numbers or hyphens.');
 	if (typeof charter !== 'string' || !charter.trim() || charter.trim().length > 1000)
@@ -217,7 +234,9 @@ async function createMachine(
 			projects,
 			size,
 			region,
-			publicKey: key.publicKey
+			publicKey: key.publicKey,
+			...(fleet === undefined ? {} : { fleet }),
+			...(ephemeral === undefined ? {} : { ephemeral })
 		});
 	} catch (e) {
 		return refuse((e as Error).message, 502);

@@ -9,11 +9,11 @@
 	import { fleetPanelsOn } from '$lib/fleetpanels';
 
 	/**
-	 * Fleet → Second mates: second mates on demand. Launching one, on a cloud machine of its
-	 * own or on one of the captain's own hosts, is coming soon (lib/fleet.ts
-	 * FLEET_COMING_SOON), whatever the gateway says; any already running in the cloud stay
-	 * here, each with Stop. Every second mate, here or on the captain's own hosts, stays on
-	 * the Second mates page and in the menu.
+	 * Fleet → Second mates: second mates on demand. A new one on a cloud machine of its own is
+	 * Firstmates & machines → New cloud machine; one on the captain's own hosts is coming soon
+	 * (lib/fleet.ts FLEET_COMING_SOON). Those already running in the cloud stay here, each with
+	 * Stop. Every second mate, here or on the captain's own hosts, stays on the Second mates
+	 * page and in the menu.
 	 */
 	const snapshot = $derived(currentFleet());
 	const all = $derived(snapshot?.secondMates ?? []);
@@ -40,12 +40,22 @@
 	</p>
 {/if}
 <span id="launch"></span>
-<ComingSoon title="Launching second mates" testid="fleet-mates-coming-soon">
-	Second mates on a Fleetyard machine of their own, or on one of your own hosts over SSH, arrive in
-	a coming release. Until then, Fleetyard reaches this ship from anywhere: <a
-		class="underline"
-		href="/settings/remote">Settings → Remote access</a
-	>.
+<a
+	class="mt-6 flex items-start gap-3 rounded-lg border border-dashed bg-card px-4 py-4 hover:bg-muted/40"
+	href="/fleet/machines/new"
+	data-testid="fleet-mates-new"
+>
+	<span class="min-w-0 flex-1">
+		<span class="block font-medium">New cloud machine</span>
+		<span class="block text-sm text-muted-foreground"
+			>A second mate on a machine of its own, for the fleet you are looking at. Ephemeral unless you
+			say otherwise.</span
+		>
+	</span>
+	<span class="text-sm text-muted-foreground">→</span>
+</a>
+<ComingSoon title="Second mates on your own hosts" testid="fleet-mates-coming-soon">
+	Second mates on one of your own hosts over SSH arrive in a coming release.
 </ComingSoon>
 
 {#if cloud.length}

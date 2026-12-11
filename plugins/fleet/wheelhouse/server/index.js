@@ -63,7 +63,7 @@ export default {
 	apiVersion: 1,
 	id: 'fleet',
 	name: 'Fleet',
-	version: '0.2.0',
+	version: '0.3.0',
 	providers: [
 		{ id: 'on', scope: 'fleet', ttlMs: 60_000, fetch: on },
 		{ id: 'fleets', scope: 'fleet', ttlMs: 60_000, timeoutMs: 10_000, fetch: fleets }

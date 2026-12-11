@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { Cloud, Hourglass, RadioTower, Settings2 } from '@lucide/svelte';
+	import { Plus, RadioTower, Settings2 } from '@lucide/svelte';
 	import {
 		accessRemoved,
+		dollars,
+		launchWho,
 		shipFleets,
+		type FleetCloud,
 		type FleetMachine,
 		type FleetMachines,
 		type FleetsResult,
@@ -10,6 +13,7 @@
 	} from '$lib/fleets';
 	import PanelHead from '$lib/components/wh/fleet/panels/PanelHead.svelte';
 	import AccessRemoved from '$lib/components/wh/fleet/journey/AccessRemoved.svelte';
+	import CloudMachineCard from '$lib/components/wh/fleet/journey/CloudMachineCard.svelte';
 	import FleetSwitch from '$lib/components/wh/fleet/journey/FleetSwitch.svelte';
 	import MachineCard from '$lib/components/wh/fleet/journey/MachineCard.svelte';
 	import NoFleet from '$lib/components/wh/fleet/journey/NoFleet.svelte';
@@ -20,11 +24,15 @@
 	 * fleets it is in, each of theirs out of this fleet or back in it, their own call), then
 	 * the team's, status only: whether each is on and how many tasks its Firstmate has
 	 * moving, never their terminals. An owner or admin removes someone else's machine on
-	 * Fleetyard. Cloud second mates have their own page.
+	 * Fleetyard. Then the captain's cloud machines in the fleet, each ephemeral (deleted once
+	 * idle) or kept, under the fleet's cloud policy, which an owner or admin sets on Fleetyard.
 	 */
 	let { data } = $props();
 	const fleets = $derived(data.fleets as FleetsView);
 	const machines = $derived(data.machines as FleetsResult<FleetMachines> | null);
+	const cloudResult = $derived(data.cloud as FleetsResult<FleetCloud> | null);
+	const cloud = $derived(cloudResult?.ok ? cloudResult.value : null);
+	const live = (ms: { state: string }[]) => ms.filter((m) => m.state === 'running').length;
 	const now = Date.now();
 	const fleet = $derived(fleets.current);
 	const all = $derived(machines?.ok ? machines.value : null);
@@ -44,7 +52,7 @@
 			.filter((f) => f.slug !== fleet?.slug)
 			.map((f) => (f.kind === 'personal' ? 'your own fleet' : f.name))
 	);
-	const live = (ms: FleetMachine[]) => ms.filter((m) => m.status.tone !== 'off').length;
+	const on = (ms: FleetMachine[]) => ms.filter((m) => m.status.tone !== 'off').length;
 	const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 </script>
 
@@ -81,7 +89,7 @@
 		<section class="mt-6" aria-labelledby="fleet-yours-title" data-testid="fleet-machines-yours">
 			<h2 id="fleet-yours-title" class="section-label">
 				Yours <span class="font-normal normal-case"
-					>· {live([...yours, ...outside])} of {yours.length + outside.length} on</span
+					>· {on([...yours, ...outside])} of {yours.length + outside.length} on</span
 				>
 			</h2>
 			<div class="mt-3 grid gap-3 lg:grid-cols-2">
@@ -129,7 +137,7 @@
 			>
 				<h2 id="fleet-theirs-title" class="section-label">
 					Your team’s <span class="font-normal normal-case"
-						>· {live(theirs)} of {theirs.length} on</span
+						>· {on(theirs)} of {theirs.length} on</span
 					>
 				</h2>
 				{#if theirs.length}
@@ -156,23 +164,89 @@
 			</section>
 		{/if}
 
-		<section class="mt-8" aria-labelledby="fleet-cloud-title">
-			<h2 id="fleet-cloud-title" class="section-label">Cloud machines</h2>
-			<a
-				class="mt-3 flex items-start gap-3 rounded-lg border border-dashed bg-card px-4 py-4 hover:bg-muted/40"
-				href="/fleet/mates"
-				data-testid="fleet-card-mates"
-			>
-				<Cloud class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-				<span class="min-w-0 flex-1">
-					<span class="block font-medium">Cloud second mates</span>
-					<span class="block text-sm text-muted-foreground"
-						>A Firstmate on a cloud machine that works while this computer sleeps. Who may start
-						one, and the monthly cap, are set on Fleetyard.</span
-					>
-				</span>
-				<Hourglass class="size-3.5 text-muted-foreground" aria-hidden="true" />
-			</a>
+		<section class="mt-8" aria-labelledby="fleet-cloud-title" data-testid="fleet-cloud">
+			<div class="flex flex-wrap items-end justify-between gap-3">
+				<h2 id="fleet-cloud-title" class="section-label">
+					Cloud machines{#if cloud?.machines.length}
+						<span class="font-normal normal-case"
+							>· {live(cloud.machines)} of {cloud.machines.length} running</span
+						>{/if}
+				</h2>
+				{#if cloud?.canLaunch}<a
+						class="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:bg-primary/85"
+						href="/fleet/machines/new"
+						data-testid="fleet-cloud-new"
+						><Plus class="size-4" aria-hidden="true" />New cloud machine</a
+					>{/if}
+			</div>
+			{#if cloudResult && !cloudResult.ok}
+				<p class="mt-3 text-sm text-danger" role="alert">{cloudResult.message}</p>
+			{:else if cloud}
+				<p class="mt-2 max-w-prose text-sm text-muted-foreground" data-testid="fleet-cloud-policy">
+					{#if cloud.policy.on}
+						A second mate on a machine of its own, working while this computer sleeps. {launchWho(
+							cloud.policy.who
+						)} may launch one for {fleet.name}; new ones are {cloud.policy.ephemeralDefault
+							? 'ephemeral, deleted once idle'
+							: 'kept, stopped when idle'}.
+					{:else}
+						Cloud machines are off for {fleet.name}.
+					{/if}
+					{#if cloud.why && cloud.policy.on}<span class="block">{cloud.why}</span>{/if}
+					{#if cloud.manage}<a
+							class="underline"
+							href={cloud.manage}
+							target="_blank"
+							rel="noreferrer noopener"
+							data-testid="fleet-cloud-manage">Cloud policy on Fleetyard ↗</a
+						>{/if}
+				</p>
+				{#if cloud.policy.capCents !== null}
+					{@const pct = Math.min(
+						100,
+						cloud.policy.capCents ? (cloud.policy.spentCents / cloud.policy.capCents) * 100 : 100
+					)}
+					<div class="mt-3 max-w-md" data-testid="fleet-cloud-spend">
+						<div class="flex justify-between gap-3 text-xs text-muted-foreground">
+							<span>Launched for {fleet.name} this month</span><span class="tabular"
+								>{dollars(cloud.policy.spentCents)} of {dollars(cloud.policy.capCents)}</span
+							>
+						</div>
+						<div
+							class="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
+							role="meter"
+							aria-label="Cloud spend this month"
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={Math.round(pct)}
+						>
+							<div
+								class="h-full rounded-full {pct >= 100
+									? 'bg-danger'
+									: pct >= 80
+										? 'bg-gold'
+										: 'bg-sea'}"
+								style="width: {pct}%"
+							></div>
+						</div>
+					</div>
+				{/if}
+				{#if cloud.machines.length}
+					<div class="mt-3 grid gap-3 lg:grid-cols-2">
+						{#each cloud.machines as m (m.id)}
+							<CloudMachineCard {fleet} machine={m} {now} />
+						{/each}
+					</div>
+				{:else}
+					<p class="mt-3 text-sm text-muted-foreground">
+						You have no cloud machine in {fleet.name}.
+					</p>
+				{/if}
+				<p class="mt-3 text-xs text-muted-foreground">
+					Only you see and change your cloud machines here. Firstmate can ask for one, but never
+					starts one itself: each is approved with your passkey on Fleetyard.
+				</p>
+			{/if}
 		</section>
 	{/if}
 {/if}

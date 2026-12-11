@@ -45,7 +45,7 @@ export function fleetMoved(url: URL): string | null {
 		return `/settings/remote${url.search}`;
 	if (url.pathname === '/events' || url.pathname === '/settings/events')
 		return `/fleet/events${url.search}`;
-	if (url.pathname === '/second-mates/add') return '/fleet/mates#launch';
+	if (url.pathname === '/second-mates/add') return '/fleet/machines/new';
 	return null;
 }
 

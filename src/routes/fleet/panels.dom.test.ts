@@ -28,7 +28,6 @@ const { default: Overview } = await import('./+page.svelte');
 const { default: Remotes } = await import('../settings/remote/+page.svelte');
 const { default: SecondMates } = await import('../second-mates/+page.svelte');
 const { default: Mate } = await import('../second-mates/[id]/+page.svelte');
-const { default: Events } = await import('./events/+page.svelte');
 
 const joined: FleetView = {
 	schema: 'wheelhouse-fleet.v1',
@@ -328,12 +327,5 @@ describe('Fleet panels (experimental)', () => {
 		setPage(true, { id: 'nobody' });
 		show(Mate, {});
 		expect(q('mate-missing')?.textContent).toContain('no second mate called nobody');
-	});
-
-	it('keeps Events coming soon, drawn as panels while on', () => {
-		setPage(true);
-		show(Events, {});
-		expect(q('events-map')?.getAttribute('data-off')).toBe('true');
-		expect(q('fleet-events-coming-soon')).not.toBeNull();
 	});
 });

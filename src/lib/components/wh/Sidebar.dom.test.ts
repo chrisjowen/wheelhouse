@@ -100,8 +100,8 @@ describe('the left-hand menu', () => {
 		expect(sub.filter((a) => a.getAttribute('aria-current') === 'page').map(name)).toEqual([
 			'Events'
 		]);
-		// Events is not offered yet: its page says so, and the menu says Soon.
-		expect(sub.filter((a) => a.querySelector('[data-soon]')).map(name)).toEqual(['Events']);
+		// Every page is offered now: none says Soon.
+		expect(sub.filter((a) => a.querySelector('[data-soon]')).map(name)).toEqual([]);
 		// Fleet itself shows where you are, without claiming the page.
 		expect(
 			document.querySelector('aside nav a[href="/fleet"].nav-item')!.getAttribute('aria-current')

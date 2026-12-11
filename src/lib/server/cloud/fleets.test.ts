@@ -7,6 +7,9 @@ import { FleetSync } from './fleet';
 import {
 	CloudFleets,
 	fleetsRequest,
+	parseCloudMachineChanged,
+	parseFleetCloud,
+	parseFleetEvents,
 	parseFleetMachines,
 	parseFleetsList,
 	parserFor
@@ -167,6 +170,14 @@ describe('the fleets API through this Mac’s pairing', () => {
 			expect(await fleets.call(m, p), `${m} ${p}`).toMatchObject({ ok: false, status: 404 });
 		expect(seen).toEqual([]);
 		expect(fleetsRequest('POST', `/v1/fleets/larkspur/machines/${MACHINE}/remove`)).toBe(true);
+		// A fleet's cloud machines and its events: read, and the captain's own changes.
+		expect(fleetsRequest('GET', '/v1/fleets/larkspur/cloud')).toBe(true);
+		expect(fleetsRequest('POST', `/v1/fleets/larkspur/cloud/${MACHINE}/ephemeral`)).toBe(true);
+		expect(fleetsRequest('POST', `/v1/fleets/larkspur/cloud/${MACHINE}/delete`)).toBe(true);
+		expect(fleetsRequest('POST', '/v1/fleets/larkspur/cloud')).toBe(false);
+		expect(fleetsRequest('GET', '/v1/fleets/larkspur/events')).toBe(true);
+		expect(fleetsRequest('POST', '/v1/fleets/larkspur/events/routes')).toBe(true);
+		expect(fleetsRequest('GET', `/v1/fleets/larkspur/cloud/${MACHINE}/stop`)).toBe(false);
 	});
 
 	it('passes on a refusal in the gateway’s words, with its Fleetyard page', async () => {
@@ -235,5 +246,81 @@ describe('answers, checked and trimmed', () => {
 		expect(got.machines[0].status).toEqual({ word: 'Working', tone: 'work', tasks: 3 });
 		expect(parserFor('GET', '/v1/fleets/larkspur/people')).not.toBeNull();
 		expect(parserFor('GET', '/v1/elsewhere')).toBeNull();
+	});
+
+	it('reads a fleet’s cloud policy and the captain’s cloud machines, never more', () => {
+		const fleet = { slug: 'larkspur', name: 'Larkspur Market', kind: 'company', role: 'member' };
+		const got = parseFleetCloud({
+			fleet,
+			policy: { on: true, who: 'root', capCents: 5000.7, spentCents: -3, ephemeralDefault: true },
+			canLaunch: true,
+			why: null,
+			machines: [
+				{
+					id: MACHINE,
+					name: 'night-shift',
+					crew: 'room',
+					state: 'running',
+					ephemeral: true,
+					launchedFor: 'Bad Slug',
+					address: '10.0.0.1'
+				},
+				{ id: 'not-an-id', name: 'x' }
+			],
+			manage: 'javascript:alert(1)'
+		})!;
+		expect(got.policy).toEqual({
+			on: true,
+			who: 'admins',
+			capCents: 5000,
+			spentCents: 0,
+			ephemeralDefault: true
+		});
+		expect(got.machines).toHaveLength(1);
+		expect(got.machines[0]).toMatchObject({
+			name: 'night-shift',
+			crew: 'second-mate',
+			ephemeral: true,
+			launchedFor: null
+		});
+		expect(JSON.stringify(got)).not.toContain('10.0.0.1');
+		expect(got.manage).toBeNull();
+		expect(
+			parseCloudMachineChanged({ fleet, machine: { id: MACHINE, name: 'n', ephemeral: false } })
+				?.machine.ephemeral
+		).toBe(false);
+		expect(parserFor('POST', `/v1/fleets/larkspur/cloud/${MACHINE}/delete`)).toBe(
+			parseCloudMachineChanged
+		);
+	});
+
+	it('reads a fleet’s events and the captain’s routes, an unknown route as Firstmate', () => {
+		const got = parseFleetEvents({
+			fleet: { slug: 'larkspur', name: 'Larkspur Market', kind: 'company', role: 'member' },
+			on: true,
+			delivering: false,
+			sources: [{ id: MACHINE, name: 'CI', preset: 'custom', paused: false, route: 'everyone' }],
+			feed: [
+				{
+					id: '7',
+					at: 1,
+					source: { id: MACHINE, name: 'CI' },
+					kind: 'custom.deploy',
+					outcome: 'accepted',
+					route: 'brief',
+					body: 'secret'
+				}
+			]
+		})!;
+		expect(got.sources[0].route).toBe('firstmate');
+		expect(got.feed[0]).toEqual({
+			id: '7',
+			at: 1,
+			source: { id: MACHINE, name: 'CI' },
+			kind: 'custom.deploy',
+			outcome: 'accepted',
+			route: 'brief'
+		});
+		expect(parserFor('POST', '/v1/fleets/larkspur/events/routes')).toBe(parseFleetEvents);
 	});
 });

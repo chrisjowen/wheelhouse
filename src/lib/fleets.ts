@@ -151,6 +151,88 @@ export interface FleetMachineChanged {
 	machine: FleetMachine & { inFleet: boolean };
 }
 
+/** Who may launch a cloud machine for a fleet, as its cloud policy on Fleetyard says. */
+export type LaunchWho = 'everyone' | 'admins' | 'owners';
+
+/** One of the captain's cloud machines in a fleet: never its keys, its address or how to reach it. */
+export interface CloudMachine {
+	id: string;
+	name: string;
+	size: string;
+	region: string;
+	crew: 'firstmate' | 'second-mate';
+	/** Fleetyard's state: provisioning, starting, running, stopping, stopped, deleting, deleted or failed. */
+	state: string;
+	reachable: boolean;
+	/** Deleted, not stopped, once it goes idle. */
+	ephemeral: boolean;
+	/** The fleet it was launched for, by its slug; null for one from before. */
+	launchedFor: string | null;
+	createdAt: number | null;
+	runningSince: number | null;
+	stopReason: string | null;
+}
+
+/** `GET /v1/fleets/<slug>/cloud`: the fleet's cloud policy, and the captain's cloud machines in it. */
+export interface FleetCloud {
+	fleet: FleetRef;
+	policy: {
+		on: boolean;
+		who: LaunchWho;
+		capCents: number | null;
+		spentCents: number;
+		ephemeralDefault: boolean;
+	};
+	/** The captain may launch one for this fleet now; otherwise `why` says why not. */
+	canLaunch: boolean;
+	why: string | null;
+	machines: CloudMachine[];
+	/** The fleet's Permissions page on Fleetyard, where an owner or admin sets the policy. */
+	manage: string | null;
+}
+
+/** `POST /v1/fleets/<slug>/cloud/<id>/ephemeral|delete`. */
+export interface CloudMachineChanged {
+	fleet: FleetRef;
+	machine: CloudMachine;
+}
+
+/** Where a source's events reach the captain: Firstmate, the morning brief, or not at all. */
+export type EventRoute = 'firstmate' | 'brief' | 'off';
+
+/** `GET /v1/fleets/<slug>/events`: the fleet's sources and latest events, and the captain's routes. */
+export interface FleetEvents {
+	fleet: FleetRef;
+	/** The fleet takes events; otherwise `why` says why not. */
+	on: boolean;
+	why: string | null;
+	/** Fleetyard delivers events to ships yet; until it does, the routes are kept for when it will. */
+	delivering: boolean;
+	sources: { id: string; name: string; preset: string; paused: boolean; route: EventRoute }[];
+	feed: {
+		id: string;
+		at: number;
+		source: { id: string; name: string };
+		kind: string;
+		outcome: string;
+		route: EventRoute;
+	}[];
+	/** The fleet's Permissions page on Fleetyard, where its sources and their secrets are set. */
+	manage: string | null;
+}
+
+/** Who may launch, in words. */
+export const launchWho = (who: LaunchWho) =>
+	who === 'everyone'
+		? 'Everyone in the fleet'
+		: who === 'admins'
+			? 'Owners and admins'
+			: 'Owners only';
+
+/** Cents as dollars: `$12`, or `$12.50`. */
+export const dollars = (cents: number) =>
+	`$${(cents / 100).toFixed(cents % 100 ? 2 : 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
 /** An answer, or why there is none: the gateway's code (`not_yours`, …) and its Fleetyard page, if any. */
 export type FleetsResult<T> =
 	| { ok: true; value: T }
