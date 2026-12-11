@@ -8,6 +8,12 @@ import { mateCard, mateTask, panelMate } from '../../../tests/helpers/fleet-pane
 import { fleetOf } from '../../../tests/helpers/task-summary';
 
 // The page as each test sets it: Fleet panels on or off, the Decisions seed, the route's params.
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 const page = vi.hoisted(() => ({
 	data: {} as Record<string, unknown>,
 	params: {} as Record<string, string>

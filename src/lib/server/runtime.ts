@@ -56,6 +56,7 @@ import { BuildReader } from './buildlog/reader';
 import { usableRoots, type FileRoots } from './files/docfile';
 import { BUILTIN_PLUGINS } from './plugins/builtin';
 import { FLEET_PLUGIN } from './plugins/fleet';
+import { FLEET_FIRST_VERSION } from '../fleet';
 import {
 	changePlugin,
 	chooseRole,
@@ -1185,12 +1186,21 @@ export async function fleetOn(): Promise<boolean> {
 }
 
 /**
+ * Whether Fleet's later pieces are there: its comms, team knowledge and reviews by the fleet.
+ * Fleet's first version (lib/fleet.ts) is its Overview alone, so they wait while it is.
+ */
+export async function fleetLaterOn(): Promise<boolean> {
+	return !FLEET_FIRST_VERSION && (await fleetOn());
+}
+
+/**
  * The captain's fleets through this Mac's pairing, while the Fleet plugin is on and its
- * manifest asks for the `cloud` capability; null otherwise.
+ * manifest asks for the `cloud` capability; null otherwise, and in Fleet's first version,
+ * where fleets are made and joined on Fleetyard alone.
  */
 export async function fleetCloud(): Promise<CloudFleets | null> {
 	const r = await getRuntime();
-	return r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+	return !FLEET_FIRST_VERSION && r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
 		? localCloudFleets()
 		: null;
 }

@@ -1,7 +1,7 @@
 import {
 	currentCrew,
 	currentMessages,
-	fleetOn,
+	fleetLaterOn,
 	getRuntime,
 	unconfiguredFleet,
 	unconfiguredHealth
@@ -62,7 +62,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	const runtime = await getRuntime();
 	const messages = await currentMessages();
 	const crew = await currentCrew();
-	const comms = (await fleetOn()) ? localComms() : null;
+	const comms = (await fleetLaterOn()) ? localComms() : null;
 	const encoder = new TextEncoder();
 	let cleanup = () => {};
 

@@ -11,6 +11,7 @@ import {
 	currentNavSections,
 	currentFleets
 } from '$lib/server/runtime';
+import { FLEET_FIRST_VERSION } from '$lib/fleet';
 import { FLEET_COOKIE, type FleetsView } from '$lib/fleets';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
@@ -62,8 +63,11 @@ export const load: LayoutServerLoad = async ({ request, cookies }) => {
 		// other than its Overview reach through: until then the menu shows them locked.
 		fleetJoined: viaRelay(request) || !!(await cloudSettings().read()).settings.device,
 		// The header's team chip (the Fleet plugin's): the team this ship works for, while it
-		// reaches a team's knowledge and Fleet is on.
-		knowledgeTeam: fleet ? await readKnowledgeChip(cloudSettings()).catch(() => null) : null,
+		// reaches a team's knowledge and Fleet is on (Fleet's first version has none).
+		knowledgeTeam:
+			fleet && !FLEET_FIRST_VERSION
+				? await readKnowledgeChip(cloudSettings()).catch(() => null)
+				: null,
 		// The header's fleet chip: the fleet the captain is looking at, and their others.
 		fleetChip: fleet ? await fleetChip(cookies.get(FLEET_COOKIE) ?? null) : null,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.

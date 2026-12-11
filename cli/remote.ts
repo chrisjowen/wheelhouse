@@ -24,7 +24,7 @@ import { fingerprint, newDeviceKey, type DeviceKey } from '../src/lib/server/clo
 import { CloudService } from '../src/lib/server/cloud/service';
 import { cloudDir, CloudSettings, gatewayOrigin } from '../src/lib/server/cloud/settings';
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
-import { fleetSwitchedOn } from '../src/lib/server/plugins/fleet';
+import { fleetLaterSwitchedOn } from '../src/lib/server/plugins/fleet';
 import { isInside } from '../src/lib/server/store/store';
 import { bridgeCommand } from './knowledge';
 
@@ -576,11 +576,17 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			knowledge: {
 				command: bridgeCommand(() => fileURLToPath(import.meta.url), path.dirname(settings.dir)),
 				switchedOn: () =>
-					fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir) })
+					fleetLaterSwitchedOn({
+						...process.env,
+						WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir)
+					})
 			},
 			comms: {
 				switchedOn: () =>
-					fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir) })
+					fleetLaterSwitchedOn({
+						...process.env,
+						WHEELHOUSE_CONFIG_DIR: path.dirname(settings.dir)
+					})
 			},
 			log: (line) => deps.log(line)
 		});
