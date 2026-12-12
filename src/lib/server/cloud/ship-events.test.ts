@@ -17,7 +17,7 @@ const step = (label: string): PassageStep => ({
 	short: label,
 	state: 'upcoming',
 	note: null,
-	column: null,
+	column: label.toLowerCase(),
 	evidence: [],
 	failed: false
 });

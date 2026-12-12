@@ -63,6 +63,7 @@ describe('the agent token allowlist', () => {
 			'/api/fleet/membership',
 			'/api/fleet/knowledge',
 			'/api/fleet/fleets',
+			'/api/fleet/share',
 			'/api/fleet/comms',
 			'/api/fleet/comms/read',
 			'/api/fleet/comms/heads-down',

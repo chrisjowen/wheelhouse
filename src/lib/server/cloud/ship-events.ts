@@ -168,7 +168,7 @@ export class ShipEventWatch {
 				if (!was.shots.has(s.name))
 					add('ship.screenshot.added', s.name, {
 						item: {
-							name: s.name.slice(0, 200),
+							name: (s.name.split('/').at(-1) || s.name).slice(0, 200),
 							type: mediaOf(s.name),
 							url: new URL(s.url, origin).href
 						}

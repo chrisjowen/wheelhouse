@@ -13,6 +13,7 @@
 		landedToday,
 		lastSeen,
 		managesPeople,
+		moving,
 		memberRole,
 		type CrewMember,
 		type ShipEvent
@@ -129,7 +130,7 @@
 		});
 	});
 	const feed = $derived(
-		[...changes, ...heard.map(heardLine), ...crewHistory(crew)]
+		[...changes, ...heard.map(heardLine).reverse(), ...crewHistory(crew)]
 			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 			.slice(0, 30)
 	);
@@ -278,8 +279,8 @@
 									? ` · Wheelhouse ${line.version}`
 									: ''}{line.more ? ` · +${line.more} more` : ''}{/if}
 						</span>
-						{#if m.current[0]}
-							{@const t = m.current[0]}
+						{#if m.current.length}
+							{@const t = m.current.find(moving) ?? m.current[0]}
 							<span
 								class="mt-1.5 line-clamp-2 text-xs leading-snug text-foreground/80"
 								data-testid="member-now"

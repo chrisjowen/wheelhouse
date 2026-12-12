@@ -81,6 +81,10 @@ function ship(m: FleetMachine): CrewShip {
 	};
 }
 
+/** A task their ships told of that has not landed or closed yet. */
+export const moving = (t: MemberTask) =>
+	t.pr?.state !== 'merged' && t.pr?.state !== 'closed' && t.step !== 'Landed';
+
 /**
  * The roster: everyone in the fleet with their ships (online first, then the one seen last),
  * the captain first, then owners, managers and everyone else, each by name.
@@ -99,7 +103,7 @@ export function crewOf(people: FleetPeople, machines: FleetMachines | null): Cre
 				login: p.login,
 				role: p.role,
 				online: p.online,
-				tasks: p.tasks,
+				tasks: Math.max(p.tasks, (p.current ?? []).filter(moving).length),
 				ships,
 				machines: Math.max(p.machines, ships.length),
 				joinedAt: p.joinedAt,

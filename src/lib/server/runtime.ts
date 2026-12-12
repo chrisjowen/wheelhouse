@@ -143,6 +143,7 @@ import { which as whichOnPath } from './sessions/tmux';
 import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
 import { ghPr } from './cloud/fleet-reviews';
 import { ShipEvents, ShipEventWatch, type Readiness } from './cloud/ship-events';
+import { cloudDir } from './cloud/settings';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
 import { chooseFleet, type FleetsView } from '../fleets';
 
@@ -757,11 +758,12 @@ function watchShipEvents(
 ): void {
 	gse[SHIP_EVENTS]?.unsubscribe();
 	gse[SHIP_EVENTS]?.events.stop();
-	const fleets = localCloudFleets(env);
-	const events = new ShipEvents(path.join(cloudSettings(env).dir, 'ship-events.json'), {
+	const events = new ShipEvents(path.join(cloudDir(defaultConfigDir(env)), 'ship-events.json'), {
 		ready,
 		send: (slug, list) =>
-			fleets.ask('POST', `/v1/fleets/${encodeURIComponent(slug)}/comms/ships`, { events: list }),
+			localCloudFleets(env).ask('POST', `/v1/fleets/${encodeURIComponent(slug)}/comms/ships`, {
+				events: list
+			}),
 		prTitle: async (url) => (await ghPr(url, env))?.title ?? null,
 		log: (m) => console.warn(m)
 	});
