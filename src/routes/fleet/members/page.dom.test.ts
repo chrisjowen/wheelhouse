@@ -13,6 +13,7 @@ const here = vi.hoisted(() => ({
 }));
 vi.mock('$app/state', () => here);
 const nav = vi.hoisted(() => ({
+	afterNavigate: (run: () => void) => queueMicrotask(run),
 	invalidate: vi.fn(async (_dep: string) => {}),
 	replaceState: vi.fn((_url: URL, _state: unknown) => {})
 }));
@@ -326,14 +327,15 @@ describe('Fleet → Members', () => {
 		}
 	});
 
-	it('says what Fleetyard did on the way back, and asks again', () => {
+	it('says what Fleetyard did on the way back, and asks again', async () => {
 		here.page.url = new URL(
 			'http://127.0.0.1:4310/fleet/members?fleet=larkspur&fleetyard=done&action=invite'
 		);
 		nav.invalidate.mockClear();
 		show('owner');
-		expect(words('members-note')).toContain('Invite sent');
+		await vi.waitFor(() => expect(words('members-note')).toContain('Invite sent'));
 		expect(nav.invalidate).toHaveBeenCalledWith('fleet:members');
+		await vi.waitFor(() => expect(nav.replaceState).toHaveBeenCalled());
 		expect(String(nav.replaceState.mock.calls.at(-1)?.[0])).toBe(
 			'http://127.0.0.1:4310/fleet/members?fleet=larkspur'
 		);

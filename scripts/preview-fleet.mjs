@@ -461,6 +461,10 @@ async function start() {
 					WHC_DOCKET: 'local',
 					WHC_DEMO: '1',
 					WHC_PROVISIONER: 'local',
+					// Fleetyard v1's console (dev.fleetyard.io's), with its hand-off pages, when asked for.
+					...(env.WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE
+						? { WHC_CONSOLE: env.WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE }
+						: {}),
 					// A capture host, so the demo fleet has events (wheelhouse-cloud docs/events.md). The seal
 					// key guards only this throwaway database's demo sources.
 					WHC_HOOKS_HOST: 'hooks.localhost',

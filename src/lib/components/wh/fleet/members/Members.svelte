@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Lock } from '@lucide/svelte';
 	import { untrack } from 'svelte';
-	import { invalidate, replaceState } from '$app/navigation';
+	import { afterNavigate, invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { poll } from '$lib/console';
 	import { ago } from '$lib/format';
@@ -93,17 +93,16 @@
 	const member = $derived(open ? (crew.find((m) => m.id === open) ?? null) : null);
 
 	// Back from Fleetyard (`fleetyard=done&action=…` or `fleetyard=cancelled`): say what was done,
-	// ask Fleetyard again, and drop the marks so a reload doesn't say it twice.
-	$effect(() => {
+	// ask Fleetyard again, and drop the marks so a reload doesn't say it twice (a moment later:
+	// on a page's first load the router takes no replaceState until it has started).
+	afterNavigate(() => {
 		const said = handoffResult(page.url.searchParams);
 		if (!said) return;
-		untrack(() => {
-			note = said;
-			const url = new URL(page.url);
-			for (const k of ['fleetyard', 'action']) url.searchParams.delete(k);
-			replaceState(url, page.state);
-			void invalidate('fleet:members');
-		});
+		note = said;
+		void invalidate('fleet:members');
+		const url = new URL(page.url);
+		for (const k of ['fleetyard', 'action']) url.searchParams.delete(k);
+		setTimeout(() => replaceState(url, page.state));
 	});
 
 	// "From their ships": who joined and when, then each change between two answers, newest first.
