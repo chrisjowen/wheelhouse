@@ -7,16 +7,16 @@
 	/**
 	 * The chat focused on one task, kept short over the conversation so the
 	 * chat keeps the height. One line: the task's state as its live icon, its
-	 * project, its title, its flag (what it is doing or asks on hover), the
-	 * step of its passage it is on (opened to every step on asking; picking
-	 * them opens the Timeline) and the way back
-	 * to the whole conversation. Under it, the task page's switches: the
+	 * project, its title (whole on hover), its passage as the rail's small
+	 * track with the step it is on (opened to every step on asking; picking
+	 * them opens the Timeline), one status (its flag when something waits or
+	 * is wrong, else the step) and the way back to the whole conversation. Under it, the task page's switches: the
 	 * Firstmate chat about it first (where a call waiting on the captain is
 	 * answered, marked while one waits), then the task's own (Overview,
 	 * Timeline, Crew, Live preview, Changes, Docs, Screenshots and each
 	 * plugin's), as TaskView reports them.
 	 */
-	import { ArrowLeft, Check, ChevronDown } from '@lucide/svelte';
+	import { ArrowLeft, Check } from '@lucide/svelte';
 	import type { LineState } from '$lib/ondeck';
 	import type { ProjectLabel } from '$lib/projectnames';
 	import { segments, type RailFlag } from '$lib/taskrail';
@@ -72,6 +72,22 @@
 		return steps[i] ? { label: steps[i].label, at: i } : null;
 	});
 	let passageOpen = $state(false);
+	/** Only what is wrong or waits on someone says its flag in words; otherwise the step it is on. */
+	const spoken = (t: RailFlag['tone']) => t === 'danger' || t === 'call' || t === 'warning';
+	const tone = $derived<RailFlag['tone']>(flag?.tone ?? 'quiet');
+	const status = $derived(
+		flag && spoken(flag.tone) ? flag.label : (now?.label ?? flag?.label ?? null)
+	);
+	// The step now on the track, in the status's colour; a working one shimmers.
+	const NOW: Record<RailFlag['tone'], string> = {
+		danger: 'bg-danger',
+		call: 'bg-gold',
+		warning: 'bg-warning',
+		busy: 'bg-working seg-live',
+		muted: 'bg-muted-foreground/60',
+		success: 'bg-teal',
+		quiet: 'bg-muted-foreground/40'
+	};
 
 	function onKey(e: KeyboardEvent, i: number) {
 		const n = switches.length;
@@ -92,66 +108,76 @@
 	}
 </script>
 
-<section class="border-b bg-panel" aria-label="Focused task" data-task-focus={id}>
-	<div class="flex min-w-0 items-center gap-2.5 px-4 pt-2.5 sm:px-6 lg:px-10">
+<section class="@container border-b bg-panel" aria-label="Focused task" data-task-focus={id}>
+	<!-- Only the title gives way as the row narrows: everything else keeps its width, so nothing overlaps. -->
+	<div class="flex min-w-0 items-center gap-3 px-4 pt-2.5 sm:px-6 lg:px-10">
 		{#if sign}<StateIcon state={sign} class="size-5 shrink-0" />{/if}
 		{#if project}<span
-				class="hidden shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground sm:inline-flex"
+				class="hidden shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground @xl:inline-flex"
 				title={project.full}
 				><span class="thread-dot" data-hue={project.hue} aria-hidden="true"
 				></span>{project.label}</span
 			>{/if}
 		<h2
-			class="min-w-0 shrink truncate font-title text-[1.4rem] leading-tight font-normal"
+			class="min-w-0 flex-1 truncate font-title text-[1.4rem] leading-tight font-normal"
 			title={task?.title ?? id}
 		>
 			{task?.shortTitle ?? id}
 		</h2>
-		{#if flag}<span
-				class="shrink-0 text-sm font-semibold {TONE[flag.tone]}"
-				title={line ?? undefined}
-				data-focus-state>{flag.label}</span
-			>{/if}
-		<span class="min-w-0 flex-1"></span>
-		{#if steps.length && now}
-			<!-- The passage: its step now, opened to every step on asking; a step opens the Timeline. -->
+		{#if status}
+			<!-- One status, as the rail says it: the flag when something waits or is wrong, else the step it is on. -->
 			<span
-				class="hidden min-w-0 shrink-[6] items-center gap-1 text-xs whitespace-nowrap lg:flex"
-				data-focus-passage
+				class="flex shrink-0 items-center gap-1.5 text-sm whitespace-nowrap"
+				title={line ?? flag?.label ?? undefined}
+				data-focus-state
 			>
-				<button
-					type="button"
-					class="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-					aria-expanded={passageOpen}
-					title={passageOpen ? 'Show only the step it is on' : 'Show every step of its passage'}
-					onclick={() => (passageOpen = !passageOpen)}
-					>{#if !passageOpen}<span
-							class="font-semibold {flag ? TONE[flag.tone] : 'text-foreground'}">{now.label}</span
-						><span class="tabular-nums">{now.at + 1} of {steps.length}</span>{/if}<ChevronDown
-						class="size-3.5 transition-transform {passageOpen ? 'rotate-90' : '-rotate-90'}"
-						aria-hidden="true"
-					/></button
-				>
+				<span class="font-semibold {TONE[tone]}">{status}</span>
+				{#if steps.length && now}
+					<button
+						type="button"
+						class="hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground @md:flex"
+						aria-expanded={passageOpen}
+						aria-label="Passage: step {now.at + 1} of {steps.length}, {now.label}. {passageOpen
+							? 'Show only the step it is on'
+							: 'Show every step'}"
+						title={passageOpen ? 'Show only the step it is on' : 'Show every step of its passage'}
+						onclick={() => (passageOpen = !passageOpen)}
+						data-focus-passage
+					>
+						<span class="hidden w-14 gap-[2px] @lg:flex" aria-hidden="true">
+							{#each steps as s (s.key)}
+								<span
+									class="h-[3px] min-w-0 flex-1 rounded-full {s.state === 'done'
+										? 'bg-teal/70'
+										: s.state === 'now'
+											? NOW[tone]
+											: 'bg-border'}"
+								></span>
+							{/each}
+						</span>
+						<span class="tabular-nums" aria-hidden="true">{now.at + 1}/{steps.length}</span>
+					</button>
+				{/if}
 			</span>
 		{/if}
 		<button
 			type="button"
-			class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium hover:bg-muted max-md:ml-auto max-md:h-11"
+			class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-11"
 			title="Back to the whole conversation (Esc, ⌥0)"
 			onclick={onBack}
 			data-focus-back
-			><ArrowLeft class="size-4" aria-hidden="true" /><span class="max-sm:sr-only"
+			><ArrowLeft class="size-4" aria-hidden="true" /><span class="sr-only @4xl:not-sr-only"
 				>All conversation</span
-			><span
-				class="ml-1 rounded border px-1 font-mono text-[0.6rem] text-muted-foreground max-md:hidden"
-				aria-hidden="true">Esc</span
+			><kbd
+				class="ml-0.5 hidden rounded border px-1 font-mono text-[0.6rem] text-muted-foreground @4xl:inline"
+				aria-hidden="true">Esc</kbd
 			></button
 		>
 	</div>
 
 	<div class="flex min-w-0 items-center">
 		<div
-			class="no-scrollbar flex h-10 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-2 sm:px-4 lg:px-8"
+			class="no-scrollbar flex h-10 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 sm:px-3.5 lg:px-7.5"
 			role="tablist"
 			aria-label="Task"
 		>
@@ -163,7 +189,7 @@
 					aria-selected={active === tab.id}
 					aria-controls={tab.id === FIRSTMATE_TAB ? undefined : `panel-${tab.id}`}
 					tabindex={active === tab.id ? 0 : -1}
-					class="-mb-px inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-[0.95rem] font-semibold tracking-[0.1em] whitespace-nowrap transition-colors [font-variant-caps:all-small-caps] {active ===
+					class="-mb-px inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-[0.95rem] font-semibold tracking-[0.1em] whitespace-nowrap transition-colors outline-none [font-variant-caps:all-small-caps] focus-visible:bg-muted/70 focus-visible:text-foreground {active ===
 					tab.id
 						? 'border-brass text-foreground'
 						: 'border-transparent text-muted-foreground hover:text-foreground'}"
