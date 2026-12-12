@@ -12,7 +12,7 @@
 	import RemoteSecurity from './RemoteSecurity.svelte';
 
 	/**
-	 * Fleet's Remote tab, reaching this ship: whether remote control is on, with Pause and
+	 * Fleet's Remote control card, reaching this ship: whether remote control is on, with Pause and
 	 * Resume (a Mac not connected yet is sent to connect on Fleet first; a
 	 * pairing started elsewhere, by its code, still shows here until it ends); the path a
 	 * browser takes to it, dashed while paused; the passkeys and device that keep it safe; the
@@ -30,7 +30,7 @@
 		view: CloudView;
 		/** The gateway's name, as Fleet's Gateway card calls it, or its host. */
 		gateway: string;
-		/** Told each newer view, for Fleet's status band. */
+		/** Told each newer view, for Fleet's chart and chips. */
 		onview?: (view: CloudView) => void;
 	} = $props();
 
@@ -158,7 +158,7 @@
 	<div class="min-w-0">
 		<section
 			class="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 {tone === 'ok'
-				? 'border-success/35 bg-success/8'
+				? 'border-teal/40 bg-gradient-to-r from-teal/12 to-teal/3'
 				: tone === 'need'
 					? 'border-gold/55 bg-gold/8'
 					: tone === 'trouble'
@@ -171,7 +171,7 @@
 		>
 			<span
 				class="size-2.5 shrink-0 rounded-full {tone === 'ok'
-					? 'bg-success'
+					? 'animate-pulse bg-teal'
 					: tone === 'need'
 						? 'bg-gold'
 						: tone === 'trouble'
@@ -295,7 +295,7 @@
 			</section>
 		{/if}
 
-		<div class="mt-4 grid gap-2.5">
+		<div class="mt-4 grid gap-2.5 sm:grid-cols-2">
 			<div class="flex gap-3.5 rounded-xl border bg-card p-3" data-testid="remotes-passkeys">
 				<KeyRound class="mt-0.5 size-5.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 				<div class="min-w-0">

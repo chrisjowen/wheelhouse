@@ -4,7 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 
 	/**
-	 * Fleet's Remote tab, its security details in rows: the gateway, this machine and its key, the
+	 * Fleet's Remote control card, its security details in rows: the gateway, this machine and its key, the
 	 * passkeys it trusts (and any change of them the gateway asked for, to approve or reject
 	 * here), when the gateway was last heard from, what is kept of sessions, and revoking the
 	 * machine. Actions go through the page's `act`, which keeps the view.

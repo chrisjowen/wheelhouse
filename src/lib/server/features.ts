@@ -37,7 +37,7 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 }
 
 /**
- * Pages that moved: remote access and the pairing back into Fleet, on its Remote tab (Settings →
+ * Pages that moved: remote access and the pairing back into Fleet, on its Remote control card (Settings →
  * Remote access was their home for a while), Fleet's own Members and Remote control into Fleet,
  * and the old addresses of Events and Second mates into Fleet.
  */

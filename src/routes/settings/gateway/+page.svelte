@@ -3,7 +3,7 @@
 
 	/**
 	 * Reached only when the request came through the relay (see +page.server.ts):
-	 * a direct, local visit redirects to Fleet’s Remote tab before this ever renders.
+	 * a direct, local visit redirects to Fleet’s Remote control card before this ever renders.
 	 */
 	let { data } = $props();
 </script>

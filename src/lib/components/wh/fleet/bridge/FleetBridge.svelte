@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Lock, Monitor, RadioTower, Ship, Users } from '@lucide/svelte';
-	import type { Snippet } from 'svelte';
+	import { AppWindow, Lock, Monitor, RadioTower, Share2, Ship, Users } from '@lucide/svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import type { CloudView } from '$lib/cloud';
 	import { fleetTab, switchedOff, type FleetTab, type FleetView } from '$lib/fleet';
-	import { memberRole } from '$lib/fleetmembers';
+	import { crewOf, memberRole, type CrewMember } from '$lib/fleetmembers';
 	import type {
 		FleetEntry,
 		FleetMachines,
@@ -17,25 +17,29 @@
 	import { Button } from '$lib/components/ui/button';
 	import AlreadyRemote from '$lib/components/wh/remotes/AlreadyRemote.svelte';
 	import RemoteAccess from '$lib/components/wh/remotes/RemoteAccess.svelte';
+	import RemoteMap from '$lib/components/wh/remotes/RemoteMap.svelte';
 	import PanelDetails from '../panels/PanelDetails.svelte';
 	import SwitchedOff from '../SwitchedOff.svelte';
 	import GatewayCard from '../membership/GatewayCard.svelte';
-	import MembershipMap from '../membership/MembershipMap.svelte';
 	import ShareCard from '../membership/ShareCard.svelte';
 	import Members from '../members/Members.svelte';
 	import ConnectStep from './ConnectStep.svelte';
+	import FleetChart from './FleetChart.svelte';
 
 	/**
 	 * Fleet, one page (the Bridge): where this Mac connects, its crew, remote control and what it
-	 * shares, all at once. Across the top, a status band: the connection, remote control,
-	 * sharing and the fleets, each opening its tab in the side rail. Before this Mac is
-	 * connected, the one step to take (choose a gateway, Connect, or paste the pairing key), what
-	 * connecting gives, and where the crew will show. Connected, the crew of the fleet the
-	 * captain is looking at (or No fleets yet, with Create and Join on the gateway), and beside
-	 * it the side rail: Ship events (what members' ships sent), Remote (remote control, its
-	 * sessions and its security), Sharing (what this ship tells its fleets) and Gateway & fleets
-	 * (the fleets, the Gateway card, and This computer with Disconnect). `?tab=` opens a tab.
-	 * Only on this machine, never through the gateway.
+	 * shares, all at once. Across the top, two instruments: the Fleet chart (This Mac → the
+	 * gateway → the fleets → the crew's ships, live, with chips for the connection, sharing and
+	 * the fleets that open their tab in the side rail) and the Remote control card (on or paused,
+	 * the way a browser reaches this Mac, its passkeys, sessions and security). Before this Mac
+	 * is connected, the chart shows what connecting reaches as a ghost, with the one step to
+	 * take (choose a gateway, Connect, or paste the pairing key), and the Remote control card
+	 * what connecting gives; below, where the crew will show and the gateways. Connected, the
+	 * crew of the fleet the captain is looking at (or No fleets yet, with Create and Join on the
+	 * gateway), and beside it the side rail: Ship events (what members' ships sent), Sharing
+	 * (what this ship tells its fleets) and Gateway & fleets (the fleets, the Gateway card, and
+	 * This computer with Disconnect). `?tab=` opens a tab; `?tab=remote` brings the Remote
+	 * control card into view. Only on this machine, never through the gateway.
 	 */
 	let {
 		view,
@@ -86,7 +90,18 @@
 		connected ? 'connected' : noGateway ? 'no-gateway' : pasting ? 'waiting' : 'not-connected'
 	);
 
-	// Remote control and sharing, as their tabs last saw them.
+	// The crew shown, for the chart; the chart and the crew below light, open and pause together.
+	const crew = $derived<CrewMember[]>(
+		inFleet && people?.ok
+			? crewOf(people.value, machines?.ok ? machines.value : null)
+			: ([] as CrewMember[])
+	);
+	let live = $state(true);
+	let open = $state<string | null>(null);
+	let flash = $state(new Set<string>());
+	let hover = $state<string | null>(null);
+
+	// Remote control and sharing, as their cards last saw them.
 	let remoteSeen = $state<CloudView | null>(null);
 	const remoteView = $derived(remoteSeen ?? remote);
 	const remoteOn = $derived(
@@ -96,17 +111,23 @@
 	let share = $state<ShareView | null>(null);
 	const shared = $derived(share ? SHARE_GROUPS.filter((g) => share!.settings.groups[g]).length : 0);
 
-	// The tab a link asked for (`?tab=`), until the captain picks another.
+	// The tab a link asked for (`?tab=`), until the captain picks another. Remote control is a
+	// card of its own: asking for it brings the card into view.
 	const asked = $derived(fleetTab(page.url.searchParams.get('tab')));
 	let chosen = $state<FleetTab | null>(null);
 	$effect(() => {
 		void asked;
 		chosen = null;
+		if (asked === 'remote')
+			void tick().then(() =>
+				document.getElementById('fleet-remote')?.scrollIntoView?.({ block: 'start' })
+			);
 	});
-	const tab = $derived<FleetTab>(chosen ?? asked ?? (inFleet ? 'events' : 'remote'));
+	const tab = $derived<FleetTab>(
+		chosen ?? (asked !== 'remote' ? asked : null) ?? (inFleet ? 'events' : 'gateway')
+	);
 	const TABS: [FleetTab, string][] = [
 		['events', 'Ship events'],
-		['remote', 'Remote'],
 		['share', 'Sharing'],
 		['gateway', 'Gateway & fleets']
 	];
@@ -118,89 +139,109 @@
 			document.getElementById('fleet-rail')?.scrollIntoView?.({ block: 'start' });
 	}
 
-	const lastSession = $derived(
-		remoteView?.sessions.length
-			? [...remoteView.sessions].sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt))[0]
-			: null
-	);
 	type Tone = 'ok' | 'need' | 'trouble' | 'idle';
-	type Cell = { tab: FleetTab; label: string; tone: Tone | null; value: string; hint: string };
-	const band = $derived<Cell[]>([
-		{
-			tab: 'gateway',
-			label: 'Connection',
-			...(noGateway
-				? { tone: 'idle', value: 'No gateway', hint: 'choose one to begin' }
-				: !connected && pasting
-					? { tone: 'need', value: 'Waiting for key', hint: 'paste it to connect' }
-					: !connected
-						? { tone: 'idle', value: 'Not connected', hint: `through ${gatewayName}` }
-						: view.state === 'refused'
-							? { tone: 'trouble', value: gatewayName, hint: 'no longer lets this Mac in' }
-							: view.state === 'unknown'
-								? { tone: 'need', value: gatewayName, hint: 'asking the gateway…' }
-								: {
+	type Chip = { tab: FleetTab; id: string; tone: Tone | null; value: string; hint: string };
+	const connection = $derived<Chip>({
+		tab: 'gateway',
+		id: 'connection',
+		...(noGateway
+			? { tone: 'idle', value: 'No gateway', hint: 'choose one to begin' }
+			: !connected && pasting
+				? { tone: 'need', value: 'Waiting for key', hint: 'paste it to connect' }
+				: !connected
+					? { tone: 'idle', value: 'Not connected', hint: `through ${gatewayName}` }
+					: view.state === 'refused'
+						? { tone: 'trouble', value: gatewayName, hint: 'no longer lets this Mac in' }
+						: view.state === 'unknown'
+							? { tone: 'need', value: gatewayName, hint: 'asking the gateway…' }
+							: {
+									tone: 'ok',
+									value: gatewayName,
+									hint: view.ship?.pairedAt
+										? `connected ${ago(view.ship.pairedAt, now)}`
+										: 'connected'
+								})
+	});
+	const chips = $derived<Chip[]>(
+		connected
+			? [
+					connection,
+					{
+						tab: 'share',
+						id: 'share',
+						...(!share
+							? { tone: null, value: 'Sharing', hint: '…' }
+							: share.settings.on
+								? {
 										tone: 'ok',
-										value: gatewayName,
-										hint: view.ship?.pairedAt
-											? `connected ${ago(view.ship.pairedAt, now)}`
-											: 'connected'
-									})
-		},
-		{
-			tab: 'remote',
-			label: 'Remote control',
-			...(!connected
-				? { tone: 'idle', value: 'Off', hint: 'needs a connection' }
-				: remotesOff && !remoteOn
-					? { tone: 'idle', value: 'Switched off', hint: 'by your fleet' }
-					: remoteOn && remoteView?.state === 'online'
-						? {
-								tone: 'ok',
-								value: 'On',
-								hint: lastSession
-									? `last session ${ago(lastSession.lastAt, now)}`
-									: 'no sessions yet'
-							}
-						: remoteOn
-							? { tone: 'need', value: 'Connecting', hint: `through ${gatewayName}` }
-							: { tone: 'idle', value: 'Paused', hint: 'no one can reach this Mac' })
-		},
-		{
-			tab: 'share',
-			label: 'Sharing',
-			...(!connected
-				? { tone: 'idle', value: '—', hint: 'starts once connected' }
-				: !share
-					? { tone: null, value: '…', hint: 'what your fleets hear' }
-					: share.settings.on
-						? {
-								tone: 'ok',
-								value: 'On',
-								hint: `${shared} of ${SHARE_GROUPS.length} kinds of work`
-							}
-						: { tone: 'idle', value: 'Off', hint: 'your fleets hear nothing' })
-		},
-		{
-			tab: 'gateway',
-			label: 'Fleets',
-			...(!connected
-				? { tone: null, value: '—', hint: 'join or create once connected' }
-				: teamFleets.length
-					? {
-							tone: null,
-							value: `${teamFleets.length} ${teamFleets.length === 1 ? 'fleet' : 'fleets'}`,
-							hint: fleet ? `you’re ${memberRole(fleet.role)} · ${fleet.name}` : 'yours'
-						}
-					: { tone: null, value: 'None yet', hint: 'create one or join one' })
-		}
-	]);
+										value: 'Sharing',
+										hint: `${shared} of ${SHARE_GROUPS.length} kinds of work`
+									}
+								: { tone: 'idle', value: 'Not sharing', hint: 'your fleets hear nothing' })
+					},
+					{
+						tab: 'gateway',
+						id: 'fleets',
+						tone: null,
+						...(teamFleets.length
+							? {
+									value: `${teamFleets.length} ${teamFleets.length === 1 ? 'fleet' : 'fleets'}`,
+									hint: fleet ? `you’re ${memberRole(fleet.role)} · ${fleet.name}` : 'yours'
+								}
+							: { value: 'No fleets yet', hint: 'create one or join one' })
+					}
+				]
+			: [connection]
+	);
 	const DOT: Record<Tone, string> = {
 		ok: 'bg-success',
 		need: 'animate-pulse bg-gold',
 		trouble: 'bg-danger',
 		idle: 'bg-muted-foreground'
 	};
+	const CHIP: Record<Tone, string> = {
+		ok: 'border-success/35 bg-success/10',
+		need: 'border-gold/55 bg-gold/8',
+		trouble: 'border-danger/40 bg-danger/8',
+		idle: ''
+	};
+
+	// The chart: the link to the gateway, the fleets and what this ship shares.
+	const chartLink = $derived<{ tone: 'ok' | 'need' | 'trouble'; label: string }>(
+		view.state === 'refused'
+			? { tone: 'trouble', label: 'refused' }
+			: view.state === 'unknown'
+				? { tone: 'need', label: 'asking the gateway…' }
+				: {
+						tone: 'ok',
+						label: view.ship?.pairedAt ? `connected · ${ago(view.ship.pairedAt, now)}` : 'connected'
+					}
+	);
+	const chartFleets = $derived(
+		teamFleets.map((f) => {
+			if (f.slug !== fleet?.slug)
+				return { slug: f.slug, name: f.name, sub: `${memberRole(f.role)} · show crew ›` };
+			const others = crew.filter((m) => !m.you && m.ships.length);
+			return {
+				slug: f.slug,
+				name: f.name,
+				sub: `${memberRole(f.role)} · ${others.filter((m) => m.online).length} of ${others.length} online`
+			};
+		})
+	);
+	const chartSharing = $derived(
+		share
+			? {
+					on: share.settings.on,
+					label: share.settings.on ? `sharing · ${shared} of ${SHARE_GROUPS.length}` : 'not sharing'
+				}
+			: null
+	);
+
+	async function otherGateway() {
+		await tick();
+		document.getElementById('fleet-gateway-card')?.scrollIntoView?.({ block: 'start' });
+	}
 </script>
 
 <div class="flex flex-wrap items-end justify-between gap-3">
@@ -231,7 +272,7 @@
 		data-state={stage}
 		><span
 			class="size-2 rounded-full {connected
-				? 'bg-success'
+				? 'animate-pulse bg-success'
 				: stage === 'waiting'
 					? 'animate-pulse bg-gold'
 					: 'bg-muted-foreground'}"
@@ -265,86 +306,220 @@
 {#if note}<p class="mt-3 text-sm text-muted-foreground" role="status">{note}</p>{/if}
 
 <div
-	class="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border bg-card lg:grid-cols-4"
-	data-testid="fleet-band"
+	class="mt-5 grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+	data-testid="fleet-instruments"
 >
-	{#each band as c, i (c.label)}
-		{@const edge = `${i % 2 === 0 ? 'border-r' : ''} ${i < 2 ? 'border-b lg:border-b-0' : ''} ${i < 3 ? 'lg:border-r' : ''}`}
+	<section
+		class="instrument flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
+		aria-labelledby="fleet-chart-title"
+	>
+		<div class="flex flex-wrap items-center gap-3 px-5 pt-4">
+			<h2 class="font-title text-[1.6rem] leading-none" id="fleet-chart-title">
+				Fleet <em class="text-gold">chart</em>
+			</h2>
+			<span class="flex-1"></span>
+			{#if inFleet}
+				<button
+					type="button"
+					class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs {live
+						? 'border-success/35 bg-success/10 text-success'
+						: 'text-muted-foreground'}"
+					title={live ? 'Pause the live events' : 'Resume the live events'}
+					aria-pressed={live}
+					onclick={() => (live = !live)}
+					data-testid="chart-live"
+					><span
+						class="size-1.5 rounded-full {live
+							? 'animate-pulse bg-success'
+							: 'bg-muted-foreground'}"
+						aria-hidden="true"
+					></span>{live ? 'Live' : 'Paused'}</button
+				>
+			{/if}
+		</div>
+		<div class="flex flex-wrap gap-1.5 px-5 pt-2.5" data-testid="fleet-band">
+			{#each chips as c (c.id)}
+				{#if connected}
+					<button
+						type="button"
+						class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs hover:border-gold/50 {c.tone
+							? CHIP[c.tone]
+							: ''} {tab === c.tab ? 'ring-1 ring-gold/40' : ''}"
+						aria-controls="fleet-rail"
+						onclick={() => show(c.tab)}
+						data-testid="band-{c.id}">{@render chip(c)}</button
+					>
+				{:else}
+					<span
+						class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs {c.tone
+							? CHIP[c.tone]
+							: ''}"
+						data-testid="band-{c.id}">{@render chip(c)}</span
+					>
+				{/if}
+			{/each}
+		</div>
+		<div class="flex flex-1 items-center px-3 pt-2 pb-1">
+			<FleetChart
+				{machine}
+				gateway={noGateway ? null : gatewayName}
+				host={host(view.gateway)}
+				{stage}
+				link={chartLink}
+				fleets={chartFleets}
+				showing={inFleet ? (fleet?.slug ?? null) : null}
+				{crew}
+				sharing={chartSharing}
+				{flash}
+				bind:hover
+				onopen={(id) => (open = id)}
+			/>
+		</div>
 		{#if connected}
-			<button
-				type="button"
-				class="flex min-w-0 flex-col gap-1.5 px-4 pt-3.5 pb-3 text-left hover:bg-muted/40 {edge} {tab ===
-				c.tab
-					? 'bg-muted/40 shadow-[inset_0_-2px_0_var(--gold)]'
-					: ''}"
-				aria-controls="fleet-rail"
-				onclick={() => show(c.tab)}
-				data-testid="band-{c.tab === 'gateway' ? c.label.toLowerCase() : c.tab}"
-				>{@render cell(c)}</button
-			>
-		{:else}
 			<div
-				class="flex min-w-0 flex-col gap-1.5 px-4 pt-3.5 pb-3 {edge}"
-				data-testid="band-{c.tab === 'gateway' ? c.label.toLowerCase() : c.tab}"
+				class="flex flex-wrap gap-x-4 gap-y-1.5 px-5 pb-3.5 text-[0.7rem] text-muted-foreground"
+				data-testid="chart-legend"
 			>
-				{@render cell(c)}
+				<span class="inline-flex items-center gap-1.5"
+					><i class="w-5 border-t-2 border-success/70"></i>connected</span
+				>
+				<span class="inline-flex items-center gap-1.5"
+					><i class="w-5 border-t-2 border-dashed border-muted-foreground/60"></i>offline or not
+					connected</span
+				>
+				<span class="inline-flex items-center gap-1.5"
+					><i class="size-1.5 rounded-full bg-success"></i>online</span
+				>
+				<span class="inline-flex items-center gap-1.5"
+					><i class="size-1.5 rounded-full bg-muted-foreground"></i>offline</span
+				>
+				<span class="inline-flex items-center gap-1.5 text-gold"
+					><i class="size-2 rounded-full border border-gold"></i>task moving</span
+				>
+			</div>
+		{:else}
+			<div class="px-5 pb-5">
+				<ConnectStep
+					{view}
+					{gatewayName}
+					{busy}
+					{onact}
+					bind:pasting
+					onother={noGateway ? undefined : otherGateway}
+				/>
 			</div>
 		{/if}
-	{/each}
+	</section>
+
+	<section
+		class="flex min-w-0 flex-col rounded-xl border bg-card"
+		id="fleet-remote"
+		aria-labelledby="fleet-remote-title"
+		data-testid="fleet-remote"
+	>
+		<div class="flex flex-wrap items-center gap-3 px-5 pt-4">
+			<h2 class="font-title text-[1.6rem] leading-none" id="fleet-remote-title">
+				Remote <em class="text-gold">control</em>
+			</h2>
+		</div>
+		<div class="px-5 pt-3.5 pb-5">
+			{#if !connected}
+				<section
+					class="flex items-center gap-3 rounded-xl border border-dashed px-4 py-3"
+					data-testid="remotes-ghost"
+				>
+					<span class="size-2.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true"
+					></span>
+					<span class="min-w-0">
+						<b class="block text-[1.0625rem] font-medium text-foreground/80">Remote control</b>
+						<span class="block text-xs text-muted-foreground"
+							>available once this Mac is connected</span
+						>
+					</span>
+				</section>
+				<div class="mt-4">
+					<RemoteMap gateway={noGateway ? 'Gateway' : gatewayName} {machine} on={false} ghost />
+				</div>
+				<div class="mt-5">
+					{#if noGateway}
+						{@render gives('What the gateway does', [
+							[
+								RadioTower,
+								'Carries remote control',
+								'It relays the connection this Mac opens to it; everything keeps running here.'
+							],
+							[
+								Users,
+								'Holds your fleets and crew',
+								'The fleets you make or join, and the people in them, live on it.'
+							],
+							[Ship, 'Changeable here', 'Switch or add gateways later on this page.']
+						])}
+					{:else if pasting}
+						{@render gives('What happens next', [
+							[
+								null,
+								'Sign in',
+								`With your passkey, in the ${gatewayName} window beside this page.`
+							],
+							[
+								null,
+								'Copy the pairing key',
+								'A new one each time; it works once, for a few minutes.'
+							],
+							[
+								null,
+								'Paste it here',
+								`This Mac connects at once, and ${gatewayName} lists it under your devices.`
+							]
+						])}
+					{:else}
+						{@render gives('What connecting gives this ship', [
+							[
+								AppWindow,
+								'Remote control',
+								'Reach and run this ship from any browser, signed by your passkey. Off until you start it.'
+							],
+							[
+								Users,
+								'Your crew',
+								'The people in your fleets, their ships and what they’re working on, live.'
+							],
+							[
+								Share2,
+								'Sharing',
+								'Your fleets see your tasks, PRs and previews by name and link. Never code or chat.'
+							]
+						])}
+					{/if}
+				</div>
+			{:else}
+				{#if remotesOff}<SwitchedOff feature={remotesOff} fleet={view.fleet?.name ?? null} />{/if}
+				{#if remote && (!remotesOff || remoteOn)}
+					<RemoteAccess view={remote} gateway={gatewayName} onview={(v) => (remoteSeen = v)} />
+				{:else if !remote && relayGateway}
+					<AlreadyRemote gateway={relayGateway} />
+				{:else if !remote}
+					<p class="text-sm text-muted-foreground">Remote control can’t be read here just now.</p>
+				{/if}
+			{/if}
+		</div>
+	</section>
 </div>
 
 {#if !connected}
-	<div class="mt-6 grid items-start gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+	<div class="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
 		<div class="min-w-0">
-			<MembershipMap {machine} gateway={noGateway ? null : gatewayName} {stage} />
-			<div class="mt-5">
-				<ConnectStep {view} {gatewayName} {busy} {onact} bind:pasting />
-			</div>
+			<h2 class="mb-3.5 font-title text-[1.75rem] leading-tight">
+				Your <em class="text-gold">crew</em>
+			</h2>
 			{@render ghost(
-				'People in your fleets, their ships and what they’re working on, live. Connect this Mac and join a fleet first.'
+				'With each ship on the chart above, once this Mac is connected and in a fleet.'
 			)}
 		</div>
-		<div class="min-w-0">
-			{#if noGateway}
-				{@render gives('What the gateway does', [
-					[
-						RadioTower,
-						'Carries remote control',
-						'It relays the connection this Mac opens to it; everything keeps running here.'
-					],
-					[
-						Users,
-						'Holds your fleets and crew',
-						'The fleets you make or join, and the people in them, live on it.'
-					],
-					[Ship, 'Changeable here', 'Switch or add gateways later on this page.']
-				])}
-			{:else if pasting}
-				{@render gives('What happens next', [
-					[null, 'Sign in', `With your passkey, in the ${gatewayName} window beside this page.`],
-					[null, 'Copy the pairing key', 'A new one each time; it works once, for a few minutes.'],
-					[
-						null,
-						'Paste it here',
-						`This Mac connects at once, and ${gatewayName} lists it under your devices.`
-					]
-				])}
-			{:else}
-				{@render gives('What connecting gives this ship', [
-					[
-						RadioTower,
-						'Remote control',
-						'Your phone or another computer opens this Wheelhouse. Off until you start it.'
-					],
-					[
-						Users,
-						'Fleets and crew',
-						'Create a fleet for your team or join one, and see who is in it and what their ships are doing.'
-					]
-				])}
-				<div class="mt-7"><GatewayCard {view} {onchange} /></div>
-			{/if}
-		</div>
+		{#if !noGateway}
+			<div class="min-w-0" id="fleet-gateway-card"><GatewayCard {view} {onchange} /></div>
+		{/if}
 	</div>
 {:else if inFleet && fleet && people}
 	<Members
@@ -356,16 +531,20 @@
 		fleetyard={view.gateway}
 		{now}
 		{rail}
+		bind:live
+		bind:open
+		bind:flash
+		bind:hover
 	/>
 {:else}
-	<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+	<div class="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
 		<div class="min-w-0">
-			<h2 class="mt-2 mb-3.5 font-title text-[1.75rem] leading-tight">
+			<h2 class="mb-3.5 font-title text-[1.75rem] leading-tight">
 				Your <em class="text-gold">crew</em>
 			</h2>
 			{#if !teamFleets.length}
 				<div
-					class="rounded-xl border border-dashed bg-card px-6 py-6 text-center"
+					class="mb-5 rounded-xl border border-dashed bg-card px-6 py-6 text-center"
 					data-testid="fleet-fleets"
 					data-empty="true"
 				>
@@ -378,20 +557,18 @@
 				</div>
 			{/if}
 			{@render ghost(
-				'Once you’re in a fleet: its people, their ships and what they’re working on, live.'
+				'Once you’re in a fleet: its people, their ships and what they’re working on, live, each on the chart above.'
 			)}
 		</div>
 		<div class="min-w-0 lg:sticky lg:top-3">{@render rail(null)}</div>
 	</div>
 {/if}
 
-{#snippet cell(c: Cell)}
-	<span class="mono-label text-[0.625rem]">{c.label}</span>
-	<span class="flex min-w-0 items-center gap-2 text-[0.95rem] font-medium" data-band-value
-		>{#if c.tone}<span class="size-2 shrink-0 rounded-full {DOT[c.tone]}" aria-hidden="true"
-			></span>{/if}<span class="truncate">{c.value}</span></span
+{#snippet chip(c: Chip)}
+	{#if c.tone}<span class="size-1.5 shrink-0 rounded-full {DOT[c.tone]}" aria-hidden="true"
+		></span>{/if}<span class="shrink-0 font-medium" data-band-value>{c.value}</span><span
+		class="truncate text-muted-foreground">{c.hint}</span
 	>
-	<span class="truncate text-xs text-muted-foreground">{c.hint}</span>
 {/snippet}
 
 {#snippet rail(events: Snippet | null)}
@@ -430,21 +607,6 @@
 					<Lock class="size-3.5 shrink-0" aria-hidden="true" />Ship events show once you’re in a
 					fleet.
 				</p>
-			{/if}
-		</div>
-		<div
-			class="px-4 py-4"
-			role="tabpanel"
-			id="fleet-panel-remote"
-			data-testid="fleet-panel-remote"
-			aria-labelledby="fleet-tab-remote"
-			hidden={tab !== 'remote'}
-		>
-			{#if remotesOff}<SwitchedOff feature={remotesOff} fleet={view.fleet?.name ?? null} />{/if}
-			{#if remote && (!remotesOff || remoteOn)}
-				<RemoteAccess view={remote} gateway={gatewayName} onview={(v) => (remoteSeen = v)} />
-			{:else if !remote && relayGateway}
-				<AlreadyRemote gateway={relayGateway} />
 			{/if}
 		</div>
 		<div
@@ -613,25 +775,30 @@
 
 {#snippet ghost(line: string)}
 	<div
-		class="mt-5 flex items-center gap-4 rounded-xl border border-dashed px-5 py-5 text-[0.8rem] text-muted-foreground"
+		class="relative grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3.5 rounded-xl border-[1.5px] border-dashed p-5"
 		data-testid="fleet-crew-placeholder"
 	>
-		<span class="flex shrink-0" aria-hidden="true">
-			{#each [0, 1, 2, 3] as i (i)}
-				<i class="-ml-2 size-8 rounded-full border border-dashed bg-card first:ml-0"></i>
-			{/each}
+		{#each [0, 1, 2, 3] as i (i)}
+			<i class="h-36 rounded-xl border border-dashed opacity-60" aria-hidden="true"></i>
+		{/each}
+		<span class="absolute inset-0 grid place-items-center px-4 text-center">
+			<span class="rounded-xl bg-background px-5 py-3 text-[0.8rem] text-muted-foreground">
+				<b class="block font-title text-2xl font-normal text-foreground/85">Your crew shows here</b
+				>{line}
+			</span>
 		</span>
-		<span><b class="block font-medium text-foreground/80">Your crew shows here</b>{line}</span>
 	</div>
 {/snippet}
 
 {#snippet gives(title: string, items: [typeof Ship | null, string, string][])}
-	<h2 class="mb-3 text-[1.0625rem] font-medium">{title}</h2>
-	<ol class="m-0 list-none divide-y rounded-xl border bg-card p-0">
+	<h3 class="mono-label mb-2.5">{title}</h3>
+	<ol class="m-0 grid list-none gap-2.5 p-0">
 		{#each items as [Icon, head, line], i (head)}
-			<li class="flex gap-3.5 px-4 py-3.5">
-				<span class="mt-0.5 w-4.5 shrink-0 text-center text-muted-foreground" aria-hidden="true"
-					>{#if Icon}<Icon class="size-4.5" />{:else}{i + 1}{/if}</span
+			<li class="flex gap-3 rounded-xl border px-3.5 py-3">
+				<span
+					class="grid size-7.5 shrink-0 place-items-center rounded-full border text-xs text-muted-foreground"
+					aria-hidden="true"
+					>{#if Icon}<Icon class="size-3.5" />{:else}{i + 1}{/if}</span
 				>
 				<span class="min-w-0">
 					<b class="block font-medium">{head}</b>

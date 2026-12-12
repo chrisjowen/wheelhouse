@@ -37,8 +37,9 @@ export const pairingKeyPage = (gateway: string) => `${gateway}/pair`;
 export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet'];
 
 /**
- * The tabs of Fleet's side rail: what members' ships sent, remote control, what this ship
- * shares with its fleets, and the gateway with the fleets this Mac is in. `?tab=` opens one.
+ * The tabs of Fleet's side rail: what members' ships sent, what this ship shares with its
+ * fleets, and the gateway with the fleets this Mac is in. `?tab=` opens one; `remote` brings
+ * Fleet's Remote control card into view.
  */
 export const FLEET_TABS = ['events', 'remote', 'share', 'gateway'] as const;
 export type FleetTab = (typeof FLEET_TABS)[number];
@@ -49,7 +50,7 @@ export const fleetTab = (value: string | null): FleetTab | null =>
 /**
  * Where an address of Fleet's opens, now that Membership, Members and Remote control are one
  * page: Members' (`/fleet/members?fleet=…`, and Fleetyard's way back to it) on that fleet's
- * crew, Remote control's on the rail's Remote tab, any other on Fleet itself. The query is
+ * crew, Remote control's on Fleet's Remote control card, any other on Fleet itself. The query is
  * kept, so a fleet named or Fleetyard's answer still arrives.
  */
 export function fleetPageFor(url: URL): string {

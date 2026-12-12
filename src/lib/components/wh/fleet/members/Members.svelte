@@ -53,7 +53,11 @@
 		gateway,
 		fleetyard,
 		now,
-		rail
+		rail,
+		live = $bindable(true),
+		open = $bindable(null),
+		flash = $bindable(new Set<string>()),
+		hover = $bindable(null)
 	}: {
 		fleet: FleetEntry;
 		/** The captain's team fleets: with more than one, a chip each switches the crew shown. */
@@ -67,6 +71,14 @@
 		now: number;
 		/** Fleet's side rail, given the ship events to show on its Ship events tab. */
 		rail: Snippet<[Snippet]>;
+		/** The live events run (the Fleet chart has the same switch). */
+		live?: boolean;
+		/** The member whose drawer is open (the Fleet chart opens it too). */
+		open?: string | null;
+		/** Members whose ships just reported something, lit for a moment here and on the chart. */
+		flash?: Set<string>;
+		/** The member lit here and on the chart. */
+		hover?: string | null;
 	} = $props();
 
 	const answer = $derived(people.ok ? people.value : null);
@@ -93,10 +105,8 @@
 	const alone = $derived(crew.length === 1);
 	const words = $derived(fleet.name.split(/\s+/));
 
-	let live = $state(true);
 	let inviting = $state(false);
 	let note = $state('');
-	let open = $state<string | null>(null);
 	const member = $derived(open ? (crew.find((m) => m.id === open) ?? null) : null);
 
 	// Back from Fleetyard (`fleetyard=done&action=…` or `fleetyard=cancelled`): say what was done,
@@ -115,7 +125,6 @@
 	// "From their ships": who joined and when, then each change between two answers, newest first.
 	let changes = $state<ShipEvent[]>([]);
 	let fresh = $state(new Set<string>());
-	let flash = $state(new Set<string>());
 	let before: CrewMember[] | null = null;
 	$effect(() => {
 		const next = crew;
@@ -288,7 +297,7 @@
 		{@render count(glance.members, null, 'Members', '')}
 		{@render count(glance.shipsOnline, glance.ships, 'Ships online', 'text-success')}
 		{@render count(glance.tasks, null, 'Tasks moving', '')}
-		{@render count(landed, null, 'Landed today', 'text-success')}
+		{@render count(landed, null, 'Landed today', 'text-gold')}
 	</div>
 
 	<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -311,9 +320,11 @@
 						class="flex flex-col items-center rounded-xl border bg-card px-3.5 pt-5 pb-3.5 text-center transition-colors {m
 							.ships.length && !m.online
 							? 'opacity-70'
-							: ''} {open === m.id || flash.has(m.id) ? 'border-gold/60' : ''}"
+							: ''} {open === m.id || hover === m.id || flash.has(m.id) ? 'border-gold/60' : ''}"
 						data-member={m.id}
 						data-online={m.online}
+						onmouseenter={() => (hover = m.id)}
+						onmouseleave={() => (hover = null)}
 					>
 						<MemberFace name={m.name} online={m.online} />
 						<b class="mt-3 font-semibold">{m.name}{m.you ? ' (you)' : ''}</b>
@@ -331,6 +342,23 @@
 									? ` · Wheelhouse ${line.version}`
 									: ''}{line.more ? ` · +${line.more} more` : ''}{/if}
 						</span>
+						{#if line}
+							<span
+								class="mt-2 flex items-center gap-1.5"
+								title="{m.you ? 'This Mac' : line.name} → {gateway} → {fleet.name}"
+								data-testid="member-route"
+								><i class="size-1.5 rounded-full {m.online ? 'bg-success' : 'bg-muted-foreground'}"
+								></i><i
+									class="w-7 border-t-[1.5px] {m.online
+										? 'border-success/60'
+										: 'border-dashed border-muted-foreground/60'}"
+								></i><i class="size-2 rounded-full border-[1.5px] border-muted-foreground"></i><i
+									class="w-7 border-t-[1.5px] {m.online
+										? 'border-success/60'
+										: 'border-dashed border-muted-foreground/60'}"
+								></i><i class="size-1.5 rounded-full bg-gold"></i></span
+							>
+						{/if}
 						{#if m.current.length}
 							{@const t = m.current.find(moving) ?? m.current[0]}
 							<span
