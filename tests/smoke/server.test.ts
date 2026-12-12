@@ -324,55 +324,28 @@ describe('wheelhouse open', () => {
 		expect(tmux.status).not.toBe(0);
 	});
 
-	it('renders On deck as one list while All hands is on, and as before once it is off', async () => {
-		const token =
-			/sessionToken:"([A-Za-z0-9_-]+)"/.exec(await (await fetch(`${base}/`)).text())?.[1] ?? '';
-		const allHands = (enabled: boolean) =>
-			fetch(`${base}/api/features`, {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					origin: base,
-					'x-wheelhouse-session': token
-				},
-				body: JSON.stringify({ feature: 'allHands', enabled })
-			});
-		expect((await allHands(true)).status).toBe(200);
-		try {
-			const homeHtml = await (await fetch(`${base}/`)).text();
-			const sections = [...homeHtml.matchAll(/data-deck-section="(\w+)"/g)].map((m) => m[1]);
-			expect(sections).toEqual(['needs', 'under', 'landed']);
-			expect(homeHtml).toMatch(
-				/id="deck-head-needs"[^>]*>Needs you(?:<!--[^>]*-->)*<span[^>]*>1<\/span>/
-			);
-			expect(homeHtml).not.toContain('id="rail-tab-under"');
-		} finally {
-			expect((await allHands(false)).status).toBe(200);
-		}
-		const after = await (await fetch(`${base}/`)).text();
-		expect(after).toMatch(/id="rail-tab-under"[^>]*aria-selected="true"/);
-		expect(after).not.toContain('data-deck-section');
-	});
-
-	it('renders the home page with the rail, and the task page', async () => {
+	it('renders the home page with the task rail, its call flagged, and a task focused', async () => {
 		const home = await fetch(`${base}/`);
 		expect(home.status).toBe(200);
 		const homeHtml = await home.text();
 		expect(homeHtml).toContain('aria-label="Firstmate"');
-		// On deck opens on Under way; the ready pull request counts on the Needs you tab.
-		expect(homeHtml).toContain('1 thing needs you.');
-		expect(homeHtml).toMatch(/id="rail-tab-under"[^>]*aria-selected="true"/);
-		expect(homeHtml).toMatch(/>Needs you(?:<!--[^>]*-->)*<span[^>]*>1<\/span>/);
-		const taskPage = await fetch(`${base}/tasks/wh-1`);
-		expect(taskPage.status).toBe(200);
-		const taskHtml = await taskPage.text();
-		expect(taskHtml).toContain('Review evidence');
-		expect(taskHtml).toContain('No screenshots saved');
-		expect(taskHtml).toContain('No live preview reported');
-		// The overview sits to the right of the tabs (above them on a phone, by its CSS order).
-		expect(taskHtml.indexOf('Review evidence')).toBeGreaterThan(
-			taskHtml.indexOf('aria-label="Timeline"')
-		);
+		// The ready pull request waits on the captain: its row is under Needs you, flagged.
+		expect(homeHtml).toContain('data-task-rail');
+		expect(homeHtml).toMatch(/data-rail-section="needs"[\s\S]*data-rail-card="task:wh-1"/);
+		expect(homeHtml).toContain('Merge?');
+		expect(homeHtml).toContain('1 wait on you');
+		// No lane tags and no On deck any more.
+		expect(homeHtml).not.toContain('data-lanes');
+		expect(homeHtml).not.toContain('rail-tab-under');
+		// Focused on the task: its header and the task page's switches over the chat about it.
+		const focused = await (await fetch(`${base}/?task=wh-1`)).text();
+		expect(focused).toContain('data-task-focus="wh-1"');
+		for (const tab of ['firstmate', 'overview', 'timeline', 'chat', 'changes'])
+			expect(focused, tab).toContain(`id="tab-${tab}"`);
+		// A task's page is that focus now, its tab kept.
+		const taskPage = await fetch(`${base}/tasks/wh-1?tab=changes`, { redirect: 'manual' });
+		expect(taskPage.status).toBe(307);
+		expect(taskPage.headers.get('location')).toBe('/?task=wh-1&tab=changes');
 		expect((await fetch(`${base}/api/tasks/nope`)).status).toBe(404);
 	});
 
@@ -384,18 +357,20 @@ describe('wheelhouse open', () => {
 		expect(none.headers.get('location')).toBe('/tasks/nope');
 	});
 
-	it('renders the Harbour’s project cards, and a project’s own page with its work', async () => {
-		// The Harbour is every project's card; the project's card names what waits on you.
-		const board = await fetch(`${base}/harbour`);
-		expect(board.status).toBe(200);
-		const harbourHtml = await board.text();
-		expect(harbourHtml).toContain('data-project="wheelhouse"');
-		expect(harbourHtml).toContain('Pull request #7 is ready for your review.');
-		// The old Projects page and a project-scoped Harbour now open the project's page.
-		const old = await fetch(`${base}/projects`, { redirect: 'manual' });
-		expect(old.headers.get('location')).toBe('/harbour');
-		const scoped = await fetch(`${base}/harbour?project=wheelhouse`, { redirect: 'manual' });
-		expect(scoped.headers.get('location')).toBe('/projects/wheelhouse');
+	it('sends the Harbour and Decisions to the home page, and keeps a project’s own page', async () => {
+		// The Harbour board and the Decisions page are the home page's task rail and chat now.
+		for (const [from, to] of [
+			['/harbour', '/'],
+			['/projects', '/'],
+			['/harbour?project=wheelhouse', '/projects/wheelhouse'],
+			['/inbox', '/'],
+			['/inbox?d=wh-1%3Amerge-pr', '/?decision=wh-1%3Amerge-pr'],
+			['/deck', '/']
+		]) {
+			const r = await fetch(`${base}${from}`, { redirect: 'manual' });
+			expect(r.status, from).toBe(307);
+			expect(r.headers.get('location'), from).toBe(to);
+		}
 		const projectPage = await fetch(`${base}/projects/wheelhouse`);
 		expect(projectPage.status).toBe(200);
 		const projectHtml = await projectPage.text();
@@ -427,15 +402,9 @@ describe('wheelhouse open', () => {
 			]
 		});
 		expect(d.build.checks.available).toBe(false);
-		// The old Conversation tab's link opens the timeline, where the conversation now is.
-		const html = await (await fetch(`${base}/tasks/wh-1?tab=talk`)).text();
-		expect(html).toContain('Keep the old route working until the next release.');
-		expect(html).toContain('id="tab-timeline"');
-		expect(html).not.toContain('id="tab-checks"');
-		expect(html).not.toContain('id="tab-log"');
-		// The overview's way back opens Harbour for the task's project, not the home page.
-		expect(html).toMatch(/href="\/harbour\?project=[^"]+"/);
-		expect(html).not.toMatch(/href="\/\?project=/);
+		// The old Conversation tab's link opens the task focused, on that tab (the timeline, showing the conversation).
+		const talk = await fetch(`${base}/tasks/wh-1?tab=talk`, { redirect: 'manual' });
+		expect(talk.headers.get('location')).toBe('/?task=wh-1&tab=talk');
 		// The reader shows only a doc the task's list names.
 		const doc = await fetch(`${base}/tasks/wh-1/doc?path=${encodeURIComponent('../secret.md')}`);
 		expect(doc.status).toBe(200);
@@ -459,11 +428,6 @@ describe('wheelhouse open', () => {
 				mate: null
 			}
 		});
-		const html = await (await fetch(`${base}/tasks/wh-1`)).text();
-		expect(html.indexOf('make the gateway faster')).toBeGreaterThan(0);
-		expect(html.indexOf('make the gateway faster')).toBeLessThan(
-			html.indexOf('data-stage="queued"')
-		);
 	});
 
 	it('reads a Markdown file Firstmate names, and nothing outside its folders', async () => {
@@ -586,11 +550,6 @@ describe('wheelhouse open', () => {
 		}
 		const slots = await (await fetch(`${base}/api/slots?task=wh-1`)).json();
 		expect(slots.entries.map((e: { slot: string }) => e.slot)).toContain('task.section');
-		const taskHtml = await (await fetch(`${base}/tasks/wh-1`)).text();
-		expect(taskHtml).toContain('data-slot="task.section"');
-		expect(taskHtml.indexOf('data-slot="task.section"')).toBeGreaterThan(
-			taskHtml.indexOf('aria-label="Timeline"')
-		);
 		const card = (await (await fetch(`${base}/api/slots?project=wheelhouse`)).json()).entries.find(
 			(e: { key: string }) => e.key === 'project-links/summary@wheelhouse'
 		);
