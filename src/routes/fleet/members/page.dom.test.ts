@@ -4,13 +4,19 @@ import { DEFAULT_GATEWAY } from '$lib/cloud';
 import type { FleetView } from '$lib/fleet';
 import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult, FleetsView } from '$lib/fleets';
 
-vi.mock('$app/state', () => ({
+const here = vi.hoisted(() => ({
 	page: {
 		data: { sessionToken: 'test-session', features: {} },
-		url: new URL('http://127.0.0.1:4310/fleet/members')
+		url: new URL('http://127.0.0.1:4310/fleet/members'),
+		state: {}
 	}
 }));
-vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
+vi.mock('$app/state', () => here);
+const nav = vi.hoisted(() => ({
+	invalidate: vi.fn(async (_dep: string) => {}),
+	replaceState: vi.fn((_url: URL, _state: unknown) => {})
+}));
+vi.mock('$app/navigation', () => nav);
 
 const { default: Page } = await import('./+page.svelte');
 
@@ -138,6 +144,7 @@ afterEach(() => {
 	app = null;
 	document.body.innerHTML = '';
 	shipsHeard = { events: [], cursor: 10 };
+	here.page.url = new URL('http://127.0.0.1:4310/fleet/members');
 });
 
 function show(role: string | null) {
@@ -190,9 +197,24 @@ describe('Fleet → Members', () => {
 		expect(words('member-drawer')).toContain('Priya Nair');
 		expect(words('member-ships')).toContain('u-2-ship · their computer');
 		expect(words('member-tasks')).toContain('Ship offline');
-		expect(q('member-remove')?.getAttribute('href')).toBe(
-			'https://fleetyard.io/fleets/larkspur/people'
+		// An owner changes Priya's role or removes her on Fleetyard, which brings them back here.
+		const back = encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur');
+		expect(q('member-role')?.getAttribute('href')).toBe(
+			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/role?person=u-2&role=manager&return=${back}`
 		);
+		expect(q('member-remove')?.getAttribute('href')).toBe(
+			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/remove?person=u-2&return=${back}`
+		);
+		expect(q('member-remove')?.getAttribute('target')).toBeNull();
+	});
+
+	it('lets a manager remove a Member but not change roles', async () => {
+		show('admin');
+		document.querySelectorAll<HTMLButtonElement>('[data-testid="member-open"]')[1].click();
+		flushSync();
+		await vi.waitFor(() => expect(q('member-drawer')).not.toBeNull());
+		expect(q('member-role')).toBeNull();
+		expect(q('member-remove')?.getAttribute('href')).toContain('/confirm/remove?person=u-2');
 	});
 
 	it('shows what a member’s ships told the fleet: current tasks, their steps and PRs, live', async () => {
@@ -275,6 +297,46 @@ describe('Fleet → Members', () => {
 		(q('invite-send') as HTMLButtonElement).click();
 		flushSync();
 		expect(words('invite-panel')).toContain('has an invite waiting already');
+		// A manager invites Members only; cancelling an invite is Fleetyard's hand-off page too.
+		expect(q('invite-panel')?.querySelector('[role="radiogroup"]')).toBeNull();
+		expect(q('invite-cancel')?.getAttribute('href')).toBe(
+			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/cancel?invite=i-1&return=${encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur')}`
+		);
+	});
+
+	it('sends an invite through Fleetyard’s passkey confirm', () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		try {
+			show('owner');
+			(q('members-invite') as HTMLButtonElement).click();
+			flushSync();
+			const input = q('invite-to') as HTMLInputElement;
+			input.value = '@octocat';
+			input.dispatchEvent(new Event('input'));
+			(q('invite-panel')?.querySelectorAll('[role="radio"]')[1] as HTMLButtonElement).click();
+			(q('invite-send') as HTMLButtonElement).click();
+			flushSync();
+			expect(assign).toHaveBeenCalledWith(
+				`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/invite?address=%40octocat&role=manager&return=${encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur')}`
+			);
+		} finally {
+			vi.unstubAllGlobals();
+			vi.stubGlobal('fetch', fetchShips);
+		}
+	});
+
+	it('says what Fleetyard did on the way back, and asks again', () => {
+		here.page.url = new URL(
+			'http://127.0.0.1:4310/fleet/members?fleet=larkspur&fleetyard=done&action=invite'
+		);
+		nav.invalidate.mockClear();
+		show('owner');
+		expect(words('members-note')).toContain('Invite sent');
+		expect(nav.invalidate).toHaveBeenCalledWith('fleet:members');
+		expect(String(nav.replaceState.mock.calls.at(-1)?.[0])).toBe(
+			'http://127.0.0.1:4310/fleet/members?fleet=larkspur'
+		);
 	});
 
 	it('shows a member no invites, and says managers do that', () => {
