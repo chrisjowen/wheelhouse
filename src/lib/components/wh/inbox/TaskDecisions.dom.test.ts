@@ -107,7 +107,7 @@ const settle = async () => {
 const badge = () => document.querySelector<HTMLAnchorElement>('a[data-decisions-badge]');
 
 describe("the task page's decisions", () => {
-	it("shows a badge for the task's own questions, snoozed or not, that opens the Decisions page on them", () => {
+	it("shows a badge for the task's own questions, snoozed or not, that focuses the chat on them", () => {
 		inbox.value = view([
 			card(),
 			card({ id: 'other:captain-hold', taskId: 'other' }),
@@ -119,10 +119,10 @@ describe("the task page's decisions", () => {
 		// No copy of a decision on the task page: a badge for its two, merge call included.
 		expect(document.querySelector('article')).toBeNull();
 		expect(badge()!.textContent).toMatch(/2 decisions\s*all waiting on you/);
-		expect(badge()!.getAttribute('href')).toBe('/inbox?task=upload');
+		expect(badge()!.getAttribute('href')).toBe('/?task=upload');
 	});
 
-	it('opens the page on its only question, and says Firstmate has the answer once it is sent', async () => {
+	it('brings its only question into the chat, and says Firstmate has the answer once it is sent', async () => {
 		inbox.value = view([card()]);
 		vi.stubGlobal(
 			'fetch',
@@ -134,7 +134,7 @@ describe("the task page's decisions", () => {
 		);
 		app = mount(TaskDecisions, { target: document.body, props: { task: held } });
 		flushSync();
-		expect(badge()!.getAttribute('href')).toBe('/inbox?task=upload&d=upload%3Acaptain-hold');
+		expect(badge()!.getAttribute('href')).toBe('/?decision=upload%3Acaptain-hold');
 		void inbox.answer(card(), 'approve', null, 'tok');
 		await settle();
 		expect(badge()).toBeNull();

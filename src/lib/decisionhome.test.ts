@@ -117,16 +117,15 @@ describe('the Decisions home', () => {
 		]);
 	});
 
-	it('reads a link to a task’s page as its slide-out, and links to the Decisions page on some', () => {
+	it('reads a link to a task’s page, and links decisions to the chat where they are answered', () => {
 		const u = (p: string) => new URL(p, 'http://wh.test');
 		expect(taskLink(u('/tasks/share%40mate-1'))).toEqual({ id: 'share@mate-1', tab: null });
 		expect(taskLink(u('/tasks/chart?tab=talk'))).toEqual({ id: 'chart', tab: 'talk' });
 		expect(taskLink(u('/tasks/chart/doc?path=x.md'))).toBeNull();
 		expect(taskLink(u('/tasks'))).toBeNull();
-		expect(cardHref('upload:captain-hold')).toBe('/inbox?d=upload%3Acaptain-hold');
-		expect(decisionsHref({ taskId: 'share@mate-1' }, 'a:b')).toBe(
-			'/inbox?task=share%40mate-1&d=a%3Ab'
-		);
-		expect(decisionsHref({ projectId: null })).toBe('/inbox');
+		expect(cardHref('upload:captain-hold')).toBe('/?decision=upload%3Acaptain-hold');
+		expect(decisionsHref({ taskId: 'share@mate-1' }, 'a:b')).toBe('/?decision=a%3Ab');
+		expect(decisionsHref({ taskId: 'share@mate-1' })).toBe('/?task=share%40mate-1');
+		expect(decisionsHref({ projectId: null })).toBe('/');
 	});
 });

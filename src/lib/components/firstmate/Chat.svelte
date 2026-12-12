@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mateName } from '$lib/client/matenames.svelte';
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import {
 		ArrowDown,
@@ -12,7 +12,6 @@
 		CircleCheck,
 		CircleX,
 		Eraser,
-		Hand,
 		KeyRound,
 		LoaderCircle,
 		Maximize2,
@@ -106,8 +105,6 @@
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
-	import { calls } from '$lib/client/calls.svelte';
-	import { escalated } from '$lib/inbox';
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
 	import ChatPreview from './ChatPreview.svelte';
@@ -129,7 +126,6 @@
 	import Terminal from './Terminal.svelte';
 	import TerminalNotice from './TerminalNotice.svelte';
 	import ThreadTag from './ThreadTag.svelte';
-	import Lanes, { type Lane, type LaneTask } from './Lanes.svelte';
 	import VaultAdd from './VaultAdd.svelte';
 
 	/**
@@ -155,17 +151,17 @@
 	 * decision-form block shows that form under its words, answered with a chat
 	 * message naming what the captain decided (lib/chat/forms.ts).
 	 *
-	 * A call waiting on the captain is drawn in full in one place only, On
-	 * deck: here it is a pointer line ("Asked you: … With you ›") that brings
-	 * it into view there, unless the captain brought it into the chat (Chat
-	 * about this, or talking about it here), or Firstmate asked it here with
-	 * its own options.
+	 * A call waiting on the captain is drawn in full where it was asked, and
+	 * answered there: the chat is its one full copy.
 	 *
 	 * Every message and card is tagged with its thread, a project or a topic
-	 * (lib/chat/topics.ts), and the tag moves it to another. Picking a thread
-	 * in the header's project switcher reads the chat one thread at a time: the
-	 * others are left out, or folded to a line per run, and what the captain
-	 * sends from there is sent in that thread. The chat's threads, with their
+	 * (lib/chat/topics.ts), and its task, and the tag moves it to another.
+	 * Focusing on a task (`focusTask`, from the home page's task rail) reads
+	 * the chat about that task alone, with `focusHeader` (the task and its
+	 * switches) over it and `cover` (another of its switches) in place of the
+	 * conversation while one is picked; what the captain sends from there goes
+	 * with the task. Picking a thread in the header's project switcher reads the
+	 * chat one thread at a time the same way. The chat's threads, with their
 	 * counts, are offered there (lib/client/chatthreads.svelte.ts).
 	 *
 	 * The chat runs on past Firstmate's restarts: scrolling to the top reads
@@ -185,7 +181,13 @@
 		tasks = [],
 		projects = [],
 		thread = null,
-		onPickThread
+		onPickThread,
+		focusTask = null,
+		onFocusTask,
+		focusTitle = null,
+		focusHeader,
+		cover,
+		covered = false
 	}: {
 		token: string;
 		railOpen: boolean;
@@ -207,6 +209,17 @@
 		thread?: string | null;
 		/** Picks the thread to read; without it the chat keeps the choice itself. */
 		onPickThread?: (topic: string | null) => void;
+		/** The task the conversation is focused on, or null for all of it. */
+		focusTask?: string | null;
+		/** Focuses the conversation on a task (a tag's task), or on all of it. */
+		onFocusTask?: (task: string | null) => void;
+		/** What a phone's bar names while focused: the task's title. */
+		focusTitle?: string | null;
+		/** Drawn over the conversation while focused: the task and its switches. */
+		focusHeader?: Snippet;
+		/** Another of the task's switches, kept drawn while focused, shown in place of the conversation while `covered`. */
+		cover?: Snippet;
+		covered?: boolean;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -408,24 +421,40 @@
 		aliases.load();
 	});
 	let ownThread = $state<string | null>(null);
-	const current = $derived(onPickThread ? thread : ownThread);
+	/** The task read, when the conversation is focused on one: every message about it, whatever its thread. */
+	const currentTask = $derived(focusTask);
+	const focusProject = $derived(
+		focusTask ? (tasks.find((t) => t.id === focusTask)?.projectId ?? null) : null
+	);
+	const current = $derived(
+		focusTask
+			? focusProject && focusProject !== 'unassigned'
+				? focusProject
+				: UNSORTED
+			: onPickThread
+				? thread
+				: ownThread
+	);
 	const pickThread = (topic: string | null) => {
+		if (focusTask) onFocusTask?.(null);
 		if (onPickThread) onPickThread(topic);
 		else ownThread = topic;
 	};
-	// Lanes: one per thread over the chat, each with its tasks.
 	$effect(() => {
 		chatSeen.load();
 		pins.load();
 	});
-	/** The task a lane is narrowed to ('-' for its messages about no task), kept with its lane. */
-	let taskFilter = $state<{ topic: string; task: string } | null>(null);
-	const currentTask = $derived(taskFilter && taskFilter.topic === current ? taskFilter.task : null);
-	/** A tag's name shows its thread, and its task. */
+	/** A tag's name focuses on its task, when the fleet has it; else it reads its thread. */
 	function showThread(topic: string, task: string | null) {
-		taskFilter = task ? { topic, task } : null;
-		if (topic !== current) pickThread(topic);
+		if (task && task !== '-' && onFocusTask && tasks.some((t) => t.id === task)) {
+			onFocusTask(task);
+			return;
+		}
+		if (topic !== current || focusTask) pickThread(topic);
 	}
+	/** Whether a tag is in what is read: the focused task's, else the thread's. */
+	const inRead = (t: Pick<Tag, 'topic' | 'task'>) =>
+		currentTask ? (t.task ?? '-') === currentTask : t.topic === current;
 	/**
 	 * A task's name as a tag shows it: its title up to a colon or a bracket, else its id
 	 * (a second mate's own question is tagged with the second mate: its display name).
@@ -524,7 +553,9 @@
 		return out;
 	});
 	const topicsOf = $derived(new Map(entries.map((e) => [e.key, e.topics])));
-	const threadsOf = $derived(new Map(entries.map((e) => [e.key, e.threads.map(threadKey)])));
+	const tasksOf = $derived(
+		new Map(entries.map((e) => [e.key, e.threads.map((t) => t.task ?? '-')]))
+	);
 	const rows = $derived(threadRows(entries, current));
 	// Offered in the header's project switcher while the chat is open.
 	$effect(() => {
@@ -540,97 +571,20 @@
 	$effect(() => () => {
 		chatThreads.rows = [];
 	});
-	/** Whether a thread's message came in after the captain last read its lane, or its task. */
-	const isNew = (e: (typeof entries)[number], t: Tag) =>
-		!e.mine &&
-		!!e.at &&
-		Date.parse(e.at) > Math.max(chatSeen.after(t.topic), chatSeen.after(threadKey(t)));
-	/** The lanes: pinned projects first, then the rest by name, Unsorted last. */
-	const lanes = $derived.by((): Lane[] => {
-		// Rebuilt on each run, never kept: a plain Map.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const unread = new Map<string, number>();
-		for (const e of entries)
-			for (const topic of e.topics)
-				if (e.threads.some((t) => t.topic === topic && isNew(e, t)))
-					unread.set(topic, (unread.get(topic) ?? 0) + 1);
-		const pinned = (topic: string) => {
-			const i = pins.ids.indexOf(topic);
-			return i < 0 ? Infinity : i;
-		};
-		return rows
-			.map((r) => ({
-				topic: r.topic,
-				name: threadName(r.topic),
-				hue: threadHue(r.topic),
-				unread: unread.get(r.topic) ?? 0,
-				needs: r.needs
-			}))
-			.sort(
-				(a, b) =>
-					Number(a.topic === UNSORTED) - Number(b.topic === UNSORTED) ||
-					pinned(a.topic) - pinned(b.topic) ||
-					a.name.localeCompare(b.name)
-			);
-	});
-	/** The tasks of the lane being read, newest first, then its messages about no task. */
-	const laneTasks = $derived.by((): LaneTask[] => {
-		if (!current) return [];
-		// Rebuilt on each run, never kept: a plain Map.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const found = new Map<string, LaneTask & { last: number }>();
-		entries.forEach((e, i) => {
-			for (const t of e.threads) {
-				if (t.topic !== current) continue;
-				const task = t.task ?? '-';
-				const row = found.get(task) ?? { task, name: taskName(task), unread: 0, last: 0 };
-				if (isNew(e, t)) row.unread++;
-				row.last = i;
-				found.set(task, row);
-			}
-		});
-		if (![...found.keys()].some((k) => k !== '-')) return [];
-		return [...found.values()]
-			.sort((a, b) => Number(a.task === '-') - Number(b.task === '-') || b.last - a.last)
-			.map(({ task, name, unread }) => ({ task, name, unread }));
-	});
-	const allUnread = $derived(entries.filter((e) => e.threads.some((t) => isNew(e, t))).length);
-	/** A phone's sheet of lanes, opened from the lane named in the chat's bar. */
-	let lanesSheet = $state(false);
-	let swipeFrom: number | null = null;
-	let swiped = false;
-	/** The lane the chat's bar names on a phone, its task, and how many new messages wait in the others. */
-	const laneTitle = $derived.by(() => {
-		const lane = lanes.find((l) => l.topic === current);
-		const elsewhere = lanes.reduce((n, l) => n + (l.topic === current ? 0 : l.unread), 0);
-		return {
-			name: lane ? lane.name : current ? threadName(current) : 'All threads',
-			hue: lane ? lane.hue : null,
-			task: currentTask ? taskName(currentTask) : null,
-			sub: current ? 'Firstmate · every task' : 'Firstmate · every lane',
-			elsewhere
-		};
-	});
-	/** The next (1) or previous (-1) lane, All first, as a swipe across the chat's bar goes. */
-	function stepLane(dir: 1 | -1) {
-		const order = [null, ...lanes.map((l) => l.topic)];
-		const at = Math.max(0, order.indexOf(current));
-		const next = order[(at + dir + order.length) % order.length];
-		taskFilter = null;
-		pickThread(next);
-	}
-	// Reading a lane (or one of its tasks) reads what is in it so far.
+	/** What a phone's bar names: the task focused on, the thread read, or everything. */
+	const barTitle = $derived(
+		focusTask
+			? { name: focusTitle ?? focusTask, sub: 'Focused on this task' }
+			: current
+				? { name: threadName(current), sub: 'Firstmate · one thread' }
+				: { name: 'All conversation', sub: 'Firstmate · every task' }
+	);
+	// Reading a thread (or a task) reads what is in it so far.
 	$effect(() => {
 		if (!current) return;
 		let latest = 0;
 		for (const e of entries)
-			if (
-				e.at &&
-				e.threads.some(
-					(t) => t.topic === current && (!currentTask || (t.task ?? '-') === currentTask)
-				)
-			)
-				latest = Math.max(latest, Date.parse(e.at));
+			if (e.at && e.threads.some(inRead)) latest = Math.max(latest, Date.parse(e.at));
 		const key = currentTask ? `${current}/${currentTask}` : current;
 		if (latest) untrack(() => chatSeen.read(key, latest));
 	});
@@ -647,24 +601,11 @@
 		];
 		return topics.map((topic) => ({ topic, name: threadName(topic), hue: threadHue(topic) }));
 	});
-	/**
-	 * A call waiting on the captain is a pointer here, to its one full copy On deck,
-	 * unless they brought it into the chat (from Decisions, or by talking about it).
-	 */
-	const pointed = (d: Decision) =>
-		!!d.card &&
-		!d.answer &&
-		escalated(d.card) &&
-		!d.card.following &&
-		!opened.has(d.head.cardId) &&
-		!discussed.byCard.get(d.head.cardId)?.messages.length &&
-		!asking.get(d.head.cardId)?.length;
-	/** How an entry shows while a thread is read: in full, or not at all. */
+	/** How an entry shows while a thread or a task is read: in full, or not at all. */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!current || !topics) return 'show';
-		if (currentTask)
-			return threadsOf.get(key)?.includes(`${current}/${currentTask}`) ? 'show' : 'hide';
+		if (currentTask) return tasksOf.get(key)?.includes(currentTask) ? 'show' : 'hide';
 		return topics.includes(current) ? 'show' : 'hide';
 	}
 	/** The thread a message ends in, for whether the next one needs its own tag. */
@@ -700,10 +641,7 @@
 		for (const p of it.parts) {
 			if (p.kind !== 'text') continue;
 			const every = tagged.parts.get(p.id) ?? [];
-			const inCurrent = (x: TaggedSection) =>
-				!x.intro &&
-				x.tag.topic === current &&
-				(!currentTask || (x.tag.task ?? '-') === currentTask);
+			const inCurrent = (x: TaggedSection) => !x.intro && inRead(x.tag);
 			// A reply with a form shows whole: in a thread as one bubble under it, else in its tagged sections without the form.
 			const asked = forms.get(p.id);
 			const words = asked && parseMarkers(asked.words);
@@ -1114,12 +1052,12 @@
 		replyTo = { who, snippet };
 		replyTag = tagged.users.get(key) ?? tagged.parts.get(key)?.find((s) => !s.intro)?.tag ?? null;
 	}
-	/** How long the last message's thread carries on to the next one sent without a thread (lanes). */
+	/** How long the last message's thread carries on to the next one sent without a thread. */
 	const CARRY_MS = 15 * 60_000;
 	/**
 	 * Where the next message goes, as the box says: the thread of the message
-	 * being replied to, else the thread (and, with lanes, the task) being read;
-	 * with lanes, else the thread of the last message while it is fresh.
+	 * being replied to, else the task focused on or the thread being read, else
+	 * the thread of the last message while it is fresh.
 	 */
 	const sendTarget = $derived.by(() => {
 		const option = (t: Pick<Tag, 'topic' | 'task'>, why: string | null) => ({
@@ -1132,8 +1070,13 @@
 		});
 		if (replyTo && replyTag && replyTag.topic !== UNSORTED)
 			return option(replyTag, 'from the message you’re replying to');
+		if (currentTask)
+			return option(
+				{ topic: current ?? UNSORTED, task: currentTask },
+				'the task you’re focused on'
+			);
 		if (current && current !== UNSORTED)
-			return option({ topic: current, task: currentTask ?? undefined }, 'the lane you’re reading');
+			return option({ topic: current }, 'the thread you’re reading');
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);
@@ -1361,31 +1304,9 @@
 		<span class="msg-gutter" aria-hidden="true"></span>
 		<div class="min-w-0 flex-1">
 			<div class="msg-tagline">{@render tagOf(decisionTag(d), `decision:${d.head.cardId}`)}</div>
-			{#if pointed(d)}
-				{@render pointer(d.head.cardId, d.head.question)}
-			{:else}
-				{@render decisionCard(d, null)}
-			{/if}
+			{@render decisionCard(d, null)}
 		</div>
 	</div>
-{/snippet}
-
-<!-- A call waiting on the captain: its one full copy is On deck's; this points there. -->
-{#snippet pointer(id: string, question: string)}
-	<p
-		class="flex max-w-[min(100%,40rem)] items-start gap-2 text-sm text-muted-foreground"
-		data-call-pointer={id}
-	>
-		<Hand class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-		<span class="min-w-0">Asked you: <span class="text-foreground">{question}</span></span>
-		<button
-			type="button"
-			class="-my-1 ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-gold hover:bg-muted max-md:min-h-11"
-			title="Show it in On deck, where you answer it"
-			onclick={() => calls.bringForward(id)}
-			data-with-you>With you<ChevronRight class="size-3.5" aria-hidden="true" /></button
-		>
-	</p>
 {/snippet}
 
 {#snippet decisionEntry(d: Decision)}
@@ -1495,47 +1416,35 @@
 		>
 			<MenuButton />
 			<NotificationsBell />
-			<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
+			<!-- A phone's one bar: what is read (a task focused on, or all of it), which opens the tasks. -->
 			<button
 				type="button"
-				class="lane-title md:hidden"
+				class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left md:hidden"
 				aria-haspopup="dialog"
-				aria-label="Lane: {laneTitle.name}{laneTitle.task
-					? ` › ${laneTitle.task}`
-					: ''}. Choose a lane"
-				onclick={() => {
-					if (swiped) swiped = false;
-					else lanesSheet = true;
-				}}
-				onpointerdown={(e) => (swipeFrom = e.clientX)}
-				onpointerup={(e) => {
-					if (swipeFrom === null) return;
-					const dx = e.clientX - swipeFrom;
-					swipeFrom = null;
-					if (Math.abs(dx) > 48) {
-						swiped = true;
-						stepLane(dx < 0 ? 1 : -1);
-					}
-				}}
-				onpointercancel={() => (swipeFrom = null)}
-				><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
-				></span><span class="flex min-w-0 flex-col items-start leading-tight"
-					><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
+				aria-label="Reading: {barTitle.name}. Choose a task"
+				data-phone-tasks
+				onclick={onToggleRail}
+				><span class="flex min-w-0 flex-col items-start leading-tight"
+					><span class="max-w-full truncate text-[1.05rem] font-bold">{barTitle.name}</span><span
 						class="max-w-full truncate text-xs font-normal text-muted-foreground"
-						>{laneTitle.task ?? laneTitle.sub}</span
+						>{barTitle.sub}</span
 					></span
-				>{#if laneTitle.elsewhere}<span
-						class="lane-count"
-						aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
-					>{/if}<ChevronDown
+				><ChevronDown
 					class="size-4 shrink-0 text-muted-foreground"
 					aria-hidden="true"
-				/></button
+				/>{#if waiting}<span
+						class="size-2 shrink-0 rounded-full bg-gold"
+						aria-label="{waiting} waiting on you"
+					></span>{/if}</button
 			>
 			<span class="min-w-0 truncate text-[1.08rem] font-bold max-md:hidden">Firstmate</span>
-			{#if chat.title}<span class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline"
-					>{chat.title}</span
-				>{/if}
+			<span class="hidden truncate text-[1.02rem] text-foreground/80 md:inline"
+				>{focusTask
+					? 'About this task only'
+					: current
+						? `${threadName(current)} only`
+						: 'The whole conversation · every task'}</span
+			>
 			<span class="ml-auto" aria-hidden="true"></span>
 			<span
 				class="hidden h-8.5 shrink-0 items-center gap-2 rounded-full md:flex {status.label ===
@@ -1594,18 +1503,18 @@
 				<button
 					class="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
 					aria-label={railSide === 'left'
-						? 'Move On deck to the right'
-						: 'Move On deck to the left'}
-					title={railSide === 'left' ? 'Move On deck to the right' : 'Move On deck to the left'}
+						? 'Move the tasks to the right'
+						: 'Move the tasks to the left'}
+					title={railSide === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
 					onclick={onSwapRail}
 				>
 					<ArrowLeftRight class="size-4" />
 				</button>
 			{/if}
-			<!-- Phones have On deck as its own page instead, in the menu. -->
+			<!-- A phone opens the tasks from the bar's title instead. -->
 			<button
 				class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
-				aria-label={railOpen ? 'Hide tasks and decisions' : 'Show tasks and decisions'}
+				aria-label={railOpen ? 'Hide the tasks' : 'Show the tasks'}
 				aria-pressed={railOpen}
 				onclick={onToggleRail}
 			>
@@ -1628,21 +1537,16 @@
 		/>
 	{/if}
 
-	<Lanes
-		bind:sheet={lanesSheet}
-		{lanes}
-		{current}
-		onPick={(topic) => {
-			taskFilter = null;
-			pickThread(topic);
-		}}
-		tasks={laneTasks}
-		{currentTask}
-		onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
-		{allUnread}
-	/>
+	{#if focusTask && focusHeader}{@render focusHeader()}{/if}
 
-	<div class="relative min-h-0 flex-1">
+	{#if focusTask && cover}
+		<!-- Another of the task's switches, in place of the conversation; both are kept for coming back. -->
+		<div class="relative min-h-0 flex-1 bg-card" hidden={!covered} data-focus-cover>
+			{@render cover()}
+		</div>
+	{/if}
+
+	<div class="relative min-h-0 flex-1" hidden={!!(focusTask && covered)}>
 		<div
 			bind:this={scroller}
 			onscroll={() => {
@@ -2057,7 +1961,7 @@
 												<ChatPreview preview={pv} {now} />
 											{:else}
 												{@const ptag = previewTag(pv.task.id, pv.task.projectId)}
-												{#if !current || ptag.topic === current}
+												{#if !current || inRead(ptag)}
 													<div class="flex flex-col gap-1">
 														<div class="msg-tagline">
 															{@render tagOf(ptag, `preview:${pv.task.id}`)}
@@ -2243,7 +2147,7 @@
 		{/if}
 	</div>
 
-	<div class="bg-panel px-4 pb-4 sm:px-6 lg:px-10">
+	<div class="bg-panel px-4 pb-4 sm:px-6 lg:px-10" hidden={!!(focusTask && covered)}>
 		{#if vaultNotice}
 			<p
 				class="mb-2 flex items-start gap-2 rounded-md border border-success/40 bg-success/5 px-3 py-2 text-sm"

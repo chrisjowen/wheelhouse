@@ -58,7 +58,15 @@
 	import PhoneFold from '$lib/components/wh/PhoneFold.svelte';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { reviewSurface } from '$lib/client/reviewsurface';
-	import { DEFAULT_TAB, MERGED_TABS, pickTab, prState, taskTabs, TIMELINE } from '$lib/taskpage';
+	import {
+		DEFAULT_TAB,
+		MERGED_TABS,
+		pickTab,
+		prState,
+		taskTabs,
+		TIMELINE,
+		type TaskTab
+	} from '$lib/taskpage';
 	import { followPage, type Follower } from '$lib/follow';
 	import { onDestroy, tick, type Snippet } from 'svelte';
 	import type {
@@ -94,15 +102,21 @@
 	 * draws only the tabs, inside something else that scrolls (`scroller`, the
 	 * task slide-out on deck, which shows its own overview above), keeping the
 	 * chosen tab out of the address. `ondetail` hears each read of the evidence.
+	 * `bare` (the home page's focus on a task) draws no tab row either: what is
+	 * around it draws the switches from `ontabs`, picks one with `tab` and hears
+	 * a pick made inside (`ontab`); the overview is a tab of its own there.
 	 */
 	let {
 		id,
 		seed,
 		embedded = false,
+		bare = false,
 		tab: linkedTab = null,
 		onfullpreview,
 		scroller = null,
-		ondetail
+		ondetail,
+		ontabs,
+		ontab
 	}: {
 		id: string;
 		seed: TaskSeed;
@@ -113,8 +127,16 @@
 		onfullpreview?: () => void;
 		scroller?: HTMLElement | null;
 		ondetail?: (detail: TaskDetail | null) => void;
+		/** Bare: no tab row, the overview a tab, and the tab picked by what is around it. */
+		bare?: boolean;
+		/** Bare: the tabs, as they change, for the switches drawn around it. */
+		ontabs?: (tabs: TaskTab[]) => void;
+		/** Bare: a tab picked from inside (the timeline's way to the changes, say). */
+		ontab?: (tab: string) => void;
 	} = $props();
 
+	/** Bare, the overview's own tab. */
+	const OVERVIEW = 'overview';
 	/** Below Tailwind's `md`: a phone, where the overview stacks above the tabs. */
 	const PHONE = '(max-width: 767.98px)';
 
@@ -254,7 +276,7 @@
 	// A crew discussion open on the task: the Chat tab is live while there is one, read-only otherwise.
 	const crewDiscussion = $derived(currentCrew()?.discussions.find((d) => d.taskId === id) ?? null);
 	// Counted once the evidence is in.
-	const tabs = $derived(
+	const pageTabs = $derived(
 		task
 			? taskTabs({
 					preview: !!task.preview,
@@ -265,13 +287,30 @@
 				})
 			: []
 	);
+	// Bare, the overview is a tab of its own, and the worker's conversation reads as the crew's
+	// (the Firstmate chat is the switch beside these).
+	const tabs = $derived(
+		bare && task
+			? [
+					{ id: OVERVIEW, label: 'Overview' },
+					...pageTabs.map((t) => (t.id === 'chat' ? { ...t, label: 'Crew' } : t))
+				]
+			: pageTabs
+	);
+	$effect(() => ontabs?.(tabs));
 	// The chosen tab and full-screen preview are per task, and kept in the URL
 	// (`?tab=`, `&full=1`) so a link or a reload opens the same view.
 	let chosen = $state<{ id: string; tab: string; full: boolean } | null>(null);
 	// Embedded, the address belongs to the page around it.
 	const asked = (key: string) =>
 		embedded ? (key === 'tab' ? linkedTab : null) : page.url.searchParams.get(key);
-	const want = $derived(chosen?.id === id ? chosen : { tab: asked('tab'), full: false });
+	const want = $derived(
+		bare
+			? { tab: linkedTab, full: chosen?.id === id && chosen.full }
+			: chosen?.id === id
+				? chosen
+				: { tab: asked('tab'), full: false }
+	);
 	const active = $derived(pickTab(want.tab, tabs));
 	// A link to a tab now part of the Timeline: the conversation's opens it showing only the
 	// conversation, the checks' at the Checks section.
@@ -310,7 +349,7 @@
 	});
 	onDestroy(() => following?.stop());
 	const full = $derived(
-		!!task?.preview && (chosen?.id === id ? chosen.full : asked('full') === '1')
+		!!task?.preview && (chosen?.id === id ? chosen.full : !bare && asked('full') === '1')
 	);
 
 	// The full-screen preview grows out of what opened it: the overview's button or the embedded page.
@@ -324,7 +363,8 @@
 
 	function show(tab: string, fullScreen = false) {
 		chosen = { id, tab, full: fullScreen };
-		if (embedded) return;
+		if (bare && tab !== active) ontab?.(tab);
+		if (embedded || bare) return;
 		const url = new URL(page.url);
 		if (tab === DEFAULT_TAB) url.searchParams.delete('tab');
 		else url.searchParams.set('tab', tab);
@@ -1033,7 +1073,9 @@
 					: 'scroll-mt-15 max-lg:rounded-lg max-lg:border max-lg:border-hair lg:min-h-[calc(100dvh-3.75rem)]'}"
 			>
 				<div
-					class="sticky z-20 border-b bg-card {embedded ? 'top-0' : 'top-15 max-lg:rounded-t-lg'}"
+					class="sticky z-20 border-b bg-card {embedded
+						? 'top-0'
+						: 'top-15 max-lg:rounded-t-lg'} {bare ? 'hidden' : ''}"
 				>
 					<div
 						class="no-scrollbar flex h-11 items-center gap-1 overflow-x-auto px-3 sm:px-5 {moreTabs
@@ -1127,12 +1169,29 @@
 									</div>
 								{/if}
 							</div>
+						{:else if tab.id === OVERVIEW}
+							<div class="max-w-3xl" data-task-overview>
+								<TaskOverview
+									{task}
+									{detail}
+									consoleSample={consoleSample?.id === task.id ? consoleSample.sample : null}
+									onpreview={(from) => openPreview(from)}
+									ontime={revealTime}
+								/>
+								{#if hasTime(task, detail)}
+									<div class="mt-6 border-t pt-5" bind:this={timeTop} data-time>
+										{@render timePanel(task, detail)}
+									</div>
+								{/if}
+							</div>
 						{:else if tab.id === 'chat'}
 							<!-- Its own height, so the message box stays in view under the conversation. -->
 							<div
-								class="flex min-h-[30rem] flex-col {embedded
-									? 'h-[calc(100dvh-8rem)]'
-									: 'h-[calc(100dvh-7rem)]'}"
+								class="flex min-h-[30rem] flex-col {bare
+									? 'h-[calc(100dvh-19rem)]'
+									: embedded
+										? 'h-[calc(100dvh-8rem)]'
+										: 'h-[calc(100dvh-7rem)]'}"
 							>
 								<Discussion
 									taskId={task.id}

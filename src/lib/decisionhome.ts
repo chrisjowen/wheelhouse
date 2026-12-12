@@ -153,13 +153,12 @@ export function taskLink(url: URL): { id: string; tab: string | null } | null {
 	return id ? { id, tab: url.searchParams.get('tab') } : null;
 }
 
-/** The Decisions page on the filter's decisions, opened on one when given. */
+/**
+ * Where the filter's decisions are answered: the Firstmate chat, with one
+ * brought into view when given, else focused on the filter's task.
+ */
 export function decisionsHref(f: DecisionFilter = {}, cardId: string | null = null): string {
-	const q = new URLSearchParams();
-	if (f.taskId) q.set('task', f.taskId);
-	if (f.projectId) q.set('project', f.projectId);
-	if (f.kind) q.set('type', f.kind);
-	if (cardId) q.set('d', cardId);
-	const s = q.toString();
-	return s ? `/inbox?${s}` : '/inbox';
+	if (cardId) return `/?decision=${encodeURIComponent(cardId)}`;
+	if (f.taskId) return `/?task=${encodeURIComponent(f.taskId)}`;
+	return '/';
 }

@@ -11,9 +11,9 @@ import { taskSummary } from '../../../../tests/helpers/task-summary';
 
 /*
  * Synthetic chat and inbox: decisions shown in the conversation at the time
- * they were asked (a call waiting on the captain as a pointer to On deck,
- * unless they brought it into the chat), answered there and discussed in a
- * thread under the card, and a task's live preview under the reply about it.
+ * they were asked (a call waiting on the captain in full: the chat is its one
+ * copy), answered there and discussed in a thread under the card, and a task's
+ * live preview under the reply about it.
  */
 
 const state = vi.hoisted(() => ({ page: { data: {} as Record<string, unknown> } }));
@@ -170,16 +170,10 @@ const BASE = [
 	done('d2', '21')
 ];
 
-/** The chat's rows in order: a message's words, a decision card's id, or a pointer to a call. */
+/** The chat's rows in order: a message's words, or a decision card's id. */
 const rows = () =>
-	[
-		...document.querySelectorAll<HTMLElement>(
-			'[data-bubble], [data-chat-decision], [data-call-pointer]'
-		)
-	].map((el) =>
-		el.dataset.callPointer
-			? `pointer:${el.dataset.callPointer}`
-			: (el.dataset.chatDecision ?? el.textContent?.trim())
+	[...document.querySelectorAll<HTMLElement>('[data-bubble], [data-chat-decision]')].map(
+		(el) => el.dataset.chatDecision ?? el.textContent?.trim()
 	);
 const decision = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-chat-decision="${CSS.escape(id)}"]`)!;
@@ -189,41 +183,26 @@ const button = (root: ParentNode, text: string) =>
 	)!;
 
 describe('decisions in the chat', () => {
-	it('points to a call waiting on the captain at the time it was asked, and folds an answered one', () => {
+	it('draws a call waiting on the captain in full where it was asked, and folds an answered one', () => {
 		start(BASE);
 		expect(rows()).toEqual([
 			'Morning.',
 			'Morning, Captain.',
 			'answer:inbox-backups',
-			'pointer:lumen-pricing:layout',
+			'lumen-pricing:layout',
 			'Thanks.',
 			'Understood.'
 		]);
-		// Its one full copy is On deck's: With you brings it into view there.
-		const pointer = document.querySelector<HTMLElement>('[data-call-pointer]')!;
-		expect(pointer.textContent).toMatch(/Asked you: Ship the three-tier pricing layout\?/);
-		pointer.querySelector<HTMLButtonElement>('[data-with-you]')!.click();
-		expect(calls.jump).toBe('lumen-pricing:layout');
-		const folded = decision('answer:inbox-backups');
-		expect(folded.textContent).toMatch(/You decided\s+Go ahead/);
-		expect(folded.textContent).toMatch(/Keep the old bucket read-only for a month\./);
-		expect(folded.textContent).toMatch(/Firstmate has it and passes it on/);
-	});
-
-	it('shows a call in full where the captain brought it into the chat', () => {
-		broughtIn();
-		start(BASE);
-		expect(rows()).toContain('lumen-pricing:layout');
+		// No pointer elsewhere: the chat is its one full copy, answered here.
+		expect(document.querySelector('[data-call-pointer]')).toBeNull();
 		const open = decision('lumen-pricing:layout');
 		expect(open.textContent).toMatch(/Ship the three-tier pricing layout\?/);
 		// A decision without named options is answered with the two plain answers that fit it.
 		expect(button(open, 'Go ahead')).toBeTruthy();
 		expect(button(open, 'Change course')).toBeTruthy();
 		expect(button(open, 'Approve')).toBeFalsy();
-		// Answerable here, and always one step from everything it rests on, on the Decisions page.
-		expect(open.querySelector('a[data-open-in-decisions]')?.getAttribute('href')).toBe(
-			'/inbox?d=lumen-pricing%3Alayout'
-		);
+		// Already in the chat, it offers no way to itself.
+		expect(open.querySelector('a[data-open-in-decisions]')).toBeNull();
 		const folded = decision('answer:inbox-backups');
 		expect(folded.textContent).toMatch(/You decided\s+Go ahead/);
 		expect(folded.textContent).toMatch(/Keep the old bucket read-only for a month\./);
@@ -634,11 +613,8 @@ describe('decisions in the chat', () => {
 			expect(document.querySelector('[data-quick-question]')?.textContent).toMatch(
 				/Quick question · not a tracked decision/
 			);
-			// The held decision still shows at the time it was asked, as a pointer to On deck.
-			expect(cards()).toHaveLength(0);
-			expect(
-				document.querySelector('[data-call-pointer="lumen-pricing:captain-hold"]')
-			).not.toBeNull();
+			// The held decision still shows, in full, at the time it was asked.
+			expect(cards()).toHaveLength(1);
 		});
 
 		it('folds an earlier asking of the same decision to a line pointing at the later one', () => {
