@@ -112,11 +112,21 @@
 				) ?? null)
 			: null
 	);
-	const focusLabel = $derived(
-		focusTask && focusTask.projectId !== 'unassigned'
-			? (labels.get(focusTask.projectId) ?? null)
-			: null
-	);
+	// A held decision with no project of its own shows under the project of the task it came from.
+	const focusProject = $derived.by(() => {
+		const own = (id: string | null | undefined) => {
+			const p = id ? tasks.find((t) => t.id === id)?.projectId : null;
+			return p && p !== 'unassigned' ? p : null;
+		};
+		if (!focus) return null;
+		const hold = inboxView?.cards.find((c) => c.kind === 'hold' && c.taskId === focus);
+		return (
+			own(focus) ??
+			(hold?.projectId && hold.projectId !== 'unassigned' ? hold.projectId : null) ??
+			own(hold?.origin)
+		);
+	});
+	const focusLabel = $derived(focusProject ? (labels.get(focusProject) ?? null) : null);
 
 	// Only once mounted: replaceState before the router starts throws and stops the page loading,
 	// and a task's evidence is read in the browser.
