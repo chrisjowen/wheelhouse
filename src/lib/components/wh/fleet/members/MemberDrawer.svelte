@@ -3,11 +3,14 @@
 	import { X } from '@lucide/svelte';
 	import { ago } from '$lib/format';
 	import { lastSeen, memberRole, type CrewMember, type ShipEvent } from '$lib/fleetmembers';
+	import { prName } from '$lib/shipevents';
 	import MemberFace from './MemberFace.svelte';
 	import ShipFeed from './ShipFeed.svelte';
 
 	/**
-	 * A member's side drawer on Fleet → Members: what their ships report about tasks, each
+	 * A member's side drawer on Fleet → Members: their current tasks as their ships told the
+	 * fleet (each one's step on its passage, its PR, its screenshots, documents and previews),
+	 * or how many are moving where their ships tell only that; each
 	 * ship (its Wheelhouse, Firstmate and connection), and the latest from those ships. For the
 	 * fleet's owners and managers, removing them, which Fleetyard does. Esc, the backdrop or
 	 * Close shuts it.
@@ -66,7 +69,65 @@
 
 				<section class="border-b px-5 py-4" data-testid="member-tasks">
 					<h3 class={label}>Current tasks</h3>
-					{#if !member.ships.length}
+					{#if member.current.length}
+						<ul class="m-0 list-none space-y-3 p-0">
+							{#each member.current as t (t.task.id)}
+								<li class="rounded-lg border px-3 py-2.5" data-task={t.task.id}>
+									<div class="flex items-start justify-between gap-2">
+										<b class="min-w-0 text-sm leading-snug font-medium">{t.task.title}</b>
+										{#if t.step}<span
+												class="shrink-0 rounded border border-gold/50 px-1.5 py-px text-[0.65rem] tracking-[0.08em] text-gold uppercase"
+												data-testid="task-step">{t.step}</span
+											>{/if}
+									</div>
+									<p class="mt-0.5 text-[0.75rem] text-muted-foreground">
+										{t.task.project ?? 'No project'}{t.ship ? ` · ${t.ship.name}` : ''}{t.at
+											? ` · ${ago(t.at, now)}`
+											: ''}
+									</p>
+									{#if t.passage.length > 1}
+										{@const at = t.step ? t.passage.indexOf(t.step) : -1}
+										<ol
+											class="mt-2 flex list-none gap-1 p-0"
+											aria-label="Passage: {t.passage.join(', ')}"
+										>
+											{#each t.passage as step, i (i)}
+												<li
+													class="h-1 flex-1 rounded-full {i <= at ? 'bg-gold' : 'bg-muted'}"
+													title={step}
+												></li>
+											{/each}
+										</ol>
+									{/if}
+									{#if t.pr}
+										<a
+											class="mt-2 inline-block text-[0.8rem] text-gold hover:underline"
+											href={t.pr.url}
+											target="_blank"
+											rel="noreferrer noopener"
+											data-testid="task-pr"
+											>{prName(t.pr)}{t.pr.title ? ` · ${t.pr.title}` : ''} · {t.pr.state} ↗</a
+										>
+									{/if}
+									{#if t.items.length}
+										<ul class="m-0 mt-1.5 list-none space-y-0.5 p-0 text-[0.75rem]">
+											{#each t.items.slice(0, 4) as item, i (i)}
+												<li class="truncate text-muted-foreground">
+													<span class="capitalize">{item.kind}</span>:
+													{#if item.url && !item.local}<a
+															class="text-foreground/80 hover:underline"
+															href={item.url}
+															target="_blank"
+															rel="noreferrer noopener">{item.name} ↗</a
+														>{:else}<span class="text-foreground/80">{item.name}</span> · on their computer{/if}
+												</li>
+											{/each}
+										</ul>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else if !member.ships.length}
 						<p class="text-sm text-muted-foreground">No ship in the fleet yet.</p>
 					{:else if !member.online}
 						<p class="text-sm text-muted-foreground">
@@ -79,8 +140,8 @@
 							{member.tasks === 1 ? 'task' : 'tasks'} moving
 						</p>
 						<p class="mt-2 text-[0.8rem] text-muted-foreground">
-							Ships report how many tasks are moving, not which: task names and steps don’t reach
-							the fleet yet.
+							Their ships report how many tasks are moving, not which: {first(member.name)} doesn’t share
+							their work with the fleet.
 						</p>
 					{/if}
 				</section>

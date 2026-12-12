@@ -9,6 +9,8 @@
 		crewGlance,
 		crewHistory,
 		crewOf,
+		heardLine,
+		landedToday,
 		lastSeen,
 		managesPeople,
 		memberRole,
@@ -16,6 +18,7 @@
 		type ShipEvent
 	} from '$lib/fleetmembers';
 	import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult } from '$lib/fleets';
+	import type { HeardShipEvent, ShipsHeard } from '$lib/shipevents';
 	import { Button } from '$lib/components/ui/button';
 	import InvitePanel from './InvitePanel.svelte';
 	import MemberDrawer from './MemberDrawer.svelte';
@@ -24,10 +27,12 @@
 
 	/**
 	 * Fleet → Members: everyone in the fleet as a crew roster, one tile each with whether their
-	 * ship is online, how it is doing and how many tasks it reports moving; a tile opens the
-	 * member's drawer (their ships, and the latest from them). Beside it, "From their ships":
-	 * who joined and when, then what changes as the page asks Fleetyard again (twice a minute,
-	 * until paused). The fleet's owners and managers see the invites waiting, and invite or
+	 * ship is online, how it is doing, how many tasks it reports moving and, where its captain
+	 * shares their work, the task it moved last; a tile opens the member's drawer (their
+	 * current tasks with each one's step and PR, their ships, and the latest from them). Beside
+	 * it, "From their ships": what members' ships sent (tasks dispatched, steps, PRs,
+	 * screenshots, documents, previews; asked for every 15 seconds), who joined and when, and
+	 * what changes as the page asks Fleetyard again (twice a minute), until paused. The fleet's owners and managers see the invites waiting, and invite or
 	 * remove people on Fleetyard, which does that behind their passkey.
 	 */
 	let {
@@ -82,7 +87,52 @@
 			if (answer) before = next;
 		});
 	});
-	const feed = $derived([...changes, ...crewHistory(crew)].slice(0, 30));
+	// What members' ships sent, from the fleet's comms: the latest at first, then what came since.
+	let heard = $state<HeardShipEvent[]>([]);
+	let cursor: number | null = null;
+	let heardFor = '';
+	async function hear() {
+		const slug = fleet.slug;
+		if (heardFor !== slug) {
+			heardFor = slug;
+			heard = [];
+			cursor = null;
+		}
+		const q = `fleet=${encodeURIComponent(slug)}${cursor !== null ? `&after=${cursor}` : ''}`;
+		const r = await fetch(`/api/fleet/members/ships?${q}`).catch(() => null);
+		if (!r?.ok || heardFor !== slug) return;
+		const got = (await r.json().catch(() => null)) as ShipsHeard | null;
+		if (!got) return;
+		const first = cursor === null;
+		cursor = got.cursor;
+		const known = new Set(heard.map((e) => e.cursor));
+		const news = got.events.filter((e) => !known.has(e.cursor));
+		if (!news.length) return;
+		heard = [...heard, ...news].sort((a, b) => a.cursor - b.cursor).slice(-100);
+		if (!first) {
+			fresh = new Set(news.map((e) => `heard:${e.cursor}`));
+			flash = new Set(news.map((e) => e.member.id));
+			setTimeout(() => (flash = new Set()), 1600);
+		}
+	}
+	$effect(() => {
+		void fleet.slug;
+		if (!live) return;
+		untrack(() => void hear());
+		return poll({
+			load: hear,
+			intervalMs: 15_000,
+			immediate: false,
+			onresult: () => {},
+			onerror: () => {},
+			doc: document
+		});
+	});
+	const feed = $derived(
+		[...changes, ...heard.map(heardLine), ...crewHistory(crew)]
+			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+			.slice(0, 30)
+	);
 
 	// Ask Fleetyard again twice a minute while the page shows and the events are live.
 	$effect(() => {
@@ -104,6 +154,7 @@
 		const t = setInterval(() => (tick = Date.now()), 30_000);
 		return () => clearInterval(t);
 	});
+	const landed = $derived(landedToday(crew, heard, tick));
 
 	const shipLine = (m: CrewMember) => {
 		const s = m.ships[0];
@@ -185,7 +236,7 @@
 		{@render count(glance.members, null, 'Members', '')}
 		{@render count(glance.shipsOnline, glance.ships, 'Ships online', 'text-success')}
 		{@render count(glance.tasks, null, 'Tasks moving', '')}
-		{@render count(null, null, 'Landed today', '')}
+		{@render count(landed, null, 'Landed today', 'text-success')}
 	</div>
 
 	<div class="mt-7 grid items-start gap-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -227,6 +278,16 @@
 									? ` · Wheelhouse ${line.version}`
 									: ''}{line.more ? ` · +${line.more} more` : ''}{/if}
 						</span>
+						{#if m.current[0]}
+							{@const t = m.current[0]}
+							<span
+								class="mt-1.5 line-clamp-2 text-xs leading-snug text-foreground/80"
+								data-testid="member-now"
+								title={t.task.title}
+								>{t.task.title}{#if t.step}<span class="text-gold">{` · ${t.step}`}</span
+									>{/if}</span
+							>
+						{/if}
 						<button
 							type="button"
 							class="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.8rem] hover:border-gold/50 hover:text-foreground {open ===
@@ -339,7 +400,9 @@
 			<p class="mt-3 flex items-start gap-2 text-[0.8rem] text-muted-foreground">
 				<Lock class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span
 					>Ships share whether they are connected, their Wheelhouse version and how many tasks are
-					moving. Never task names, code, chat or files.</span
+					moving. Where a member shares their work, their ships add each task’s title, step and PR,
+					and the names and links of its screenshots, documents and previews. Never code, chat or
+					files.</span
 				>
 			</p>
 		</div>
@@ -348,7 +411,7 @@
 
 <MemberDrawer
 	{member}
-	events={feed.filter((e) => e.member.id === member?.id).slice(0, 6)}
+	events={feed.filter((e) => e.member.id === member?.id).slice(0, 8)}
 	{gateway}
 	{manage}
 	{canManage}

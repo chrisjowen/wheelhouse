@@ -127,11 +127,17 @@ const machines: FleetsResult<FleetMachines> = {
 	}
 };
 
+/** What `/api/fleet/members/ships` answers: no ship events, unless a test says otherwise. */
+let shipsHeard: unknown = { events: [], cursor: 10 };
+const fetchShips = vi.fn(async () => new Response(JSON.stringify(shipsHeard)));
+vi.stubGlobal('fetch', fetchShips);
+
 let app: ReturnType<typeof mount> | null = null;
 afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	document.body.innerHTML = '';
+	shipsHeard = { events: [], cursor: 10 };
 });
 
 function show(role: string | null) {
@@ -187,6 +193,73 @@ describe('Fleet → Members', () => {
 		expect(q('member-remove')?.getAttribute('href')).toBe(
 			'https://fleetyard.io/fleets/larkspur/people'
 		);
+	});
+
+	it('shows what a member’s ships told the fleet: current tasks, their steps and PRs, live', async () => {
+		const PR = 'https://github.com/larkspur/shop/pull/12';
+		const p = people('owner');
+		if (p.ok)
+			p.value.people[0].current = [
+				{
+					task: { id: 'wh-cart', title: 'Cart totals', project: 'shop' },
+					ship: { id: 'm-1', name: 'u-1-ship' },
+					step: 'Pull request',
+					passage: ['Building', 'Validating', 'Pull request', 'Landed'],
+					pr: { url: PR, repo: 'larkspur/shop', number: 12, title: 'Cart totals', state: 'open' },
+					items: [
+						{
+							kind: 'preview',
+							name: 'Preview of Cart totals',
+							type: 'text/html',
+							url: 'http://127.0.0.1:5173/',
+							local: true,
+							at: null
+						}
+					],
+					dispatchedAt: null,
+					at: new Date().toISOString()
+				}
+			];
+		shipsHeard = {
+			cursor: 41,
+			events: [
+				{
+					cursor: 41,
+					kind: 'ship.pr.raised',
+					at: new Date().toISOString(),
+					member: { id: 'u-1', name: 'Dev Kapoor' },
+					ship: { id: 'm-1', name: 'u-1-ship' },
+					task: { id: 'wh-cart', title: 'Cart totals', project: 'shop' },
+					step: null,
+					pr: { url: PR, repo: 'larkspur/shop', number: 12, title: 'Cart totals', state: 'open' },
+					item: null
+				}
+			]
+		};
+		app = mount(Page, {
+			target: document.body,
+			props: {
+				data: {
+					membership: view,
+					fleets: fleets(fleet('owner')),
+					fleet: fleet('owner'),
+					people: p,
+					machines
+				} as never
+			}
+		});
+		flushSync();
+		expect(words('member-now')).toBe('Cart totals · Pull request');
+		await vi.waitFor(() =>
+			expect(words('members-feed')).toContain('raised shop #12 for “Cart totals”')
+		);
+		expect(fetchShips).toHaveBeenCalledWith('/api/fleet/members/ships?fleet=larkspur');
+		(document.querySelector('[data-testid="member-open"]') as HTMLButtonElement).click();
+		flushSync();
+		await vi.waitFor(() => expect(q('member-drawer')).not.toBeNull());
+		expect(words('task-step')).toBe('Pull request');
+		expect(q('task-pr')?.getAttribute('href')).toBe(PR);
+		expect(words('member-tasks')).toContain('Preview of Cart totals · on their computer');
 	});
 
 	it('lets an owner or manager invite, and lists the invites waiting', () => {

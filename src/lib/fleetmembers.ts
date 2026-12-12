@@ -1,12 +1,15 @@
 import { roleWord, type FleetMachine, type FleetMachines, type FleetPeople } from './fleets';
+import { heardSays, prName, type HeardShipEvent, type MemberTask } from './shipevents';
 
 /**
  * Fleet → Members: a fleet's people as a crew roster, each with their ships and what those
  * ships report, from the gateway's people and machines (wheelhouse-cloud docs/protocol.md
  * §6.14). A ship reports whether it is connected, its Wheelhouse version, whether its
- * Firstmate is linked and how many tasks are moving: never which tasks, so nothing here names
- * one. "From their ships" is what changed between two looks (a ship came online, its tasks
- * moved, it updated), on top of who joined the fleet and when, from the same answers.
+ * Firstmate is linked and how many tasks are moving. A ship whose captain shares their work
+ * (lib/shipevents.ts) also tells the fleet each task it dispatched, the step each has reached
+ * and its PR, screenshots, documents and previews: the member's `current` tasks, and lines of
+ * their own in "From their ships". Those lines join what changed between two looks (a ship
+ * came online, its tasks moved, it updated) and who joined the fleet and when.
  */
 
 /** One of a member's ships in the fleet. */
@@ -47,6 +50,8 @@ export interface CrewMember {
 	joinedAt: string | null;
 	/** It is the captain. */
 	you: boolean;
+	/** Their latest tasks, as their ships told the fleet; empty when they tell none. */
+	current: MemberTask[];
 }
 
 /** A role as Members says it: Fleetyard's admin is a Manager. */
@@ -98,7 +103,8 @@ export function crewOf(people: FleetPeople, machines: FleetMachines | null): Cre
 				ships,
 				machines: Math.max(p.machines, ships.length),
 				joinedAt: p.joinedAt,
-				you: theirs.some((m) => m.yours)
+				you: theirs.some((m) => m.yours),
+				current: p.current ?? []
 			};
 		})
 		.sort(
@@ -130,13 +136,84 @@ export function lastSeen(m: CrewMember): string | null {
 export interface ShipEvent {
 	id: string;
 	at: string;
-	kind:
-		'joined' | 'ship-joined' | 'ship-left' | 'online' | 'offline' | 'tasks' | 'updated' | 'left';
+	kind: ShipEventKindShown;
 	member: { id: string; name: string };
 	/** The ship it is about, if it is about one. */
 	ship: string | null;
 	/** What happened, after the member's (or their ship's) name. */
 	says: string;
+	/** Where it leads: a PR, a screenshot, a document or a preview. `local` opens only on their computer. */
+	link?: { url: string | null; label: string; local: boolean } | null;
+}
+
+/** The roster's own changes, then what a member's ships told of their work. */
+export type ShipEventKindShown =
+	| 'joined'
+	| 'ship-joined'
+	| 'ship-left'
+	| 'online'
+	| 'offline'
+	| 'tasks'
+	| 'updated'
+	| 'left'
+	| 'task'
+	| 'step'
+	| 'pr'
+	| 'merged'
+	| 'closed'
+	| 'screenshot'
+	| 'document'
+	| 'preview';
+
+const SHOWN: Record<HeardShipEvent['kind'], ShipEventKindShown> = {
+	'ship.task.dispatched': 'task',
+	'ship.task.step': 'step',
+	'ship.pr.raised': 'pr',
+	'ship.pr.merged': 'merged',
+	'ship.pr.closed': 'closed',
+	'ship.screenshot.added': 'screenshot',
+	'ship.document.added': 'document',
+	'ship.preview.ready': 'preview'
+};
+
+/** A ship event from the fleet's comms as a line of "From their ships". */
+export function heardLine(e: HeardShipEvent): ShipEvent {
+	const link = e.pr
+		? { url: e.pr.url, label: prName(e.pr), local: false }
+		: e.item
+			? { url: e.item.url, label: e.item.name, local: e.item.local }
+			: null;
+	return {
+		id: `heard:${e.cursor}`,
+		at: e.at,
+		kind: SHOWN[e.kind],
+		member: e.member,
+		ship: e.ship?.name ?? null,
+		says: heardSays(e),
+		link
+	};
+}
+
+/**
+ * How many of the fleet's tasks landed today (local time), from what members' ships told:
+ * null when no ship tells its tasks, so the count says "not reported yet".
+ */
+export function landedToday(
+	crew: CrewMember[],
+	heard: HeardShipEvent[],
+	now: number
+): number | null {
+	const told = crew.some((m) => m.current.length) || heard.length > 0;
+	if (!told) return null;
+	const day = new Date(now).toDateString();
+	const today = (at: string | null) => !!at && new Date(at).toDateString() === day;
+	const ids = new Set<string>();
+	for (const m of crew)
+		for (const t of m.current)
+			if (t.pr?.state === 'merged' && today(t.at)) ids.add(`${m.id}:${t.task.id}`);
+	for (const e of heard)
+		if (e.kind === 'ship.pr.merged' && today(e.at)) ids.add(`${e.member.id}:${e.task.id}`);
+	return ids.size;
 }
 
 const first = (name: string) => name.split(/\s+/)[0] || name;

@@ -81,6 +81,7 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/fleet/membership', () => '/fleet/remotes'),
 	captain('/api/fleet/knowledge', () => '/fleet/knowledge/setup'),
 	captain('/api/fleet/fleets', () => '/fleet'),
+	captain('/api/fleet/share', () => '/fleet'),
 	captain('/api/fleet/comms', () => '/fleet/comms'),
 	captain('/api/fleet/comms/read', () => '/fleet/comms'),
 	captain('/api/fleet/comms/heads-down', () => '/fleet/comms'),
