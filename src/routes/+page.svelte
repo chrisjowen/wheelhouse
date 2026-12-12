@@ -9,7 +9,7 @@
 	import Chat from '$lib/components/firstmate/Chat.svelte';
 	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
-	import TaskView, { type TaskSeed } from '$lib/components/wh/TaskView.svelte';
+	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
 	import ResizableRail from '$lib/components/wh/ResizableRail.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import { composerBus } from '$lib/components/firstmate/bus.svelte';
@@ -29,7 +29,8 @@
 		taskRail,
 		type RailTask
 	} from '$lib/taskrail';
-	import type { TaskTab } from '$lib/taskpage';
+	import { focusTabs, taskTabs as pageTabs, type TaskTab } from '$lib/taskpage';
+	import type { TaskDetail } from '$lib/types';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 
 	/**
@@ -117,12 +118,43 @@
 			: null
 	);
 
-	// The task's own switches, as its page has them: its evidence comes with the page's load.
+	// Only once mounted: replaceState before the router starts throws and stops the page loading,
+	// and a task's evidence is read in the browser.
+	let mounted = $state(false);
+	// The task's own switches, as its page has them. Its evidence is read in the browser once the
+	// page is up, so focusing on a task never waits on the server: the switches show at once from
+	// what the fleet knows, counted once the evidence is in.
+	function readTask(id: string): Promise<TaskRead> {
+		return fetch(`/api/tasks/${encodeURIComponent(id)}`)
+			.then(async (r) =>
+				r.ok
+					? { detail: (await r.json()) as TaskDetail, problem: null }
+					: { detail: null, problem: `The task’s details cannot be read (${r.status}).` }
+			)
+			.catch((e: unknown) => ({
+				detail: null,
+				problem: `The task’s details cannot be read: ${(e as Error)?.message ?? e}`
+			}));
+	}
 	const seed = $derived<TaskSeed | null>(
-		focus && data.focus?.id === focus ? (data.focus as TaskSeed) : null
+		mounted && focus ? { id: focus, detail: untrack(() => readTask(focus)), slotsAt: 0 } : null
 	);
 	let taskTabs = $state<{ id: string; tabs: TaskTab[] }>({ id: '', tabs: [] });
-	const switches = $derived(taskTabs.id === focus ? taskTabs.tabs : []);
+	const switches = $derived(
+		taskTabs.id === focus
+			? taskTabs.tabs
+			: focusTask
+				? focusTabs(
+						pageTabs({
+							preview: !!focusTask.preview,
+							shots: focusTask.screenshots,
+							files: focusTask.filesChanged ?? 0,
+							docs: 0,
+							plugins: []
+						})
+					)
+				: []
+	);
 	let coverScroller = $state<HTMLElement | null>(null);
 
 	const plugins = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
@@ -154,8 +186,6 @@
 	// `/?decision=<card id>` (a decision's Chat about this) brings that decision into the chat.
 	const mention = chatMention();
 	const takeDraft = chatDraft();
-	// Only once mounted: replaceState before the router starts throws and stops the page loading.
-	let mounted = $state(false);
 	let decisionAsked = $state<string | null>(null);
 	afterNavigate((nav) => (decisionAsked = chatDecision(nav)));
 	$effect(() => {
@@ -241,6 +271,9 @@
 		onFocus={(id) => focusOn(id)}
 		onCall={showCall}
 		{onClose}
+		side={homeLayout.side}
+		onSwap={onClose ? undefined : () => homeLayout.swap()}
+		onHide={onClose ? undefined : () => (railOpen = false)}
 	/>
 {/snippet}
 
@@ -251,7 +284,7 @@
 			task={focusTask}
 			project={focusLabel}
 			flag={focusCard?.flag ?? (focusTask ? taskFlag(focusTask) : null)}
-			state={focusCard?.state ?? (focusTask ? stateOf(focusTask, null) : null)}
+			sign={focusCard?.state ?? (focusTask ? stateOf(focusTask, null) : null)}
 			line={focusCard?.line ?? (focusTask ? lineOf(focusTask, null) : null)}
 			tabs={switches}
 			active={tab}
@@ -305,7 +338,6 @@
 		{cover}
 		covered={!!focus && tab !== FIRSTMATE_TAB}
 		onToggleRail={() => (railOpen = !railOpen)}
-		onSwapRail={() => homeLayout.swap()}
 	/>
 	{#if railOpen && wide}
 		<ResizableRail

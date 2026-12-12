@@ -17,7 +17,6 @@
 		Maximize2,
 		MessageCircleQuestion,
 		Minimize2,
-		ArrowLeftRight,
 		PanelLeft,
 		PanelRight,
 		Reply,
@@ -174,7 +173,6 @@
 		railOpen,
 		railSide = 'right',
 		onToggleRail,
-		onSwapRail,
 		waiting = 0,
 		now,
 		pluginEntries = [],
@@ -191,11 +189,10 @@
 	}: {
 		token: string;
 		railOpen: boolean;
-		/** Which side of the chat the On deck rail docks to. */
+		/** Which side of the chat the task rail docks to. */
 		railSide?: 'left' | 'right';
+		/** Shows the task rail while it is hidden (a phone: opens it). */
 		onToggleRail: () => void;
-		/** Moves the rail to the chat's other side; without it there is no button. */
-		onSwapRail?: () => void;
 		/** Items waiting on the captain, for the rail button's dot. */
 		waiting?: number;
 		now: number;
@@ -601,6 +598,8 @@
 		];
 		return topics.map((topic) => ({ topic, name: threadName(topic), hue: threadHue(topic) }));
 	});
+	/** Whether anything in the chat is about the task or thread read (all of it: always). */
+	const reading = $derived(!current || entries.some((e) => view(e.key) === 'show'));
 	/** How an entry shows while a thread or a task is read: in full, or not at all. */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
@@ -878,6 +877,20 @@
 				if (!holding && !bringing) scroller?.scrollTo({ top: scroller.scrollHeight });
 			});
 	});
+	// Focusing on a task, or reading another thread, opens at its latest message, unless a call is
+	// on its way into view.
+	$effect(() => {
+		void focusTask;
+		void current;
+		untrack(() => {
+			if (bringing) return;
+			holding = false;
+			void tick().then(() => {
+				if (!bringing) scroller?.scrollTo({ top: scroller.scrollHeight });
+				atBottom = true;
+			});
+		});
+	});
 	// What lands grows after it is drawn (an expanded app sizes its frame to the app): keep
 	// following the latest while the captain is at the bottom.
 	let stream = $state<HTMLDivElement | null>(null);
@@ -929,14 +942,17 @@
 			: `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock}`;
 	};
 	/** A session divider's day and time. */
+	/** A session divider's day and time; empty when the record has none worth showing. */
 	const when = (at: string) =>
-		new Date(at).toLocaleString([], {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
+		Number.isNaN(Date.parse(at))
+			? ''
+			: new Date(at).toLocaleString([], {
+					weekday: 'short',
+					day: 'numeric',
+					month: 'short',
+					hour: '2-digit',
+					minute: '2-digit'
+				});
 
 	// Reading back through the chat archive: once this page has the session as it stands,
 	// whenever the top of the chat comes near, keeping the captain's place as earlier records land.
@@ -1499,33 +1515,25 @@
 					<SquareTerminal class="size-4" />
 				</button>
 			{/if}
-			{#if onSwapRail && railOpen}
+			<!-- The tasks hide and move from their own header; with them hidden, this brings them back.
+			     A phone opens them from the bar's title instead. -->
+			{#if !railOpen}
 				<button
-					class="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
-					aria-label={railSide === 'left'
-						? 'Move the tasks to the right'
-						: 'Move the tasks to the left'}
-					title={railSide === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
-					onclick={onSwapRail}
+					class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
+					aria-label="Show the tasks"
+					title="Show the tasks"
+					onclick={onToggleRail}
+					data-show-tasks
 				>
-					<ArrowLeftRight class="size-4" />
+					{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
+							class="size-4"
+						/>{/if}
+					{#if waiting}<span
+							class="absolute top-1.5 right-1.5 size-2 rounded-full bg-gold"
+							aria-label="{waiting} waiting on you"
+						></span>{/if}
 				</button>
 			{/if}
-			<!-- A phone opens the tasks from the bar's title instead. -->
-			<button
-				class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
-				aria-label={railOpen ? 'Hide the tasks' : 'Show the tasks'}
-				aria-pressed={railOpen}
-				onclick={onToggleRail}
-			>
-				{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
-						class="size-4"
-					/>{/if}
-				{#if waiting && !railOpen}<span
-						class="absolute top-1.5 right-1.5 size-2 rounded-full bg-sea"
-						aria-label="{waiting} waiting on you"
-					></span>{/if}
-			</button>
 		</div>
 	</div>
 
@@ -1657,6 +1665,11 @@
 							{#if startError}<p class="text-sm text-danger" role="alert">{startError}</p>{/if}
 						{/if}
 					</div>
+				{:else if currentTask && items.length && !reading}
+					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-focus-empty>
+						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
+						goes with the task. Its other switches above show its work.
+					</p>
 				{:else if !items.length || (atClear && drawnFrom === items.length && !placed.end.length)}
 					<p class="py-20 text-sm text-muted-foreground">
 						{items.length
@@ -1727,19 +1740,23 @@
 							</div>
 						</article>
 					{:else if item.kind === 'session'}
-						<div
-							class="session-divider"
-							role="separator"
-							aria-label="{item.first ? 'Firstmate session started' : 'Firstmate restarted'}, {when(
-								item.at
-							)}"
-							data-session-divider
-						>
-							<span
-								>{item.first ? 'Firstmate session started' : 'Firstmate restarted'} ·
-								<time datetime={item.at}>{when(item.at)}</time></span
+						<!-- Firstmate's restarts read with the whole conversation, not one task's or thread's. -->
+						{#if !current}
+							{@const at = when(item.at)}
+							<div
+								class="session-divider"
+								role="separator"
+								aria-label="{item.first ? 'Firstmate session started' : 'Firstmate restarted'}{at
+									? `, ${at}`
+									: ''}"
+								data-session-divider
 							>
-						</div>
+								<span
+									>{item.first ? 'Firstmate session started' : 'Firstmate restarted'}{#if at}
+										· <time datetime={item.at}>{at}</time>{/if}</span
+								>
+							</div>
+						{/if}
 					{:else if item.kind === 'output'}
 						<pre
 							class="no-scrollbar max-h-80 max-w-[80ch] overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{item.text}</pre>

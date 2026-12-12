@@ -7,15 +7,16 @@
 	/**
 	 * The chat focused on one task, kept short over the conversation so the
 	 * chat keeps the height. One line: the task's state as its live icon, its
-	 * project, its title, its flag (what it is doing or asks on hover), its
-	 * passage on a wide screen (picking it opens the Timeline) and the way back
+	 * project, its title, its flag (what it is doing or asks on hover), the
+	 * step of its passage it is on (opened to every step on asking; picking
+	 * them opens the Timeline) and the way back
 	 * to the whole conversation. Under it, the task page's switches: the
 	 * Firstmate chat about it first (where a call waiting on the captain is
 	 * answered, marked while one waits), then the task's own (Overview,
 	 * Timeline, Crew, Live preview, Changes, Docs, Screenshots and each
 	 * plugin's), as TaskView reports them.
 	 */
-	import { ArrowLeft, Check } from '@lucide/svelte';
+	import { ArrowLeft, Check, ChevronDown } from '@lucide/svelte';
 	import type { LineState } from '$lib/ondeck';
 	import type { ProjectLabel } from '$lib/projectnames';
 	import { segments, type RailFlag } from '$lib/taskrail';
@@ -28,7 +29,7 @@
 		task,
 		project,
 		flag,
-		state = null,
+		sign = null,
 		line,
 		tabs,
 		active,
@@ -41,7 +42,7 @@
 		project: ProjectLabel | null;
 		flag: RailFlag | null;
 		/** Its state, as its icon on the rail draws it. */
-		state?: LineState | null;
+		sign?: LineState | null;
 		/** What it is doing, or what it asks. */
 		line: string | null;
 		/** The task's own switches, from TaskView. */
@@ -64,6 +65,13 @@
 	};
 	const switches = $derived([{ id: FIRSTMATE_TAB, label: 'Chat' } as TaskTab, ...tabs]);
 	const steps = $derived(task ? segments(task) : []);
+	/** The step it is on, and where in the passage; the rest of the passage only on asking. */
+	const now = $derived.by(() => {
+		const at = steps.findIndex((s) => s.state === 'now');
+		const i = at < 0 ? steps.length - 1 : at;
+		return steps[i] ? { label: steps[i].label, at: i } : null;
+	});
+	let passageOpen = $state(false);
 
 	function onKey(e: KeyboardEvent, i: number) {
 		const n = switches.length;
@@ -86,7 +94,7 @@
 
 <section class="border-b bg-panel" aria-label="Focused task" data-task-focus={id}>
 	<div class="flex min-w-0 items-center gap-2.5 px-4 pt-2.5 sm:px-6 lg:px-10">
-		{#if state}<StateIcon {state} class="size-5 shrink-0" />{/if}
+		{#if sign}<StateIcon state={sign} class="size-5 shrink-0" />{/if}
 		{#if project}<span
 				class="hidden shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground sm:inline-flex"
 				title={project.full}
@@ -105,33 +113,26 @@
 				data-focus-state>{flag.label}</span
 			>{/if}
 		<span class="min-w-0 flex-1"></span>
-		{#if steps.length}
-			<!-- The passage, in a line: picking it opens the Timeline. -->
-			<button
-				type="button"
-				class="hidden min-w-0 shrink-[6] cursor-pointer items-center gap-1 overflow-hidden rounded-md px-1.5 py-1 text-xs whitespace-nowrap hover:bg-muted xl:flex"
-				title="Open the Timeline"
-				onclick={() => onTab('timeline')}
+		{#if steps.length && now}
+			<!-- The passage: its step now, opened to every step on asking; a step opens the Timeline. -->
+			<span
+				class="hidden min-w-0 shrink-[6] items-center gap-1 text-xs whitespace-nowrap lg:flex"
 				data-focus-passage
 			>
-				{#each steps as s, i (s.key)}
-					{#if i}<span
-							class="h-px w-3 {s.state === 'next' ? 'bg-border' : 'bg-teal/60'}"
-							aria-hidden="true"
-						></span>{/if}
-					<span
-						class="inline-flex items-center gap-0.5 {s.state === 'now'
-							? `font-semibold ${flag ? TONE[flag.tone] : 'text-foreground'}`
-							: s.state === 'done'
-								? 'text-muted-foreground'
-								: 'text-muted-foreground/70 italic'}"
-						>{#if s.state === 'done'}<Check
-								class="size-3 text-teal"
-								aria-hidden="true"
-							/>{/if}{s.short}</span
-					>
-				{/each}
-			</button>
+				<button
+					type="button"
+					class="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+					aria-expanded={passageOpen}
+					title={passageOpen ? 'Show only the step it is on' : 'Show every step of its passage'}
+					onclick={() => (passageOpen = !passageOpen)}
+					>{#if !passageOpen}<span
+							class="font-semibold {flag ? TONE[flag.tone] : 'text-foreground'}">{now.label}</span
+						><span class="tabular-nums">{now.at + 1} of {steps.length}</span>{/if}<ChevronDown
+						class="size-3.5 transition-transform {passageOpen ? 'rotate-90' : '-rotate-90'}"
+						aria-hidden="true"
+					/></button
+				>
+			</span>
 		{/if}
 		<button
 			type="button"
@@ -182,4 +183,31 @@
 			{/each}
 		</div>
 	</div>
+	<!-- Every step, on asking: picking it opens the Timeline. -->
+	{#if passageOpen}
+		<button
+			type="button"
+			class="mx-2 mb-1.5 no-scrollbar flex max-w-full min-w-0 cursor-pointer items-center gap-1 overflow-x-auto rounded-md px-1.5 py-1 text-xs whitespace-nowrap hover:bg-muted sm:mx-4 lg:mx-8"
+			title="Open the Timeline"
+			onclick={() => onTab('timeline')}
+		>
+			{#each steps as s, i (s.key)}
+				{#if i}<span
+						class="h-px w-3 shrink-0 {s.state === 'next' ? 'bg-border' : 'bg-teal/60'}"
+						aria-hidden="true"
+					></span>{/if}
+				<span
+					class="inline-flex items-center gap-0.5 {s.state === 'now'
+						? `font-semibold ${flag ? TONE[flag.tone] : 'text-foreground'}`
+						: s.state === 'done'
+							? 'text-muted-foreground'
+							: 'text-muted-foreground/70 italic'}"
+					>{#if s.state === 'done'}<Check
+							class="size-3 text-teal"
+							aria-hidden="true"
+						/>{/if}{s.label}</span
+				>
+			{/each}
+		</button>
+	{/if}
 </section>

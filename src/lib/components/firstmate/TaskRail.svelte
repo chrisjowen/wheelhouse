@@ -15,7 +15,16 @@
 	 * brings the call into view in the conversation instead (`onCall`). Its
 	 * calls are answered in the chat, not here (lib/taskrail.ts sorts it).
 	 */
-	import { ChevronRight, GitPullRequest, MessagesSquare, MonitorPlay, X } from '@lucide/svelte';
+	import {
+		ArrowLeftRight,
+		ChevronRight,
+		GitPullRequest,
+		MessagesSquare,
+		MonitorPlay,
+		PanelLeftClose,
+		PanelRightClose,
+		X
+	} from '@lucide/svelte';
 	import { ago } from '$lib/format';
 	import type { InboxCard } from '$lib/inbox';
 	import { DECISION_STATE, shortAge } from '$lib/ondeck';
@@ -30,7 +39,10 @@
 		focused = null,
 		onFocus,
 		onCall,
-		onClose
+		onClose,
+		side = 'left',
+		onSwap,
+		onHide
 	}: {
 		rail: TaskRail;
 		/** Each project's tag and hue. */
@@ -42,6 +54,10 @@
 		onCall: (card: InboxCard) => void;
 		/** As a sheet (a narrow screen): put it away. */
 		onClose?: () => void;
+		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
+		side?: 'left' | 'right';
+		onSwap?: () => void;
+		onHide?: () => void;
 	} = $props();
 
 	/** The heading's counts: what waits on the captain and stuck work stand out. */
@@ -225,11 +241,34 @@
 			<h2 class="font-title text-[1.6rem] leading-none font-normal">
 				On the <em class="text-gold">water</em>
 			</h2>
-			<p class="mt-1 truncate text-xs text-muted-foreground" data-rail-counts>
+			<p class="mt-1 text-xs leading-relaxed text-muted-foreground" data-rail-counts>
 				{#each counts as c, i (c.text)}{#if i}<span class="px-1" aria-hidden="true">·</span
 						>{/if}<span class={c.tone}>{c.text}</span>{/each}
 			</p>
 		</div>
+		{#if onSwap}
+			<button
+				type="button"
+				class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+				aria-label={side === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
+				title={side === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
+				onclick={onSwap}
+				data-rail-swap><ArrowLeftRight class="size-4" /></button
+			>
+		{/if}
+		{#if onHide}
+			<button
+				type="button"
+				class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+				aria-label="Hide the tasks"
+				title="Hide the tasks; the chat's bar brings them back"
+				onclick={onHide}
+				data-rail-hide
+				>{#if side === 'left'}<PanelLeftClose class="size-4" />{:else}<PanelRightClose
+						class="size-4"
+					/>{/if}</button
+			>
+		{/if}
 		{#if onClose}
 			<button
 				type="button"

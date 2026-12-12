@@ -60,6 +60,7 @@
 	import { reviewSurface } from '$lib/client/reviewsurface';
 	import {
 		DEFAULT_TAB,
+		focusTabs,
 		MERGED_TABS,
 		pickTab,
 		prState,
@@ -289,14 +290,7 @@
 	);
 	// Bare, the overview is a tab of its own, and the worker's conversation reads as the crew's
 	// (the Firstmate chat is the switch beside these).
-	const tabs = $derived(
-		bare && task
-			? [
-					{ id: OVERVIEW, label: 'Overview' },
-					...pageTabs.map((t) => (t.id === 'chat' ? { ...t, label: 'Crew' } : t))
-				]
-			: pageTabs
-	);
+	const tabs = $derived(bare && task ? focusTabs(pageTabs) : pageTabs);
 	$effect(() => ontabs?.(tabs));
 	// The chosen tab and full-screen preview are per task, and kept in the URL
 	// (`?tab=`, `&full=1`) so a link or a reload opens the same view.
