@@ -460,28 +460,4 @@
 		flex: 1;
 		background: var(--hair);
 	}
-	/* A working step's slow sheen; still under reduced motion. */
-	:global(.seg-live) {
-		background-image: linear-gradient(
-			90deg,
-			transparent 0%,
-			color-mix(in oklab, white, transparent 55%) 50%,
-			transparent 100%
-		);
-		background-size: 200% 100%;
-		animation: seg-sheen 2.4s linear infinite;
-	}
-	@keyframes seg-sheen {
-		from {
-			background-position: 150% 0;
-		}
-		to {
-			background-position: -50% 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		:global(.seg-live) {
-			animation: none;
-		}
-	}
 </style>
