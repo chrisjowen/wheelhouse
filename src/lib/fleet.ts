@@ -21,7 +21,7 @@ import type { CloudPairingView } from './cloud';
  */
 export const FLEET_FIRST_VERSION = true;
 
-/** Where the captain reads how to run a gateway of their own (Fleet → Membership). */
+/** Where the captain reads how to run a gateway of their own (Fleet's Gateway card). */
 export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
 
 /**
@@ -31,10 +31,33 @@ export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
 export const pairingKeyPage = (gateway: string) => `${gateway}/pair`;
 
 /**
- * Fleet's pages in its first version: Membership, Members (a fleet's people and their ships),
- * and Remote control (remote access and the pairing).
+ * Fleet's pages in its first version: one, Fleet (`/fleet`), where this Mac connects, its crew,
+ * remote control and what it shares with its fleets all are.
  */
-export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/members', '/fleet/remotes'];
+export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet'];
+
+/**
+ * The tabs of Fleet's side rail: what members' ships sent, remote control, what this ship
+ * shares with its fleets, and the gateway with the fleets this Mac is in. `?tab=` opens one.
+ */
+export const FLEET_TABS = ['events', 'remote', 'share', 'gateway'] as const;
+export type FleetTab = (typeof FLEET_TABS)[number];
+
+export const fleetTab = (value: string | null): FleetTab | null =>
+	FLEET_TABS.find((t) => t === value) ?? null;
+
+/**
+ * Where an address of Fleet's opens, now that Membership, Members and Remote control are one
+ * page: Members' (`/fleet/members?fleet=…`, and Fleetyard's way back to it) on that fleet's
+ * crew, Remote control's on the rail's Remote tab, any other on Fleet itself. The query is
+ * kept, so a fleet named or Fleetyard's answer still arrives.
+ */
+export function fleetPageFor(url: URL): string {
+	const q = new URLSearchParams(url.search);
+	if (url.pathname === '/fleet/remotes' && !q.has('tab')) q.set('tab', 'remote');
+	const search = q.toString();
+	return search ? `/fleet?${search}` : '/fleet';
+}
 
 /**
  *   not-joined  no gateway knows this ship yet (Join pairs it)

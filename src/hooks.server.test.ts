@@ -238,11 +238,11 @@ describe('the Fleet area', () => {
 
 	it('opens, and the pages that moved go into it, query and all', async () => {
 		expect(await status('/fleet')).toBe(200);
-		// Remote access and the pairing are in Fleet → Remotes.
+		// Remote access and the pairing are on Fleet's Remote tab.
 		for (const from of ['/remotes', '/settings/remote', '/settings/fleet']) {
 			const moved = await request(HOST, { path: `${from}?from=menu` });
 			expect(moved.status, from).toBe(307);
-			expect(moved.headers.get('location'), from).toBe('/fleet/remotes?from=menu');
+			expect(moved.headers.get('location'), from).toBe('/fleet?from=menu&tab=remote');
 		}
 		for (const [from, to] of [
 			['/events', '/fleet/events'],
@@ -253,9 +253,17 @@ describe('the Fleet area', () => {
 			expect(res.status, from).toBe(307);
 			expect(res.headers.get('location'), from).toBe(to);
 		}
+		// Members and Remote control are part of Fleet now: their addresses open it there.
+		for (const [from, to] of [
+			['/fleet/remotes', '/fleet?tab=remote'],
+			['/fleet/members?fleet=larkspur', '/fleet?fleet=larkspur']
+		]) {
+			const res = await request(HOST, { path: from });
+			expect(res.status, from).toBe(307);
+			expect(res.headers.get('location'), from).toBe(to);
+		}
 		// The APIs it uses stay where they are.
 		expect(await status('/api/fleet/membership')).toBe(200);
-		expect(await status('/fleet/remotes')).toBe(200);
 	});
 });
 

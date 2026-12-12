@@ -11,7 +11,7 @@ const outcome = (headers: Record<string, string> = {}) => {
 
 describe('legacy Settings → Cloud route', () => {
 	it('redirects to Fleet → Remotes', () => {
-		expect(outcome()).toMatchObject({ status: 307, location: '/fleet/remotes' });
+		expect(outcome()).toMatchObject({ status: 307, location: '/fleet?tab=remote' });
 	});
 
 	it('refuses a request that came through the cloud', () => {

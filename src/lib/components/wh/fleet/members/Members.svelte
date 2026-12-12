@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Lock } from '@lucide/svelte';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { afterNavigate, invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { poll } from '$lib/console';
@@ -32,11 +32,12 @@
 	import ShipFeed from './ShipFeed.svelte';
 
 	/**
-	 * Fleet → Members: everyone in the fleet as a crew roster, one tile each with whether their
+	 * Fleet's crew: the fleet's name (with a chip for each of the captain's team fleets, to show
+	 * another), then everyone in the fleet as a crew roster, one tile each with whether their
 	 * ship is online, how it is doing, how many tasks it reports moving and, where its captain
 	 * shares their work, the task it moved last; a tile opens the member's drawer (their
 	 * current tasks with each one's step and PR, their ships, and the latest from them). Beside
-	 * it, "From their ships": what members' ships sent (tasks dispatched, steps, PRs,
+	 * it, Fleet's side rail, whose Ship events tab is "From their ships": what members' ships sent (tasks dispatched, steps, PRs,
 	 * screenshots, documents, previews; asked for every 15 seconds), who joined and when, and
 	 * what changes as the page asks Fleetyard again (twice a minute), until paused. The fleet's
 	 * owners and managers see the invites waiting, and invite, cancel invites, change roles and
@@ -46,13 +47,17 @@
 	 */
 	let {
 		fleet,
+		teams = [],
 		people,
 		machines,
 		gateway,
 		fleetyard,
-		now
+		now,
+		rail
 	}: {
 		fleet: FleetEntry;
+		/** The captain's team fleets: with more than one, a chip each switches the crew shown. */
+		teams?: FleetEntry[];
 		people: FleetsResult<FleetPeople>;
 		machines: FleetsResult<FleetMachines> | null;
 		/** The gateway's name: Fleetyard, or the captain's own. */
@@ -60,6 +65,8 @@
 		/** The gateway's origin, where Fleetyard's hand-off pages are; null when unknown. */
 		fleetyard: string | null;
 		now: number;
+		/** Fleet's side rail, given the ship events to show on its Ship events tab. */
+		rail: Snippet<[Snippet]>;
 	} = $props();
 
 	const answer = $derived(people.ok ? people.value : null);
@@ -201,44 +208,51 @@
 	};
 </script>
 
-<div class="flex flex-wrap items-end justify-between gap-3">
-	<div class="min-w-0">
-		<p class="mono-label flex gap-2">
-			<a class="hover:text-foreground" href="/fleet">Fleet</a><span aria-hidden="true">›</span><span
-				>Members</span
-			>
-		</p>
-		<h1 class="mt-3 text-[2.5rem] leading-[1.05] text-balance" data-testid="members-title">
-			{#if words.length > 1}{words.slice(0, -1).join(' ')}
-				<em class="text-gold">{words.at(-1)}</em>{:else}<em class="text-gold">{fleet.name}</em>{/if}
-		</h1>
-		<p class="mt-1.5 max-w-prose text-muted-foreground">
-			Everyone in the fleet, their ship, and how it is doing, as their ships report it.
-		</p>
-	</div>
-	<span class="flex flex-wrap items-center gap-2.5">
-		<button
-			type="button"
-			class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.8rem] {live
-				? 'border-success/35 bg-success/10 text-success'
-				: 'text-muted-foreground'}"
-			title={live ? 'Pause the live events' : 'Resume the live events'}
-			aria-pressed={live}
-			onclick={() => (live = !live)}
-			data-testid="members-live"
-			><span
-				class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
-				aria-hidden="true"
-			></span>{live ? 'Live events' : 'Paused'}</button
+<div class="mt-8 mb-3.5 flex flex-wrap items-center gap-3">
+	<h2 class="font-title text-[1.75rem] leading-tight" data-testid="members-title">
+		{#if words.length > 1}{words.slice(0, -1).join(' ')}
+			<em class="text-gold">{words.at(-1)}</em>{:else}<em class="text-gold">{fleet.name}</em>{/if}
+	</h2>
+	{#if teams.length > 1}
+		<nav
+			class="flex flex-wrap gap-1.5 text-[0.8rem]"
+			aria-label="Fleets"
+			data-testid="members-fleets"
 		>
-		{#if canManage && handoff}
-			<Button
-				class="whitespace-nowrap"
-				onclick={() => (inviting = !inviting)}
-				data-testid="members-invite">+ Invite member</Button
-			>
-		{/if}
-	</span>
+			{#each teams as f (f.id)}
+				<a
+					class="rounded-full border px-3 py-1 {f.slug === fleet.slug
+						? 'border-gold/50 bg-gold/10 text-foreground'
+						: 'text-muted-foreground hover:text-foreground'}"
+					href="/fleet?fleet={encodeURIComponent(f.slug)}"
+					data-sveltekit-noscroll
+					aria-current={f.slug === fleet.slug ? 'page' : undefined}>{f.name}</a
+				>
+			{/each}
+		</nav>
+	{/if}
+	<span class="flex-1"></span>
+	<button
+		type="button"
+		class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[0.8rem] {live
+			? 'border-success/35 bg-success/10 text-success'
+			: 'text-muted-foreground'}"
+		title={live ? 'Pause the live events' : 'Resume the live events'}
+		aria-pressed={live}
+		onclick={() => (live = !live)}
+		data-testid="members-live"
+		><span
+			class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
+			aria-hidden="true"
+		></span>{live ? 'Live events' : 'Events paused'}</button
+	>
+	{#if canManage && handoff}
+		<Button
+			class="bg-gold font-semibold whitespace-nowrap text-background hover:bg-gold/90"
+			onclick={() => (inviting = !inviting)}
+			data-testid="members-invite">+ Invite member</Button
+		>
+	{/if}
 </div>
 
 {#if inviting && canManage && handoff}
@@ -265,9 +279,10 @@
 				rel="noreferrer noopener">Open it on Fleetyard ↗</a
 			>{/if}
 	</p>
+	<div class="mt-6 lg:ml-auto lg:w-[380px]">{@render rail(events)}</div>
 {:else}
 	<div
-		class="mt-6 grid grid-cols-2 divide-x rounded-xl border bg-card sm:grid-cols-4"
+		class="mt-4 grid grid-cols-2 divide-x rounded-xl border bg-card sm:grid-cols-4"
 		data-testid="members-glance"
 	>
 		{@render count(glance.members, null, 'Members', '')}
@@ -276,17 +291,18 @@
 		{@render count(landed, null, 'Landed today', 'text-success')}
 	</div>
 
-	<div class="mt-7 grid items-start gap-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+	<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
 		<div class="min-w-0">
 			<div class="mb-3 flex items-baseline justify-between gap-3">
-				<h2 class="text-[1.0625rem] font-medium">Members</h2>
+				<h3 class="text-[1.0625rem] font-medium">Crew</h3>
 				<span class="text-[0.8rem] text-muted-foreground"
-					>{glance.members} · {glance.shipsOnline}
-					{glance.shipsOnline === 1 ? 'ship' : 'ships'} online</span
+					>{alone
+						? 'just you'
+						: `${glance.members} · ${glance.shipsOnline} ${glance.shipsOnline === 1 ? 'ship' : 'ships'} online`}</span
 				>
 			</div>
 			<ul
-				class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3.5 p-0"
+				class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3.5 p-0"
 				data-testid="members-roster"
 			>
 				{#each crew as m (m.id)}
@@ -373,7 +389,7 @@
 
 			{#if canManage}
 				<div class="mt-7 mb-3 flex items-baseline justify-between gap-3">
-					<h2 class="text-[1.0625rem] font-medium">Waiting invites</h2>
+					<h3 class="text-[1.0625rem] font-medium">Waiting invites</h3>
 					<span class="text-[0.8rem] text-muted-foreground">not yet accepted</span>
 				</div>
 				<div class="rounded-xl border bg-card" data-testid="members-waiting">
@@ -394,11 +410,11 @@
 										>
 									</span>
 									{#if handoff}<a
-											class="text-[0.8rem] text-muted-foreground hover:text-foreground"
+											class="rounded-md border border-danger/45 px-2.5 py-1 text-[0.8rem] text-danger hover:bg-danger/10"
 											href={handoff({ action: 'cancel', invite: w.id })}
 											target={away}
 											rel={away ? 'noreferrer noopener' : undefined}
-											data-testid="invite-cancel">Cancel invite</a
+											data-testid="invite-cancel">Cancel invite…</a
 										>{/if}
 								</li>
 							{/each}
@@ -419,31 +435,7 @@
 			{/if}
 		</div>
 
-		<div class="min-w-0">
-			<div class="mb-3 flex items-baseline justify-between gap-3">
-				<h2 class="text-[1.0625rem] font-medium">From their ships</h2>
-				<span class="text-[0.8rem] text-muted-foreground">as it happens</span>
-			</div>
-			<div class="rounded-xl border bg-card px-4 pt-3 pb-1.5" data-testid="members-feed">
-				<p class="flex items-center gap-2 border-b pb-2.5 text-[0.8rem] text-muted-foreground">
-					<span
-						class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
-						aria-hidden="true"
-					></span>{live
-						? `Live · from each ship, through ${gateway}`
-						: 'Paused · resume to hear from the ships again'}
-				</p>
-				<ShipFeed events={feed} now={tick} {fresh} empty="Nothing from their ships yet." />
-			</div>
-			<p class="mt-3 flex items-start gap-2 text-[0.8rem] text-muted-foreground">
-				<Lock class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span
-					>Ships share whether they are connected, their Wheelhouse version and how many tasks are
-					moving. Where a member shares their work, their ships add each task’s title, step and PR,
-					and the names and links of its screenshots, documents and previews. Never code, chat or
-					files.</span
-				>
-			</p>
-		</div>
+		<div class="min-w-0 lg:sticky lg:top-3">{@render rail(events)}</div>
 	</div>
 {/if}
 
@@ -470,5 +462,29 @@
 		{#if n === null}<span class="mt-0.5 block text-[0.7rem] text-muted-foreground/80"
 				>not reported yet</span
 			>{/if}
+	</div>
+{/snippet}
+
+{#snippet events()}
+	<div data-testid="members-feed">
+		<p class="flex items-center gap-2 border-b px-4 py-2.5 text-[0.8rem] text-muted-foreground">
+			<span
+				class="size-2 rounded-full {live ? 'animate-pulse bg-success' : 'bg-muted-foreground'}"
+				aria-hidden="true"
+			></span>{live
+				? `Live · events from each ship, through ${gateway}`
+				: 'Paused · resume to hear from the ships again'}
+		</p>
+		<div class="max-h-[520px] overflow-y-auto px-4 pt-1 pb-1.5">
+			<ShipFeed events={feed} now={tick} {fresh} empty="Nothing from their ships yet." />
+		</div>
+		<p class="flex items-start gap-2 border-t px-4 py-3 text-[0.8rem] text-muted-foreground">
+			<Lock class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span
+				>Ships share whether they are connected, their Wheelhouse version and how many tasks are
+				moving. Where a member shares their work, their ships add each task’s title, step and PR,
+				and the names and links of its screenshots, documents and previews. Never code, chat or
+				files.</span
+			>
+		</p>
 	</div>
 {/snippet}

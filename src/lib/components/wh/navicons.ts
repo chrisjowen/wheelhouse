@@ -8,10 +8,8 @@ import {
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
-	RadioTower,
 	Sailboat,
 	Ship,
-	ShipWheel,
 	Users,
 	UsersRound
 } from '@lucide/svelte';
@@ -24,9 +22,7 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	secondmates: Sailboat,
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
-	membership: ShipWheel,
-	members: Users,
-	remote: RadioTower,
+	fleet: Users,
 	activity: Activity,
 	health: HeartPulse,
 	logbook: BookOpen,

@@ -7,12 +7,13 @@ import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult, FleetsView }
 const here = vi.hoisted(() => ({
 	page: {
 		data: { sessionToken: 'test-session', features: {} },
-		url: new URL('http://127.0.0.1:4310/fleet/members'),
+		url: new URL('http://127.0.0.1:4310/fleet'),
 		state: {}
 	}
 }));
 vi.mock('$app/state', () => here);
 const nav = vi.hoisted(() => ({
+	invalidateAll: vi.fn(async () => {}),
 	afterNavigate: (run: () => void) => queueMicrotask(run),
 	invalidate: vi.fn(async (_dep: string) => {}),
 	replaceState: vi.fn((_url: URL, _state: unknown) => {})
@@ -136,7 +137,11 @@ const machines: FleetsResult<FleetMachines> = {
 
 /** What `/api/fleet/members/ships` answers: no ship events, unless a test says otherwise. */
 let shipsHeard: unknown = { events: [], cursor: 10 };
-const fetchShips = vi.fn(async () => new Response(JSON.stringify(shipsHeard)));
+const fetchShips = vi.fn(async (input: RequestInfo | URL) =>
+	String(input).startsWith('/api/fleet/members/ships')
+		? new Response(JSON.stringify(shipsHeard))
+		: new Response('{}', { status: 404 })
+);
 vi.stubGlobal('fetch', fetchShips);
 
 let app: ReturnType<typeof mount> | null = null;
@@ -145,7 +150,7 @@ afterEach(() => {
 	app = null;
 	document.body.innerHTML = '';
 	shipsHeard = { events: [], cursor: 10 };
-	here.page.url = new URL('http://127.0.0.1:4310/fleet/members');
+	here.page.url = new URL('http://127.0.0.1:4310/fleet');
 });
 
 function show(role: string | null) {
@@ -155,6 +160,8 @@ function show(role: string | null) {
 		props: {
 			data: {
 				membership: view,
+				relayGateway: null,
+				remoteAccess: null,
 				fleets: fleets(f),
 				fleet: f,
 				people: role ? people(role) : null,
@@ -168,7 +175,7 @@ function show(role: string | null) {
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const words = (id: string) => q(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-describe('Fleet → Members', () => {
+describe('Fleet’s crew', () => {
 	it('shows the crew roster: each member’s presence, ship and tasks, and the counts', () => {
 		show('owner');
 		expect(words('members-title')).toBe('Larkspur Market');
@@ -199,7 +206,7 @@ describe('Fleet → Members', () => {
 		expect(words('member-ships')).toContain('u-2-ship · their computer');
 		expect(words('member-tasks')).toContain('Ship offline');
 		// An owner changes Priya's role or removes her on Fleetyard, which brings them back here.
-		const back = encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur');
+		const back = encodeURIComponent('http://127.0.0.1:4310/fleet?fleet=larkspur');
 		expect(q('member-role')?.getAttribute('href')).toBe(
 			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/role?person=u-2&role=manager&return=${back}`
 		);
@@ -301,7 +308,7 @@ describe('Fleet → Members', () => {
 		// A manager invites Members only; cancelling an invite is Fleetyard's hand-off page too.
 		expect(q('invite-panel')?.querySelector('[role="radiogroup"]')).toBeNull();
 		expect(q('invite-cancel')?.getAttribute('href')).toBe(
-			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/cancel?invite=i-1&return=${encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur')}`
+			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/cancel?invite=i-1&return=${encodeURIComponent('http://127.0.0.1:4310/fleet?fleet=larkspur')}`
 		);
 	});
 
@@ -319,7 +326,7 @@ describe('Fleet → Members', () => {
 			(q('invite-send') as HTMLButtonElement).click();
 			flushSync();
 			expect(assign).toHaveBeenCalledWith(
-				`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/invite?address=%40octocat&role=manager&return=${encodeURIComponent('http://127.0.0.1:4310/fleet/members?fleet=larkspur')}`
+				`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/invite?address=%40octocat&role=manager&return=${encodeURIComponent('http://127.0.0.1:4310/fleet?fleet=larkspur')}`
 			);
 		} finally {
 			vi.unstubAllGlobals();
@@ -329,7 +336,7 @@ describe('Fleet → Members', () => {
 
 	it('says what Fleetyard did on the way back, and asks again', async () => {
 		here.page.url = new URL(
-			'http://127.0.0.1:4310/fleet/members?fleet=larkspur&fleetyard=done&action=invite'
+			'http://127.0.0.1:4310/fleet?fleet=larkspur&fleetyard=done&action=invite'
 		);
 		nav.invalidate.mockClear();
 		show('owner');
@@ -337,7 +344,7 @@ describe('Fleet → Members', () => {
 		expect(nav.invalidate).toHaveBeenCalledWith('fleet:members');
 		await vi.waitFor(() => expect(nav.replaceState).toHaveBeenCalled());
 		expect(String(nav.replaceState.mock.calls.at(-1)?.[0])).toBe(
-			'http://127.0.0.1:4310/fleet/members?fleet=larkspur'
+			'http://127.0.0.1:4310/fleet?fleet=larkspur'
 		);
 	});
 
@@ -348,9 +355,38 @@ describe('Fleet → Members', () => {
 		expect(words('members-member-note')).toContain('Managers invite and remove members');
 	});
 
-	it('says to connect or join a fleet first, rather than show anyone', () => {
+	it('says to create or join a fleet first, rather than show anyone', () => {
 		show(null);
-		expect(words('members-empty')).toContain('No fleets yet');
+		expect(words('fleet-fleets')).toContain('No fleets yet');
+		expect(words('fleet-crew-placeholder')).toContain('Your crew shows here');
 		expect(document.querySelector('[data-member]')).toBeNull();
+		// The rail opens on Remote: there are no ship events to hear.
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('remote');
+		expect(words('fleet-panel-events')).toContain('Ship events show once you’re in a fleet.');
+	});
+
+	it('puts the ship events in the rail, beside the crew, and switches tabs from the band', () => {
+		show('owner');
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('events');
+		expect(q('members-feed')?.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(false);
+		(q('band-share') as HTMLButtonElement).click();
+		flushSync();
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('share');
+		expect(q('members-feed')?.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(true);
+		(q('fleet-tab-gateway') as HTMLButtonElement).click();
+		flushSync();
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('gateway');
+		// The fleets, with the one shown marked, then the Gateway card.
+		expect(words('fleet-fleets')).toContain('Larkspur Market');
+		expect(words('fleet-fleets')).toContain('Showing');
+		expect(q('fleet-gateways')).not.toBeNull();
+		expect(words('band-fleets')).toContain('1 fleet');
+		expect(words('band-fleets')).toContain('you’re Owner · Larkspur Market');
+	});
+
+	it('opens the tab a link names', () => {
+		here.page.url = new URL('http://127.0.0.1:4310/fleet?tab=gateway');
+		show('owner');
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('gateway');
 	});
 });

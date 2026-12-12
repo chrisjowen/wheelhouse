@@ -12,8 +12,8 @@
 	import RemoteSecurity from './RemoteSecurity.svelte';
 
 	/**
-	 * Fleet → Remote control, reaching this ship: whether remote control is on, with Pause and
-	 * Resume (a Mac not connected yet is sent to Fleet → Membership to connect first; a
+	 * Fleet's Remote tab, reaching this ship: whether remote control is on, with Pause and
+	 * Resume (a Mac not connected yet is sent to connect on Fleet first; a
 	 * pairing started elsewhere, by its code, still shows here until it ends); the path a
 	 * browser takes to it, dashed while paused; the passkeys and device that keep it safe; the
 	 * latest sessions; and the security details (the key, the passkeys and any change of them
@@ -24,15 +24,21 @@
 	 */
 	let {
 		view: initial,
-		gateway
+		gateway,
+		onview
 	}: {
 		view: CloudView;
-		/** The gateway's name, as Fleet → Membership's gateways call it, or its host. */
+		/** The gateway's name, as Fleet's Gateway card calls it, or its host. */
 		gateway: string;
+		/** Told each newer view, for Fleet's status band. */
+		onview?: (view: CloudView) => void;
 	} = $props();
 
 	let fresh = $state<CloudView | null>(null);
 	const view = $derived(fresh ?? initial);
+	$effect(() => {
+		if (fresh) onview?.(fresh);
+	});
 	let busy = $state<string | null>(null);
 	let error = $state('');
 	let note = $state('');
@@ -148,10 +154,10 @@
 	}
 </script>
 
-<div class="mt-6 grid items-start gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+<div class="flex flex-col gap-5">
 	<div class="min-w-0">
 		<section
-			class="flex flex-wrap items-center gap-3.5 rounded-xl border px-5 py-4 {tone === 'ok'
+			class="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 {tone === 'ok'
 				? 'border-success/35 bg-success/8'
 				: tone === 'need'
 					? 'border-gold/55 bg-gold/8'
@@ -199,8 +205,8 @@
 							: 'Pause'}</Button
 				>
 			{:else if !view.device}
-				<Button size="sm" href="/fleet" data-testid="remotes-connect"
-					>Connect in Membership →</Button
+				<Button size="sm" href="/fleet?tab=gateway" data-testid="remotes-connect"
+					>Connect this Mac →</Button
 				>
 			{:else}
 				<Button
@@ -289,8 +295,8 @@
 			</section>
 		{/if}
 
-		<div class="mt-4 grid gap-4 sm:grid-cols-2">
-			<div class="flex gap-3.5 rounded-xl border bg-card p-4" data-testid="remotes-passkeys">
+		<div class="mt-4 grid gap-2.5">
+			<div class="flex gap-3.5 rounded-xl border bg-card p-3" data-testid="remotes-passkeys">
 				<KeyRound class="mt-0.5 size-5.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 				<div class="min-w-0">
 					<b class="block font-medium"
@@ -309,13 +315,13 @@
 					>
 				</div>
 			</div>
-			<div class="flex gap-3.5 rounded-xl border bg-card p-4" data-testid="remotes-device">
+			<div class="flex gap-3.5 rounded-xl border bg-card p-3" data-testid="remotes-device">
 				<Laptop class="mt-0.5 size-5.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 				<div class="min-w-0">
 					<b class="block font-medium">{view.device ? 'Approved device' : 'Not connected'}</b>
 					<p class="mt-0.5 mb-2 text-[0.8rem] break-words text-muted-foreground">
 						{#if view.device}This Mac is approved as {view.device.name}.{:else}Connect it to {gateway}
-							in Membership.{/if}
+							first.{/if}
 					</p>
 					<button class="text-sm font-medium text-gold hover:underline" onclick={manage}
 						>Manage →</button
@@ -326,8 +332,8 @@
 	</div>
 
 	<div class="min-w-0">
-		<div class="mb-3 flex items-baseline justify-between gap-3">
-			<h2 class="text-[1.0625rem] font-medium">Recent sessions</h2>
+		<div class="mb-2.5 flex items-baseline justify-between gap-3">
+			<h3 class="mono-label">Recent sessions</h3>
 			{#if sessions.length}<span class="text-[0.8rem] text-muted-foreground"
 					>{allSessions ? sessions.length : Math.min(SHOWN, sessions.length)} of {sessions.length}</span
 				>{/if}

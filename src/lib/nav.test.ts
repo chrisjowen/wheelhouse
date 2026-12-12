@@ -25,17 +25,13 @@ describe('the main sections', () => {
 		const sections = mainSections('/', pages, 0, false, FLEET);
 		expect(sections.map((s) => s.label)).toEqual([
 			...SHIP,
-			'Membership',
-			'Members',
-			'Remote control',
+			'Fleet',
 			'Activity',
 			'Improvements',
 			'Plugins'
 		]);
 		expect(sections.map((s) => s.group)).toEqual([
 			...SHIP.map(() => 'ship'),
-			'fleet',
-			'fleet',
 			'fleet',
 			'fleet',
 			'plugins',
@@ -78,19 +74,17 @@ describe('the main sections', () => {
 		expect(on('/settings/plugins/github-issues')).toEqual([]);
 	});
 
-	it('marks Membership for Fleet’s pages but Members’ and Remote control’s, and Activity as Soon', () => {
+	it('marks Fleet for every Fleet page, and Activity as Soon', () => {
 		const here = (p: string) =>
 			mainSections(p, [], 0, false, FLEET)
 				.filter((s) => s.on)
 				.map((s) => s.label);
-		expect(here('/fleet')).toEqual(['Membership']);
-		expect(here('/fleet/new')).toEqual(['Membership']);
-		expect(here('/fleet/remotes')).toEqual(['Remote control']);
-		expect(here('/fleet/members')).toEqual(['Members']);
+		expect(here('/fleet')).toEqual(['Fleet']);
+		expect(here('/fleet/new')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
 		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
 		expect(activity).toMatchObject({ soon: true, on: false });
-		expect(FLEET_LOCKED).toContain('Fleet → Membership');
+		expect(FLEET_LOCKED).toContain('Connect this Mac in Fleet');
 	});
 
 	it('has no Fleet group at all while the Fleet plugin is off', () => {

@@ -5,7 +5,7 @@
 	import { Button } from '$lib/components/ui/button';
 
 	/**
-	 * Fleet → Membership's Gateway card, the one place gateways are managed: the saved
+	 * Fleet's Gateway card, the one place gateways are managed: the saved
 	 * gateways with the one in use, Switch to another (after saying what happens), Remove one
 	 * not in use, and Add your own. A link leads to setting a gateway up yourself.
 	 */
@@ -58,8 +58,8 @@
 </script>
 
 <section aria-labelledby="membership-gateway" data-testid="fleet-gateways">
-	<div class="mb-3 flex items-baseline justify-between gap-3">
-		<h2 id="membership-gateway" class="text-[1.0625rem] font-medium">Gateway</h2>
+	<div class="mb-2.5 flex items-baseline justify-between gap-3">
+		<h3 id="membership-gateway" class="mono-label">Gateway</h3>
 		<span class="text-[0.8rem] text-muted-foreground">where this Mac connects</span>
 	</div>
 	<div class="rounded-xl border bg-card">

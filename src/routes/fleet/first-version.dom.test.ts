@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GATEWAY } from '$lib/cloud';
+import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 import type { FleetView } from '$lib/fleet';
 import type { FleetsView } from '$lib/fleets';
 import { mainSections } from '$lib/nav';
@@ -11,7 +11,12 @@ vi.mock('$app/state', () => ({
 		url: new URL('http://127.0.0.1:4310/fleet')
 	}
 }));
-vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(async () => {}) }));
+vi.mock('$app/navigation', () => ({
+	invalidateAll: vi.fn(async () => {}),
+	invalidate: vi.fn(async () => {}),
+	afterNavigate: () => {},
+	replaceState: () => {}
+}));
 
 const { default: Overview } = await import('./+page.svelte');
 const { default: Chip } = await import('$lib/components/wh/fleet/FleetConnectionChip.svelte');
@@ -83,7 +88,7 @@ function show(membership: FleetView, list: FleetsView = fleets([])) {
 	flushSync();
 }
 
-describe('Fleet → Membership', () => {
+describe('Fleet, one page: connecting and the fleets', () => {
 	const acting = (answer: (body: Record<string, unknown>) => FleetView) => {
 		const calls: Record<string, unknown>[] = [];
 		vi.stubGlobal(
@@ -97,16 +102,28 @@ describe('Fleet → Membership', () => {
 		return calls;
 	};
 
-	it('is Membership in the menu’s Fleet group, beside Members, Remote control and Activity (soon)', () => {
-		const fleet = mainSections('/fleet/remotes', [], 0, false, ['fleet/menu']).filter(
+	it('is Fleet in the menu’s Fleet group, beside Activity (soon)', () => {
+		const fleet = mainSections('/fleet', [], 0, false, ['fleet/menu']).filter(
 			(s) => s.group === 'fleet'
 		);
 		expect(fleet.map((s) => [s.label, s.href, s.on, !!s.soon])).toEqual([
-			['Membership', '/fleet', false, false],
-			['Members', '/fleet/members', false, false],
-			['Remote control', '/fleet/remotes', true, false],
+			['Fleet', '/fleet', true, false],
 			['Activity', '/fleet/activity', false, true]
 		]);
+	});
+
+	it('through the gateway, says it is already remote, without the controls', () => {
+		app = mount(Overview, {
+			target: document.body,
+			props: {
+				data: { membership: null, relayGateway: 'https://cloud.example.com', fleets: null }
+			} as never
+		});
+		flushSync();
+		const note = document.querySelector('[data-already-remote]')!;
+		expect(note.textContent).toContain('You are already connected remotely');
+		expect(note.querySelector('a')!.getAttribute('href')).toBe('https://cloud.example.com');
+		expect(document.querySelectorAll('button')).toHaveLength(0);
 	});
 
 	it('with no gateway set: choose Fleetyard, or add your own, with a way to set one up', async () => {
@@ -117,6 +134,12 @@ describe('Fleet → Membership', () => {
 		);
 		expect(state()).toBe('no-gateway');
 		expect(words('fleet-connection')).toContain('No gateway set');
+		expect(words('band-connection')).toContain('No gateway');
+		expect(words('band-remote')).toContain('Off needs a connection');
+		// Nothing to switch to before connecting: the band only says how things stand.
+		expect(q('band-remote')?.tagName).toBe('DIV');
+		expect(q('fleet-rail')).toBeNull();
+		expect(words('fleet-crew-placeholder')).toContain('Your crew shows here');
 		expect(q('gateway-self-host')?.getAttribute('href')).toBe(
 			'https://github.com/chrisjowen/wheelhouse'
 		);
@@ -142,6 +165,7 @@ describe('Fleet → Membership', () => {
 			expect.any(String)
 		);
 		expect(state()).toBe('waiting');
+		expect(words('band-connection')).toContain('Waiting for key');
 		expect(calls).toEqual([]);
 		const input = q('fleet-pairing-key') as HTMLInputElement;
 		input.value = '  whpk_7Hq2LmNpXr4sTv9wAb3Cd5Ef7Gh9Jk1M  ';
@@ -175,10 +199,11 @@ describe('Fleet → Membership', () => {
 			[...document.querySelectorAll('[data-fleet]')].map((r) => r.querySelector('b')?.textContent)
 		).toEqual(['Core Wheelhouse', 'Night Watch']);
 		expect(words('fleet-fleets')).toContain('Member');
-		expect(words('fleet-glance')).toContain('2 Fleets');
-		// Each opens its Members.
+		expect(words('band-fleets')).toContain('2 fleets');
+		expect(words('band-connection')).toContain('Fleetyard');
+		// Each shows its crew on this page.
 		for (const a of document.querySelectorAll('[data-testid="fleet-members-link"]'))
-			expect(a.getAttribute('href')).toMatch(/^\/fleet\/members\?fleet=/);
+			expect(a.getAttribute('href')).toMatch(/^\/fleet\?fleet=/);
 		expect(document.querySelectorAll('[data-testid="fleet-members-link"]')).toHaveLength(2);
 	});
 
@@ -209,6 +234,93 @@ describe('Fleet → Membership', () => {
 		(q('fleet-leave-confirm') as HTMLButtonElement).click();
 		await vi.waitFor(() => expect(state()).toBe('not-connected'));
 		expect(calls).toEqual([{ action: 'leave' }]);
+	});
+});
+
+describe('Fleet, one page: remote control', () => {
+	const cloud: CloudView = {
+		schema: 'wheelhouse-cloud.v1',
+		enabled: true,
+		started: true,
+		gateway: DEFAULT_GATEWAY,
+		device: {
+			id: 'd-1',
+			name: 'priya-mbp',
+			user: 'Priya Nair',
+			fingerprint: 'ABCD-EFGH-IJKL-MNOP',
+			pairedAt: new Date().toISOString(),
+			passkeys: null,
+			pinnedAt: null,
+			pending: null
+		},
+		keyStore: null,
+		state: 'online',
+		reason: null,
+		since: new Date().toISOString(),
+		lastSeen: new Date().toISOString(),
+		sessions: [],
+		viaRelay: false
+	};
+	const remotes = (on: boolean): FleetView => ({
+		...connected,
+		fleet: {
+			name: 'Larkspur Market',
+			slug: 'larkspur',
+			kind: 'company',
+			plan: 'Team',
+			role: 'member',
+			person: 'Priya Nair',
+			teams: []
+		},
+		features: [
+			{
+				key: 'remotes',
+				label: 'Reach this ship from anywhere',
+				on,
+				reason: on ? null : 'off_by_org',
+				note: on ? null : 'Switched off for Larkspur Market by Tom Okafor.',
+				why: on ? null : 'Only from the office network until the audit.'
+			}
+		]
+	});
+	const mountWith = (membership: FleetView, remote: CloudView) => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 404 }))
+		);
+		app = mount(Overview, {
+			target: document.body,
+			props: {
+				data: { membership, relayGateway: null, remoteAccess: remote, fleets: fleets([]) }
+			} as never
+		});
+		flushSync();
+	};
+
+	it('is the Remote tab while the fleet allows it, and the band says it is on', () => {
+		mountWith(remotes(true), cloud);
+		// In no fleet's crew yet, the rail opens on Remote.
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('remote');
+		expect(q('fleet-switched-off')).toBeNull();
+		expect(q('remotes-status')).not.toBeNull();
+		expect(words('band-remote')).toContain('On no sessions yet');
+	});
+
+	it('says who switched it off and why, with the reason code and a way to ask', () => {
+		const stopped = { ...cloud, enabled: false, started: false, state: 'off' as const };
+		mountWith(remotes(false), stopped);
+		const card = q('fleet-switched-off');
+		expect(card?.getAttribute('data-reason')).toBe('off_by_org');
+		expect(card?.textContent).toContain('Switched off for Larkspur Market by Tom Okafor.');
+		expect(card?.textContent).toContain('“Only from the office network until the audit.”');
+		expect(q('remotes-status')).toBeNull();
+		expect(words('band-remote')).toContain('Switched off by your fleet');
+	});
+
+	it('keeps Pause while it still runs, though the fleet switched it off', () => {
+		mountWith(remotes(false), cloud);
+		expect(q('fleet-switched-off')).not.toBeNull();
+		expect(q('remotes-status')).not.toBeNull();
 	});
 });
 

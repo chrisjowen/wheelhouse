@@ -5,11 +5,11 @@ import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'session-token' },
-		url: new URL('http://127.0.0.1:4310/fleet/remotes')
+		url: new URL('http://127.0.0.1:4310/fleet?tab=remote')
 	}
 }));
 
-const { default: Page } = await import('./+page.svelte');
+const { default: RemoteAccess } = await import('./RemoteAccess.svelte');
 
 const now = Date.now();
 const view = (o: Partial<CloudView> = {}): CloudView => ({
@@ -86,24 +86,11 @@ const unpaired = (o: Partial<CloudView> = {}) =>
 		...o
 	});
 const show = (v: CloudView) => {
-	app = mount(Page, { target: document.body, props: { data: { view: v } } as never });
+	app = mount(RemoteAccess, { target: document.body, props: { view: v, gateway: 'Fleetyard' } });
 	flushSync();
 };
 
-describe('Fleet → Remotes', () => {
-	it('through the gateway, says it is already remote and links to the gateway, without the controls', () => {
-		app = mount(Page, {
-			target: document.body,
-			props: { data: { view: null, gateway: 'https://cloud.example.com' } } as never
-		});
-		flushSync();
-		const note = document.querySelector('[data-already-remote]')!;
-		expect(note.textContent).toContain('You are already connected remotely');
-		expect(note.querySelector('a')!.getAttribute('href')).toBe('https://cloud.example.com');
-		expect(note.textContent).toContain('the Gateway at cloud.example.com');
-		expect(document.querySelectorAll('button')).toHaveLength(0);
-	});
-
+describe('Fleet’s Remote tab', () => {
 	it('shows the machine online, since when, last seen, its fingerprint and its sessions', () => {
 		show(view());
 		const text = document.body.textContent ?? '';
@@ -259,17 +246,17 @@ describe('Fleet → Remotes', () => {
 		);
 	});
 
-	it('sends a Mac not connected yet to Membership, with no Start of its own', () => {
+	it('sends a Mac not connected yet to connect on Fleet, with no Start of its own', () => {
 		show(unpaired());
 		expect(document.querySelector('[data-testid="remote-state"]')?.textContent).toBe(
 			'This Mac is not connected yet'
 		);
 		expect(document.querySelector('[data-testid="remotes-connect"]')!.getAttribute('href')).toBe(
-			'/fleet'
+			'/fleet?tab=gateway'
 		);
 		expect(button('Start')).toBeUndefined();
 		expect(button('Resume')).toBeUndefined();
-		expect(document.body.textContent).toContain('connect it in Fleet → Membership');
+		expect(document.body.textContent).toContain('Not connected yet: connect it on Fleet.');
 	});
 
 	it('still shows a pairing started elsewhere by its code, with Cancel', () => {
@@ -312,7 +299,7 @@ describe('Fleet → Remotes', () => {
 		expect(document.querySelector('[data-testid="pairing"]')).toBeNull();
 	});
 
-	it('shows the gateway, changed only in Membership', () => {
+	it('shows the gateway, changed only in Gateway & fleets', () => {
 		show(unpaired({ gateway: 'https://gw.example.org' }));
 		expect(document.querySelector('input[type="url"]')).toBeNull();
 		expect(document.querySelector('[data-testid="gateway"]')!.textContent?.trim()).toBe(
@@ -320,7 +307,7 @@ describe('Fleet → Remotes', () => {
 		);
 		expect(
 			document.querySelector('[data-testid="gateway-from-overview"] a')!.getAttribute('href')
-		).toBe('/fleet');
+		).toBe('/fleet?tab=gateway');
 	});
 
 	it('revokes only after a second click', async () => {
@@ -339,7 +326,7 @@ describe('Fleet → Remotes', () => {
 		expect(button('Revoke…')).toBeUndefined();
 	});
 
-	it('sends a machine the gateway removed to Membership to connect again', () => {
+	it('sends a machine the gateway removed to connect again on Fleet', () => {
 		show(
 			unpaired({
 				enabled: true,

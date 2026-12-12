@@ -214,11 +214,11 @@ describe('an invite’s address', () => {
 });
 
 describe('Fleetyard hand-off links', () => {
-	const here = new URL('http://127.0.0.1:4310/fleet/members');
+	const here = new URL('http://127.0.0.1:4310/fleet');
 
 	it('opens Fleetyard’s confirm page for the change, coming back to Members', () => {
 		const back = handoffReturn(here, 'lark spur');
-		expect(back).toBe('http://127.0.0.1:4310/fleet/members?fleet=lark%20spur');
+		expect(back).toBe('http://127.0.0.1:4310/fleet?fleet=lark%20spur');
 		expect(
 			handoffLink(
 				'https://fleetyard.io/',

@@ -31,7 +31,7 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('./remotes/+page.svelte');
+const { default: RemoteAccess } = await import('$lib/components/wh/remotes/RemoteAccess.svelte');
 const { default: SecondMates } = await import('../second-mates/+page.svelte');
 const { default: Mate } = await import('../second-mates/[id]/+page.svelte');
 
@@ -257,7 +257,11 @@ describe('Fleet panels (experimental)', () => {
 				);
 			})
 		);
-		show(Remotes, { membership: joined, view: cloud(), gateway: null });
+		app = mount(RemoteAccess, {
+			target: document.body,
+			props: { view: cloud(), gateway: 'Fleetyard' }
+		});
+		flushSync();
 		expect(q('remotes-status')?.textContent).toContain('Remote control is on');
 		expect(q('remotes-status')?.getAttribute('data-tone')).toBe('ok');
 		expect(q('remotes-sessions')!.querySelectorAll('tbody tr')).toHaveLength(3);
@@ -282,7 +286,8 @@ describe('Fleet panels (experimental)', () => {
 			requestedAt: new Date().toISOString(),
 			expiresAt: new Date(Date.now() + 3_600_000).toISOString()
 		} as never;
-		show(Remotes, { membership: joined, view, gateway: null });
+		app = mount(RemoteAccess, { target: document.body, props: { view, gateway: 'Fleetyard' } });
+		flushSync();
 		expect(q('remotes-pending')?.textContent).toContain('trust other passkeys');
 		expect((q('remotes-details') as HTMLDetailsElement).open).toBe(true);
 	});
