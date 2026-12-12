@@ -1154,8 +1154,11 @@ Options:
 | `/api/fleet/fleets` | POST | captain only |
 | `/api/fleet/knowledge` | GET | read |
 | `/api/fleet/knowledge` | POST | captain only |
+| `/api/fleet/members/ships` | GET | read |
 | `/api/fleet/membership` | GET | read |
 | `/api/fleet/membership` | POST | captain only |
+| `/api/fleet/share` | GET | read |
+| `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |
 | `/api/inbox` | GET | read |
 | `/api/inbox` | POST | captain only |

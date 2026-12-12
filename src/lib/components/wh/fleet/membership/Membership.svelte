@@ -9,6 +9,7 @@
 	import PanelDetails from '../panels/PanelDetails.svelte';
 	import GatewayCard from './GatewayCard.svelte';
 	import MembershipMap from './MembershipMap.svelte';
+	import ShareCard from './ShareCard.svelte';
 
 	/**
 	 * Fleet → Membership: where this Mac connects and the fleets it is in. With no gateway set,
@@ -292,6 +293,7 @@
 			</a>
 
 			<div class="mt-7"><GatewayCard {view} {onchange} /></div>
+			<ShareCard {now} />
 
 			<PanelDetails
 				summary="This computer"

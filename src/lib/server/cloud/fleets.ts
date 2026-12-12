@@ -32,6 +32,7 @@ import {
 	parseHeadsDown
 } from './comms';
 import type { FleetSync } from './fleet';
+import { parseMemberTasks } from '../../shipevents';
 import { b64u, fleetsSig, type DeviceKey } from './protocol';
 import type { CloudSettings } from './settings';
 
@@ -69,7 +70,8 @@ const TIMEOUT_MS = 10_000;
  * (one switched ephemeral or deleted), its events with where each source reaches
  * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
  * Heads down, a PR of the captain's put to the fleet for review and where it is, their
- * first mate sent to review a PR, and its verdict.
+ * first mate sent to review a PR, and its verdict; and what this ship's work did, sent to
+ * the fleet's comms (docs/events.md, "Ships sending events").
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -96,7 +98,7 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{
 		method: 'POST',
 		pattern:
-			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down|\/reviews|\/reviews\/state)?$/
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down|\/reviews|\/reviews\/state|\/ships)?$/
 	},
 	{
 		method: 'POST',
@@ -235,7 +237,8 @@ function person(v: unknown): FleetPerson | null {
 		joinedAt: stamp(v.joinedAt),
 		online: v.online === true,
 		machines: count(v.machines),
-		tasks: count(v.tasks)
+		tasks: count(v.tasks),
+		current: parseMemberTasks(v.current)
 	};
 }
 
@@ -251,6 +254,12 @@ function inviteOut(v: unknown): FleetInviteOut | null {
 		createdAt: stamp(v.createdAt),
 		expiresAt: stamp(v.expiresAt)
 	};
+}
+
+/** `POST /v1/fleets/<slug>/comms/ships`: how many of the events the gateway took. */
+export function parseShipsSent(v: unknown): { accepted: number } | null {
+	if (!isObj(v)) return null;
+	return { accepted: count(v.accepted) };
 }
 
 /** `GET /v1/fleets/<slug>/people`, checked and trimmed. */
@@ -465,6 +474,7 @@ export function parserFor(method: string, path: string): ((v: unknown) => unknow
 	if (!fleetsRequest(method, path)) return null;
 	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
 	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
+	if (path.endsWith('/comms/ships')) return parseShipsSent;
 	const comms = /\/comms(?:\/(snapshot|read|heads-down|reviews|reviews\/state))?(?:\?|$)/.exec(
 		path
 	);

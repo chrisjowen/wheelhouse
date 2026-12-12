@@ -141,6 +141,9 @@ import { systemDeps } from './soundings/probe-main';
 import { probe } from './soundings/probe';
 import { which as whichOnPath } from './sessions/tmux';
 import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
+import { ghPr } from './cloud/fleet-reviews';
+import { ShipEvents, ShipEventWatch, type Readiness } from './cloud/ship-events';
+import { cloudDir } from './cloud/settings';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
 import { chooseFleet, type FleetsView } from '../fleets';
 
@@ -448,6 +451,21 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			? collector.getFleet().tasks
 			: null
 	);
+	// This ship's work told to its fleets (cloud/ship-events.ts): only while this Mac is
+	// connected and Fleet is on, and only what the captain shares.
+	watchShipEvents(collector, env, async () => {
+		if (!(await plugins.capable(FLEET_PLUGIN, 'cloud'))) return { ok: false, why: 'Fleet is off.' };
+		if (!(await cloudSettings(env).read()).settings.device)
+			return { ok: false, why: 'This Mac is not connected to a gateway.' };
+		const fleets = await currentFleets();
+		if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
+		return {
+			ok: true,
+			fleets: fleets.list.fleets
+				.filter((f) => f.kind === 'company' && f.thisShip)
+				.map((f) => f.slug)
+		};
+	});
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
 		: null;
@@ -724,6 +742,46 @@ function watchFleetReviews(tasks: () => Promise<TaskSummary[] | null>): void {
 			.catch((e) => console.warn(`fleet reviews: ${(e as Error)?.message ?? e}`));
 	}, FLEET_REVIEWS_MS);
 	fleetReviewWatch.unref?.();
+}
+
+const SHIP_EVENTS = Symbol.for('wheelhouse.ship-events');
+const gse = globalThis as unknown as Record<
+	symbol,
+	{ events: ShipEvents; unsubscribe: () => void } | undefined
+>;
+
+/** Tell the fleets what this ship's work does, from each fleet view the collector builds. */
+function watchShipEvents(
+	collector: Collector,
+	env: NodeJS.ProcessEnv,
+	ready: () => Promise<Readiness>
+): void {
+	gse[SHIP_EVENTS]?.unsubscribe();
+	gse[SHIP_EVENTS]?.events.stop();
+	const events = new ShipEvents(path.join(cloudDir(defaultConfigDir(env)), 'ship-events.json'), {
+		ready,
+		send: (slug, list) =>
+			localCloudFleets(env).ask('POST', `/v1/fleets/${encodeURIComponent(slug)}/comms/ships`, {
+				events: list
+			}),
+		prTitle: async (url) => (await ghPr(url, env))?.title ?? null,
+		log: (m) => console.warn(m)
+	});
+	const watch = new ShipEventWatch({
+		origin: () => env.WHEELHOUSE_URL || process.env.WHEELHOUSE_URL || 'http://localhost'
+	});
+	const unsubscribe = collector.subscribe((e) => {
+		if (e.type !== 'fleet') return;
+		const news = watch.observe(e.data);
+		if (news.length) void events.take(news).catch(() => {});
+	});
+	gse[SHIP_EVENTS] = { events, unsubscribe };
+}
+
+/** The sender of this ship's events, for Fleet → Membership's "Share with your fleets". */
+export async function shipEvents(): Promise<ShipEvents | null> {
+	const r = await getRuntime();
+	return r.configured ? (gse[SHIP_EVENTS]?.events ?? null) : null;
 }
 
 /** How often the ship's bell looks at the Firstmate session for a question waiting on the captain. */
@@ -1036,6 +1094,9 @@ export function shutdownRuntime(): void {
 			issueWatch = null;
 			if (fleetReviewWatch) clearInterval(fleetReviewWatch);
 			fleetReviewWatch = null;
+			gse[SHIP_EVENTS]?.unsubscribe();
+			gse[SHIP_EVENTS]?.events.stop();
+			gse[SHIP_EVENTS] = undefined;
 			r.collector.stop();
 			r.soundings.stop();
 			stopVitals();
