@@ -357,3 +357,70 @@ export function inviteAddress(
 		return { ok: false, why: `${s} has an invite waiting already.` };
 	return { ok: true, kind, address: s };
 }
+
+/**
+ * A change to a fleet's people, asked for in Wheelhouse and done on Fleetyard: inviting someone,
+ * cancelling an invite, changing a role or removing someone. Wheelhouse never makes it itself;
+ * it opens Fleetyard's hand-off page, which shows exactly what will happen and does it only once
+ * the captain confirms with their passkey (wheelhouse-cloud docs/protocol.md §6.14, "Hand-off
+ * links"), so a computer's connection alone can't add or take out anyone.
+ */
+export type Handoff =
+	| { action: 'invite'; address: string; role: 'member' | 'manager' }
+	| { action: 'cancel'; invite: string }
+	| { action: 'role'; person: string; role: 'member' | 'manager' }
+	| { action: 'remove'; person: string };
+
+/**
+ * Fleetyard's hand-off page for `change` in the fleet `slug`, on `gateway` (its origin), coming
+ * back to `back` once done or cancelled; without `back` the captain stays on Fleetyard.
+ */
+export function handoffLink(
+	gateway: string,
+	slug: string,
+	change: Handoff,
+	back: string | null
+): string {
+	const q = new URLSearchParams();
+	if (change.action === 'invite') {
+		q.set('address', change.address);
+		if (change.role === 'manager') q.set('role', 'manager');
+	} else if (change.action === 'cancel') q.set('invite', change.invite);
+	else {
+		q.set('person', change.person);
+		if (change.action === 'role') q.set('role', change.role);
+	}
+	if (back) q.set('return', back);
+	return `${gateway.replace(/\/+$/, '')}/fleets/${encodeURIComponent(slug)}/confirm/${change.action}?${q}`;
+}
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Where Fleetyard sends the captain back to: this fleet's Members, where Wheelhouse is open.
+ * Fleetyard goes back only to this computer (127.0.0.1, localhost or [::1]), so from anywhere
+ * else (a relay, a tailnet) there is none and the captain stays on Fleetyard.
+ */
+export function handoffReturn(here: URL, slug: string): string | null {
+	if (!LOOPBACK.has(here.hostname) || here.username) return null;
+	return `${here.origin}/fleet/members?fleet=${encodeURIComponent(slug)}`;
+}
+
+const DONE: Record<Handoff['action'], string> = {
+	invite: 'Invite sent. It shows under Waiting invites until they accept it.',
+	cancel: 'Invite cancelled.',
+	role: 'Role changed.',
+	remove: 'Removed from the fleet.'
+};
+
+/**
+ * What Fleetyard said on the way back (`fleetyard=done&action=…`, or `fleetyard=cancelled`), as
+ * Members says it; null when the page wasn't opened from Fleetyard.
+ */
+export function handoffResult(params: URLSearchParams): string | null {
+	const got = params.get('fleetyard');
+	if (got === 'cancelled') return 'Cancelled on Fleetyard: nothing changed.';
+	if (got !== 'done') return null;
+	const action = params.get('action') ?? '';
+	return Object.hasOwn(DONE, action) ? DONE[action as Handoff['action']] : 'Done on Fleetyard.';
+}

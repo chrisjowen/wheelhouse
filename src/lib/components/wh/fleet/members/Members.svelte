@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { Lock } from '@lucide/svelte';
 	import { untrack } from 'svelte';
-	import { invalidate } from '$app/navigation';
+	import { afterNavigate, invalidate, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { poll } from '$lib/console';
 	import { ago } from '$lib/format';
 	import {
@@ -9,6 +10,9 @@
 		crewGlance,
 		crewHistory,
 		crewOf,
+		handoffLink,
+		handoffResult,
+		handoffReturn,
 		heardLine,
 		landedToday,
 		lastSeen,
@@ -16,6 +20,7 @@
 		moving,
 		memberRole,
 		type CrewMember,
+		type Handoff,
 		type ShipEvent
 	} from '$lib/fleetmembers';
 	import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult } from '$lib/fleets';
@@ -33,14 +38,18 @@
 	 * current tasks with each one's step and PR, their ships, and the latest from them). Beside
 	 * it, "From their ships": what members' ships sent (tasks dispatched, steps, PRs,
 	 * screenshots, documents, previews; asked for every 15 seconds), who joined and when, and
-	 * what changes as the page asks Fleetyard again (twice a minute), until paused. The fleet's owners and managers see the invites waiting, and invite or
-	 * remove people on Fleetyard, which does that behind their passkey.
+	 * what changes as the page asks Fleetyard again (twice a minute), until paused. The fleet's
+	 * owners and managers see the invites waiting, and invite, cancel invites, change roles and
+	 * remove people through Fleetyard's hand-off pages: Fleetyard makes the change once the
+	 * captain confirms it with their passkey, then sends them back here, where the page asks
+	 * again and says what was done.
 	 */
 	let {
 		fleet,
 		people,
 		machines,
 		gateway,
+		fleetyard,
 		now
 	}: {
 		fleet: FleetEntry;
@@ -48,6 +57,8 @@
 		machines: FleetsResult<FleetMachines> | null;
 		/** The gateway's name: Fleetyard, or the captain's own. */
 		gateway: string;
+		/** The gateway's origin, where Fleetyard's hand-off pages are; null when unknown. */
+		fleetyard: string | null;
 		now: number;
 	} = $props();
 
@@ -57,7 +68,20 @@
 	);
 	const glance = $derived(crewGlance(crew));
 	const canManage = $derived(managesPeople(answer?.fleet.role ?? fleet.role));
-	const manage = $derived(answer?.manage ?? fleet.manage);
+	const owner = $derived((answer?.fleet.role ?? fleet.role) === 'owner');
+	// Fleetyard brings the captain back here only on this computer; from anywhere else its
+	// page opens in a new tab and they come back themselves.
+	const back = $derived(handoffReturn(page.url, fleet.slug));
+	const away = $derived(back ? undefined : ('_blank' as const));
+	const handoff = $derived(
+		fleetyard ? (change: Handoff) => handoffLink(fleetyard, fleet.slug, change, back) : null
+	);
+	function go(change: Handoff) {
+		if (!handoff) return;
+		if (away) window.open(handoff(change), away, 'noopener');
+		else window.location.assign(handoff(change));
+		inviting = false;
+	}
 	const waiting = $derived(answer?.waiting ?? []);
 	const alone = $derived(crew.length === 1);
 	const words = $derived(fleet.name.split(/\s+/));
@@ -67,6 +91,19 @@
 	let note = $state('');
 	let open = $state<string | null>(null);
 	const member = $derived(open ? (crew.find((m) => m.id === open) ?? null) : null);
+
+	// Back from Fleetyard (`fleetyard=done&action=…` or `fleetyard=cancelled`): say what was done,
+	// ask Fleetyard again, and drop the marks so a reload doesn't say it twice (a moment later:
+	// on a page's first load the router takes no replaceState until it has started).
+	afterNavigate(() => {
+		const said = handoffResult(page.url.searchParams);
+		if (!said) return;
+		note = said;
+		void invalidate('fleet:members');
+		const url = new URL(page.url);
+		for (const k of ['fleetyard', 'action']) url.searchParams.delete(k);
+		setTimeout(() => replaceState(url, page.state));
+	});
 
 	// "From their ships": who joined and when, then each change between two answers, newest first.
 	let changes = $state<ShipEvent[]>([]);
@@ -194,7 +231,7 @@
 				aria-hidden="true"
 			></span>{live ? 'Live events' : 'Paused'}</button
 		>
-		{#if canManage && manage}
+		{#if canManage && handoff}
 			<Button
 				class="whitespace-nowrap"
 				onclick={() => (inviting = !inviting)}
@@ -204,20 +241,19 @@
 	</span>
 </div>
 
-{#if inviting && canManage && manage}
+{#if inviting && canManage && handoff}
 	<InvitePanel
 		fleetName={fleet.name}
 		{crew}
 		{waiting}
-		{manage}
+		managers={owner}
 		onclose={() => (inviting = false)}
-		onsent={(n) => {
-			note = n;
-			inviting = false;
-		}}
+		onsend={go}
 	/>
 {/if}
-{#if note}<p class="mt-3 text-sm text-muted-foreground" role="status">{note}</p>{/if}
+{#if note}<p class="mt-3 text-sm text-muted-foreground" role="status" data-testid="members-note">
+		{note}
+	</p>{/if}
 
 {#if !people.ok}
 	<p class="mt-5 text-sm text-danger" role="alert" data-testid="members-error">
@@ -313,7 +349,7 @@
 						{/if}
 					</li>
 				{/each}
-				{#if alone && canManage && manage}
+				{#if alone && canManage && handoff}
 					<li class="contents">
 						<button
 							type="button"
@@ -357,11 +393,12 @@
 												: ''}</span
 										>
 									</span>
-									{#if manage}<a
+									{#if handoff}<a
 											class="text-[0.8rem] text-muted-foreground hover:text-foreground"
-											href={manage}
-											target="_blank"
-											rel="noreferrer noopener">Cancel on Fleetyard ↗</a
+											href={handoff({ action: 'cancel', invite: w.id })}
+											target={away}
+											rel={away ? 'noreferrer noopener' : undefined}
+											data-testid="invite-cancel">Cancel invite</a
 										>{/if}
 								</li>
 							{/each}
@@ -414,8 +451,10 @@
 	{member}
 	events={feed.filter((e) => e.member.id === member?.id).slice(0, 8)}
 	{gateway}
-	{manage}
+	{handoff}
+	{away}
 	{canManage}
+	{owner}
 	now={tick}
 	onclose={() => (open = null)}
 />

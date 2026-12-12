@@ -2,7 +2,13 @@
 	import { Dialog } from 'bits-ui';
 	import { X } from '@lucide/svelte';
 	import { ago } from '$lib/format';
-	import { lastSeen, memberRole, type CrewMember, type ShipEvent } from '$lib/fleetmembers';
+	import {
+		lastSeen,
+		memberRole,
+		type CrewMember,
+		type Handoff,
+		type ShipEvent
+	} from '$lib/fleetmembers';
 	import { prName } from '$lib/shipevents';
 	import MemberFace from './MemberFace.svelte';
 	import ShipFeed from './ShipFeed.svelte';
@@ -12,27 +18,46 @@
 	 * fleet (each one's step on its passage, its PR, its screenshots, documents and previews),
 	 * or how many are moving where their ships tell only that; each
 	 * ship (its Wheelhouse, Firstmate and connection), and the latest from those ships. For the
-	 * fleet's owners and managers, removing them, which Fleetyard does. Esc, the backdrop or
-	 * Close shuts it.
+	 * fleet's owners, changing their role; for owners and managers, removing them (a manager
+	 * removes Members only). Fleetyard does both once the captain confirms with their passkey.
+	 * Esc, the backdrop or Close shuts it.
 	 */
 	let {
 		member,
 		events,
 		gateway,
-		manage,
+		handoff,
+		away,
 		canManage,
+		owner,
 		now,
 		onclose
 	}: {
 		member: CrewMember | null;
 		events: ShipEvent[];
 		gateway: string;
-		/** The fleet's People page on Fleetyard. */
-		manage: string | null;
+		/** Fleetyard's hand-off page for a change; null where the gateway isn't known. */
+		handoff: ((change: Handoff) => string) | null;
+		/** Where hand-off links open: a new tab when Fleetyard can't bring the captain back. */
+		away: '_blank' | undefined;
 		canManage: boolean;
+		/** The captain owns the fleet: they change roles and remove Managers too. */
+		owner: boolean;
 		now: number;
 		onclose: () => void;
 	} = $props();
+
+	const changesRole = $derived(
+		!!member && !!handoff && owner && !member.you && member.role !== 'owner'
+	);
+	const removes = $derived(
+		!!member &&
+			!!handoff &&
+			canManage &&
+			!member.you &&
+			member.role !== 'owner' &&
+			(owner || member.role === 'member')
+	);
 
 	const first = (name: string) => name.split(/\s+/)[0] || name;
 	const label =
@@ -189,17 +214,32 @@
 					<ShipFeed {events} {now} empty="Nothing from their ships yet." />
 				</section>
 
-				{#if canManage && !member.you && member.role !== 'owner' && manage}
-					<section class="px-5 py-4">
-						<a
-							class="inline-flex items-center rounded-md border px-3 py-2 text-sm hover:bg-muted"
-							href={manage}
-							target="_blank"
-							rel="noreferrer noopener"
-							data-testid="member-remove">Remove {first(member.name)} on Fleetyard ↗</a
-						>
-						<p class="mt-2 text-[0.8rem] text-muted-foreground">
-							Roles and removing people are changed on Fleetyard, behind your passkey.
+				{#if (changesRole || removes) && handoff}
+					{@const next = member.role === 'admin' ? 'member' : 'manager'}
+					<section class="flex flex-wrap gap-2 px-5 py-4">
+						{#if changesRole}
+							<a
+								class="inline-flex items-center rounded-md border px-3 py-2 text-sm hover:bg-muted"
+								href={handoff({ action: 'role', person: member.id, role: next })}
+								target={away}
+								rel={away ? 'noreferrer noopener' : undefined}
+								data-testid="member-role"
+								>Make {first(member.name)} a {next === 'manager' ? 'Manager' : 'Member'}</a
+							>
+						{/if}
+						{#if removes}
+							<a
+								class="inline-flex items-center rounded-md border px-3 py-2 text-sm text-danger hover:bg-muted"
+								href={handoff({ action: 'remove', person: member.id })}
+								target={away}
+								rel={away ? 'noreferrer noopener' : undefined}
+								data-testid="member-remove">Remove {first(member.name)}</a
+							>
+						{/if}
+						<p class="mt-1 w-full text-[0.8rem] text-muted-foreground">
+							Fleetyard shows the change and makes it once you confirm with your passkey{away
+								? '.'
+								: ', then brings you back here.'}
 						</p>
 					</section>
 				{:else if member.you}

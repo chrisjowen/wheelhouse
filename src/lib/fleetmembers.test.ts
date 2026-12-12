@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	handoffLink,
+	handoffResult,
+	handoffReturn,
 	crewChanges,
 	crewGlance,
 	crewHistory,
@@ -207,5 +210,46 @@ describe('an invite’s address', () => {
 			ok: false,
 			why: expect.stringContaining('waiting already')
 		});
+	});
+});
+
+describe('Fleetyard hand-off links', () => {
+	const here = new URL('http://127.0.0.1:4310/fleet/members');
+
+	it('opens Fleetyard’s confirm page for the change, coming back to Members', () => {
+		const back = handoffReturn(here, 'lark spur');
+		expect(back).toBe('http://127.0.0.1:4310/fleet/members?fleet=lark%20spur');
+		expect(
+			handoffLink(
+				'https://fleetyard.io/',
+				'larkspur',
+				{ action: 'invite', address: 'sam@x.test', role: 'member' },
+				back
+			)
+		).toBe(
+			`https://fleetyard.io/fleets/larkspur/confirm/invite?address=sam%40x.test&return=${encodeURIComponent(back!)}`
+		);
+		expect(
+			handoffLink(
+				'https://fleetyard.io',
+				'larkspur',
+				{ action: 'role', person: 'u-2', role: 'manager' },
+				null
+			)
+		).toBe('https://fleetyard.io/fleets/larkspur/confirm/role?person=u-2&role=manager');
+	});
+
+	it('comes back only to this computer', () => {
+		expect(handoffReturn(new URL('http://localhost:4310/'), 'f')).not.toBeNull();
+		expect(handoffReturn(new URL('http://[::1]:4310/'), 'f')).not.toBeNull();
+		expect(handoffReturn(new URL('https://mac.tail1234.ts.net/'), 'f')).toBeNull();
+	});
+
+	it('says what Fleetyard did', () => {
+		const said = (q: string) => handoffResult(new URLSearchParams(q));
+		expect(said('fleetyard=done&action=remove')).toBe('Removed from the fleet.');
+		expect(said('fleetyard=cancelled')).toContain('nothing changed');
+		expect(said('fleetyard=done&action=toString')).toBe('Done on Fleetyard.');
+		expect(said('fleet=larkspur')).toBeNull();
 	});
 });

@@ -52,7 +52,7 @@
 			{/each}
 		</nav>
 	{/if}
-	<Members {fleet} {people} {machines} {gateway} {now} />
+	<Members {fleet} {people} {machines} {gateway} fleetyard={view?.gateway ?? null} {now} />
 {:else}
 	<p class="mono-label flex gap-2">
 		<a class="hover:text-foreground" href="/fleet">Fleet</a><span aria-hidden="true">›</span><span
