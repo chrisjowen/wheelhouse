@@ -30,7 +30,8 @@
 		type RailTask
 	} from '$lib/taskrail';
 	import { focusTabs, taskTabs as pageTabs, type TaskTab } from '$lib/taskpage';
-	import type { TaskDetail } from '$lib/types';
+	import type { TaskDetail, TimelineEntry } from '$lib/types';
+	import { taskEvents } from '$lib/chat/taskevents';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 
 	/**
@@ -150,6 +151,38 @@
 		mounted && focus ? { id: focus, detail: untrack(() => readTask(focus)), slotsAt: 0 } : null
 	);
 	let taskTabs = $state<{ id: string; tabs: TaskTab[] }>({ id: '', tabs: [] });
+	// Its history, once read, for its events in the chat.
+	let history = $state<{ id: string; timeline: TimelineEntry[] | null }>({
+		id: '',
+		timeline: null
+	});
+	$effect(() => {
+		const s = seed;
+		if (!s) return;
+		void Promise.resolve(s.detail).then((r) => {
+			const t = r.detail?.timeline;
+			history = { id: s.id, timeline: t?.available ? t.value : null };
+		});
+	});
+	const focusEvents = $derived(
+		focusTask ? taskEvents(focusTask, history.id === focusTask.id ? history.timeline : null) : []
+	);
+	// A switch with something the captain has not opened since it came: a preview, a pull request.
+	let opened = $state<Record<string, number>>({});
+	$effect(() => {
+		if (!focus || tab === FIRSTMATE_TAB) return;
+		const key = `${focus}/${tab}`;
+		untrack(() => (opened = { ...opened, [key]: Date.now() }));
+	});
+	const fresh = $derived.by(() => {
+		if (!focusTask) return [];
+		const since = (t: string) => opened[`${focusTask.id}/${t}`] ?? 0;
+		const out: string[] = [];
+		const previewAt = focusTask.preview ? Date.parse(focusTask.preview.reportedAt) || 1 : 0;
+		if (previewAt && previewAt > since('preview')) out.push('preview');
+		if (focusTask.pr && !since('changes')) out.push('changes');
+		return out;
+	});
 	const switches = $derived(
 		taskTabs.id === focus
 			? taskTabs.tabs
@@ -299,6 +332,7 @@
 			tabs={switches}
 			active={tab}
 			callWaiting={!!focusCard?.call}
+			{fresh}
 			onTab={pickTab}
 			onBack={() => focusOn(null)}
 		/>
@@ -347,6 +381,8 @@
 		{focusHeader}
 		{cover}
 		covered={!!focus && tab !== FIRSTMATE_TAB}
+		taskEvents={focusEvents}
+		onTaskTab={pickTab}
 		onToggleRail={() => (railOpen = !railOpen)}
 	/>
 	{#if railOpen && wide}

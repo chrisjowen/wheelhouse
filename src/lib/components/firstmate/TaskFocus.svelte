@@ -34,6 +34,7 @@
 		tabs,
 		active,
 		callWaiting = false,
+		fresh = [],
 		onTab,
 		onBack
 	}: {
@@ -50,6 +51,8 @@
 		active: string;
 		/** A call about it waits on the captain: the chat's switch is marked. */
 		callWaiting?: boolean;
+		/** Switches with something new since the captain last opened them (a preview, a pull request): marked. */
+		fresh?: string[];
 		onTab: (tab: string) => void;
 		onBack: () => void;
 	} = $props();
@@ -175,6 +178,11 @@
 							class="size-1.5 rounded-full bg-gold"
 							role="img"
 							aria-label="a call waits on you"
+						></span>{/if}{#if fresh.includes(tab.id) && active !== tab.id}<span
+							class="size-1.5 rounded-full bg-sea"
+							role="img"
+							aria-label="something new"
+							data-fresh
 						></span>{/if}{#if tab.count}<span
 							class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
 							>{tab.count}</span

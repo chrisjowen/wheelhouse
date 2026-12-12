@@ -104,6 +104,8 @@
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
+	import ChatTaskEvent from './ChatTaskEvent.svelte';
+	import { placeEvents, type TaskEvent } from '$lib/chat/taskevents';
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
 	import ChatPreview from './ChatPreview.svelte';
@@ -185,7 +187,9 @@
 		focusTitle = null,
 		focusHeader,
 		cover,
-		covered = false
+		covered = false,
+		taskEvents = [],
+		onTaskTab
 	}: {
 		token: string;
 		railOpen: boolean;
@@ -217,6 +221,10 @@
 		/** Another of the task's switches, kept drawn while focused, shown in place of the conversation while `covered`. */
 		cover?: Snippet;
 		covered?: boolean;
+		/** The focused task's own events (a preview, a pull request, a blocker…), shown among the messages. */
+		taskEvents?: TaskEvent[];
+		/** Switches the focused task to another of its tabs (an event's Open preview). */
+		onTaskTab?: (tab: string) => void;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -843,6 +851,17 @@
 	);
 	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
 	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
+	// The focused task's events among what is drawn; older ones, and its calls asked before the
+	// chat drawn (a cleared chat), at the top, so what to do next is always in view.
+	const events = $derived(placeEvents(items, drawnFrom, focusTask ? taskEvents : []));
+	const earlyCalls = $derived(
+		focusTask
+			? [...placed.before]
+					.filter(([i]) => i < drawnFrom)
+					.flatMap(([, ds]) => ds)
+					.filter((d) => view(`d:${d.id}`) === 'show' && d.id !== focusHold?.id)
+			: []
+	);
 	/** Whether the top of what is drawn is where the captain cleared the chat. */
 	const atClear = $derived(hiddenBefore > 0 && drawnFrom === hiddenBefore);
 	/** Draws from items[i] on. */
@@ -1359,6 +1378,15 @@
 	{#if v === 'show' && d.id !== focusHold?.id}{@render decisionRow(d)}{/if}
 {/snippet}
 
+{#snippet eventEntry(e: TaskEvent)}
+	<div class="msg msg-firstmate msg-grouped">
+		<span class="msg-gutter" aria-hidden="true"></span>
+		<div class="min-w-0 flex-1">
+			<ChatTaskEvent event={e} time={time(e.at)} onTab={onTaskTab} />
+		</div>
+	</div>
+{/snippet}
+
 {#snippet batchEntry(b: ChatBatch)}
 	{@const key = `b:${b.id}`}
 	{@const v = view(key)}
@@ -1710,7 +1738,7 @@
 							{#if startError}<p class="text-sm text-danger" role="alert">{startError}</p>{/if}
 						{/if}
 					</div>
-				{:else if currentTask && items.length && !reading && !focusHold}
+				{:else if currentTask && items.length && !reading && !focusHold && !taskEvents.length}
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-focus-empty>
 						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
 						goes with the task. Its other switches above show its work.
@@ -1725,8 +1753,12 @@
 					</p>
 				{/if}
 
+				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
+				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
+
 				{#each drawn as item, di (item.id)}
 					{@const i = drawnFrom + di}
+					{#each events.before.get(i) ?? [] as e (e.id)}{@render eventEntry(e)}{/each}
 					{@const grouped = groupedWithPrevious(i)}
 					{@const v = view(item.id)}
 					{#each placed.before.get(i) ?? [] as d (d.id)}{@render decisionEntry(d)}{/each}
@@ -2079,6 +2111,7 @@
 					{/if}
 				{/each}
 
+				{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
