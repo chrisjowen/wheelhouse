@@ -439,6 +439,11 @@ export class PluginRegistry {
 		return this.icons.get(`${pluginId}/${contributionId}`)?.file ?? null;
 	}
 
+	/** Where a loaded bundled or installed plugin's UI bundle is imported from (a same-origin path), or null. */
+	uiUrl(pluginId: string): string | null {
+		return this.uis.get(pluginId)?.url ?? null;
+	}
+
 	/** The directory a loaded bundled or installed plugin's UI bundle is served from, or null. */
 	uiDir(pluginId: string): string | null {
 		return this.uis.get(pluginId)?.dir ?? null;

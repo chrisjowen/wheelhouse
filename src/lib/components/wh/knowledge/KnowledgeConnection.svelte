@@ -66,8 +66,7 @@
 				gateway.
 			{:else}
 				Team knowledge comes over this ship’s connection to {host(view.gateway)}, which runs while
-				remote access is on (<a class="underline" href="/settings/remote"
-					>Settings → Remote access</a
+				remote access is on (<a class="underline" href="/fleet?tab=remote">Fleet → Remote control</a
 				>). Nothing heard yet.
 			{/if}
 			{#if view.receivedAt}<span class="block pt-1 text-xs"

@@ -1,14 +1,16 @@
 import type { Component } from 'svelte';
 import type { SectionKey } from '$lib/nav';
 import {
+	Activity,
 	Blocks,
 	BookOpen,
 	HeartPulse,
 	LibraryBig,
 	MessageCircleQuestionMark,
 	MessagesSquare,
+	Sailboat,
 	Ship,
-	ShipWheel,
+	Users,
 	UsersRound
 } from '@lucide/svelte';
 
@@ -17,9 +19,11 @@ export const sectionIcons: Record<SectionKey, Component> = {
 	firstmate: MessagesSquare,
 	crew: UsersRound,
 	harbour: Ship,
+	secondmates: Sailboat,
 	decisions: MessageCircleQuestionMark,
 	documents: LibraryBig,
-	fleet: ShipWheel,
+	fleet: Users,
+	activity: Activity,
 	health: HeartPulse,
 	logbook: BookOpen,
 	plugins: Blocks

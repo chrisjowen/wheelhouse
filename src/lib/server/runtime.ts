@@ -56,6 +56,7 @@ import { BuildReader } from './buildlog/reader';
 import { usableRoots, type FileRoots } from './files/docfile';
 import { BUILTIN_PLUGINS } from './plugins/builtin';
 import { FLEET_PLUGIN } from './plugins/fleet';
+import { FLEET_FIRST_VERSION } from '../fleet';
 import {
 	changePlugin,
 	chooseRole,
@@ -111,6 +112,7 @@ import type {
 	HeadroomView,
 	MessagesView,
 	RailInsights,
+	TaskSummary,
 	TimeView
 } from '../types';
 import type {
@@ -138,7 +140,10 @@ import {
 import { systemDeps } from './soundings/probe-main';
 import { probe } from './soundings/probe';
 import { which as whichOnPath } from './sessions/tmux';
-import { cloudSettings, localCloudFleets, localFleet } from './cloud/local';
+import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
+import { ghPr } from './cloud/fleet-reviews';
+import { ShipEvents, ShipEventWatch, type Readiness } from './cloud/ship-events';
+import { cloudDir } from './cloud/settings';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
 import { chooseFleet, type FleetsView } from '../fleets';
 
@@ -439,6 +444,28 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		}),
 		() => !!collector.getFleet().collectedAt
 	);
+	// The captain's PRs put to their fleets: merged or closed is told to the fleet, and each
+	// new PR of a project opted in is asked for. Only while Fleet can reach Fleetyard.
+	watchFleetReviews(async () =>
+		collector.getFleet().collectedAt && (await plugins.capable(FLEET_PLUGIN, 'cloud'))
+			? collector.getFleet().tasks
+			: null
+	);
+	// This ship's work told to its fleets (cloud/ship-events.ts): only while this Mac is
+	// connected and Fleet is on, and only what the captain shares.
+	watchShipEvents(collector, env, async () => {
+		if (!(await plugins.capable(FLEET_PLUGIN, 'cloud'))) return { ok: false, why: 'Fleet is off.' };
+		if (!(await cloudSettings(env).read()).settings.device)
+			return { ok: false, why: 'This Mac is not connected to a gateway.' };
+		const fleets = await currentFleets();
+		if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
+		return {
+			ok: true,
+			fleets: fleets.list.fleets
+				.filter((f) => f.kind === 'company' && f.thisShip)
+				.map((f) => f.slug)
+		};
+	});
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
 		: null;
@@ -700,6 +727,61 @@ function watchIssues(watcher: IssueWatcher, ready: () => boolean): void {
 		if (ready()) void watcher.tick().catch(() => {});
 	}, ISSUE_WATCH_MS);
 	issueWatch.unref?.();
+}
+
+/** How often the PRs put to fleets are looked at; each open PR's GitHub read is kept two minutes. */
+const FLEET_REVIEWS_MS = 60_000;
+let fleetReviewWatch: ReturnType<typeof setInterval> | null = null;
+
+/** Sweep the PRs put to fleets once a minute (cloud/fleet-reviews.ts), while there are tasks to look at. */
+function watchFleetReviews(tasks: () => Promise<TaskSummary[] | null>): void {
+	if (fleetReviewWatch) clearInterval(fleetReviewWatch);
+	fleetReviewWatch = setInterval(() => {
+		void tasks()
+			.then((t) => (t ? localFleetReviews().sweep(t) : undefined))
+			.catch((e) => console.warn(`fleet reviews: ${(e as Error)?.message ?? e}`));
+	}, FLEET_REVIEWS_MS);
+	fleetReviewWatch.unref?.();
+}
+
+const SHIP_EVENTS = Symbol.for('wheelhouse.ship-events');
+const gse = globalThis as unknown as Record<
+	symbol,
+	{ events: ShipEvents; unsubscribe: () => void } | undefined
+>;
+
+/** Tell the fleets what this ship's work does, from each fleet view the collector builds. */
+function watchShipEvents(
+	collector: Collector,
+	env: NodeJS.ProcessEnv,
+	ready: () => Promise<Readiness>
+): void {
+	gse[SHIP_EVENTS]?.unsubscribe();
+	gse[SHIP_EVENTS]?.events.stop();
+	const events = new ShipEvents(path.join(cloudDir(defaultConfigDir(env)), 'ship-events.json'), {
+		ready,
+		send: (slug, list) =>
+			localCloudFleets(env).ask('POST', `/v1/fleets/${encodeURIComponent(slug)}/comms/ships`, {
+				events: list
+			}),
+		prTitle: async (url) => (await ghPr(url, env))?.title ?? null,
+		log: (m) => console.warn(m)
+	});
+	const watch = new ShipEventWatch({
+		origin: () => env.WHEELHOUSE_URL || process.env.WHEELHOUSE_URL || 'http://localhost'
+	});
+	const unsubscribe = collector.subscribe((e) => {
+		if (e.type !== 'fleet') return;
+		const news = watch.observe(e.data);
+		if (news.length) void events.take(news).catch(() => {});
+	});
+	gse[SHIP_EVENTS] = { events, unsubscribe };
+}
+
+/** The sender of this ship's events, for Fleet → Membership's "Share with your fleets". */
+export async function shipEvents(): Promise<ShipEvents | null> {
+	const r = await getRuntime();
+	return r.configured ? (gse[SHIP_EVENTS]?.events ?? null) : null;
 }
 
 /** How often the ship's bell looks at the Firstmate session for a question waiting on the captain. */
@@ -1010,6 +1092,11 @@ export function shutdownRuntime(): void {
 			sessionWatch = null;
 			if (issueWatch) clearInterval(issueWatch);
 			issueWatch = null;
+			if (fleetReviewWatch) clearInterval(fleetReviewWatch);
+			fleetReviewWatch = null;
+			gse[SHIP_EVENTS]?.unsubscribe();
+			gse[SHIP_EVENTS]?.events.stop();
+			gse[SHIP_EVENTS] = undefined;
 			r.collector.stop();
 			r.soundings.stop();
 			stopVitals();
@@ -1160,10 +1247,30 @@ export async function fleetOn(): Promise<boolean> {
 }
 
 /**
+ * Whether Fleet's later pieces are there: its comms, team knowledge and reviews by the fleet.
+ * Fleet's first version (lib/fleet.ts) is its Overview alone, so they wait while it is.
+ */
+export async function fleetLaterOn(): Promise<boolean> {
+	return !FLEET_FIRST_VERSION && (await fleetOn());
+}
+
+/**
  * The captain's fleets through this Mac's pairing, while the Fleet plugin is on and its
- * manifest asks for the `cloud` capability; null otherwise.
+ * manifest asks for the `cloud` capability; null otherwise, and in Fleet's first version,
+ * where fleets are made and joined on Fleetyard alone.
  */
 export async function fleetCloud(): Promise<CloudFleets | null> {
+	const r = await getRuntime();
+	return !FLEET_FIRST_VERSION && r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+		? localCloudFleets()
+		: null;
+}
+
+/**
+ * The same way to the captain's fleets, for Fleet → Members, which reads a fleet's people
+ * and machines in Fleet's first version too; null while Fleet is off or has no `cloud`.
+ */
+export async function fleetMembersCloud(): Promise<CloudFleets | null> {
 	const r = await getRuntime();
 	return r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
 		? localCloudFleets()
@@ -1343,6 +1450,12 @@ export async function pluginUiFile(pluginId: string, rel: string): Promise<strin
 	const r = await getRuntime();
 	const dir = r.configured ? r.plugins.uiDir(pluginId) : null;
 	return dir ? uiFile(dir, rel) : null;
+}
+
+/** Where a loaded plugin's UI bundle is imported from, or null (Fleet → Comms draws Fleet's). */
+export async function pluginUiUrl(pluginId: string): Promise<string | null> {
+	const r = await getRuntime();
+	return r.configured ? r.plugins.uiUrl(pluginId) : null;
 }
 
 /** The image file a loaded plugin's nav.page names as its menu icon, or null. */

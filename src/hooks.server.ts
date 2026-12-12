@@ -1,5 +1,5 @@
 import { json, type Handle, type ServerInit } from '@sveltejs/kit';
-import { fleetOn, getRuntime } from '$lib/server/runtime';
+import { fleetLaterOn, getRuntime } from '$lib/server/runtime';
 import { cleanUploads, uploadsDir } from '$lib/server/uploads';
 import { oldTaskLink } from '$lib/server/oldlinks';
 import { acceptedHost, isMutating, refuseMutation, servedOrigin } from '$lib/server/session';
@@ -44,7 +44,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	const fleetPage = fleetMoved(event.url);
 	if (fleetPage) return new Response(null, { status: 307, headers: { location: fleetPage } });
-	if (fleetApi(event.url.pathname) && !(await fleetOn())) {
+	if (fleetApi(event.url.pathname) && !(await fleetLaterOn())) {
 		return Response.json(
 			{ message: 'Fleet is off. Turn it on in Settings → Plugins → Fleet.' },
 			{ status: 404 }

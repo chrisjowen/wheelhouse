@@ -10,8 +10,8 @@ import { readRunning, RESTART_PATH, type RunningRecord } from './running';
 /**
  * The commands an agent (Firstmate, or a crewmate) runs against a running
  * Wheelhouse instead of scraping its pages: `status`, `doctor`, `restart`,
- * `plugin search|inspect|config|role`, `service`, `passage`, `preview check`
- * and `inbox`. Each finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL,
+ * `plugin search|inspect|config|role`, `service`, `passage`, `preview check`,
+ * `inbox` and `fleet verdict`. Each finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL,
  * else the one running record in the plugins directory (cli/running.ts), and
  * makes changes with that record's token as `Authorization: Bearer`, which
  * the server takes only for the routes open to agents
@@ -975,6 +975,73 @@ export function inboxCommand(deps: AgentDeps): Command {
 }
 
 // ---------------------------------------------------------------------------
+// fleet verdict
+
+const collect = (v: string, all: string[] = []) => [...all, v];
+
+interface VerdictLike {
+	fleet: string;
+	topic: { id: string; title: string };
+	event: { cursor: number };
+	replay: boolean;
+}
+
+const VERDICT_WORDS = { approve: 'Approves', comments: 'Comments', changes: 'Changes requested' };
+
+const verdictWord = (v: string) => {
+	if (!(v in VERDICT_WORDS)) throw new InvalidArgumentError('Say approve, comments or changes.');
+	return v;
+};
+
+const topicId = (v: string) => {
+	if (!/^[0-9a-f-]{36}$/.test(v)) throw new InvalidArgumentError('Not a fleet topic id.');
+	return v;
+};
+
+export function fleetCommand(deps: AgentDeps): Command {
+	const cmd = new Command('fleet').description("The captain's fleets, as their first mate.");
+	cmd.addCommand(
+		withInstance(new Command('verdict'))
+			.description(
+				'Post your verdict on a PR the captain asked you to review in Fleet → Comms: once per ask, for the whole fleet to read (no secrets).'
+			)
+			.argument('<topic>', 'the PR topic, as the captain’s note names it', topicId)
+			.requiredOption('--verdict <verdict>', 'approve, comments or changes', verdictWord)
+			.requiredOption('--summary <text>', 'what you found, in one line (300 characters at most)')
+			.option('--note <text>', 'a point for the PR’s author; repeat for more (5 at most)', collect)
+			.option('--json', 'print wheelhouse.fleet-verdict.v1')
+			.action(
+				act(
+					deps,
+					async (
+						topic: string,
+						o: Opts & { verdict: string; summary: string; note?: string[] }
+					) => {
+						const client = await connect(o, deps);
+						const said = await client.post<VerdictLike>('/api/fleet/comms/verdict', {
+							topic,
+							verdict: o.verdict,
+							summary: o.summary,
+							notes: o.note ?? []
+						});
+						if (o.json)
+							return print(deps, 'fleet-verdict', {
+								fleet: said.fleet,
+								topic: said.topic.id,
+								cursor: said.event.cursor,
+								replay: said.replay
+							});
+						deps.log(
+							`${said.replay ? 'Already posted' : 'Posted'} to ${said.fleet}: ${VERDICT_WORDS[o.verdict as keyof typeof VERDICT_WORDS]} on “${said.topic.title}”.`
+						);
+					}
+				)
+			)
+	);
+	return cmd;
+}
+
+// ---------------------------------------------------------------------------
 // plugin search | inspect | config | role, added to `wheelhouse plugin`
 
 interface MarketLike {
@@ -1006,8 +1073,6 @@ interface PluginPageLike {
 	projects: { id: string; on: boolean; enabled: boolean | null }[];
 	settings: { key: string; title?: string; value?: unknown }[];
 }
-
-const collect = (v: string, all: string[] = []) => [...all, v];
 
 /** Add the commands that talk to a running Wheelhouse to `wheelhouse plugin`. */
 export function addPluginAgentCommands(cmd: Command, deps: AgentDeps): Command {
@@ -1191,6 +1256,7 @@ export function agentCommands(deps: AgentDeps = defaultAgentDeps()): Command[] {
 		serviceCommand(deps),
 		passageCommand(deps),
 		previewCommand(deps),
-		inboxCommand(deps)
+		inboxCommand(deps),
+		fleetCommand(deps)
 	].map(usageExits);
 }

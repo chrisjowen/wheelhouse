@@ -37,7 +37,7 @@ import { exportKey, fingerprint, importKey, type DeviceKey } from './protocol';
  * (service `wheelhouse-cloud`); where that cannot be used, `device.key` holds
  * it, alone, readable by the captain's user only (0600 in a 0700 directory).
  *
- * The captain may save several gateways (Settings → Remote access) and use one at a
+ * The captain may save several gateways (Fleet → Remotes) and use one at a
  * time: the one in use is the file's own `gateway`, `profileName` and
  * `device`, as before, and `gateways` lists every saved one in order, the
  * others with the pairing each keeps while not in use. Each pairing's key has
@@ -147,6 +147,11 @@ export interface CloudSettingsData {
 	 * carries only its id: its name, address and pairing are the fields above.
 	 */
 	gateways: GatewayProfile[];
+	/**
+	 * The captain chose the gateway in use (Fleet → Membership). A fresh Wheelhouse has none
+	 * chosen; one already paired, or naming its own gateway, counts as chosen.
+	 */
+	gatewayChosen: boolean;
 }
 
 /** What the running connector last wrote. */
@@ -385,7 +390,8 @@ export class CloudSettings {
 			activeId: FIRST_GATEWAY_ID,
 			gateways: [
 				{ id: FIRST_GATEWAY_ID, name: 'Fleetyard', gateway: DEFAULT_GATEWAY, device: null }
-			]
+			],
+			gatewayChosen: false
 		};
 		let text: string;
 		try {
@@ -422,6 +428,7 @@ export class CloudSettings {
 			profileName,
 			gateway: origin?.ok ? origin.origin : DEFAULT_GATEWAY
 		};
+		const gateways = parseGateways(parsed.gateways, activeId, active);
 		return {
 			settings: {
 				...active,
@@ -430,7 +437,9 @@ export class CloudSettings {
 				device,
 				reconnectAt: str(parsed.reconnectAt) ?? null,
 				activeId,
-				gateways: parseGateways(parsed.gateways, activeId, active)
+				gateways,
+				gatewayChosen:
+					parsed.gatewayChosen === true || !!device || !!gateway || gateways.some((g) => !!g.device)
 			},
 			error: null
 		};
@@ -642,7 +651,7 @@ export class CloudSettings {
 		return (await Promise.all([this.file, this.keyFile].map(one))).join('|');
 	}
 
-	/** What the Remotes page, Settings → Remote access and `wheelhouse remote status` show. */
+	/** What the Remotes page, Fleet → Remotes and `wheelhouse remote status` show. */
 	async view(viaRelay = false): Promise<CloudView> {
 		const { settings, error } = await this.read();
 		const found = settings.device ? await this.findKey() : null;

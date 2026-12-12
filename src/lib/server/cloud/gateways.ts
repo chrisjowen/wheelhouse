@@ -8,7 +8,7 @@ import {
 } from './settings';
 
 /**
- * The gateways the captain saved on Settings → Remote access (Fleetyard, a
+ * The gateways the captain saved on Fleet → Remotes (Fleetyard, a
  * self-hosted one, one on this computer for testing): add, rename or
  * readdress, remove, and switch which one this ship uses. A ship is in one
  * fleet at a time, through the gateway in use. Switching stops using the

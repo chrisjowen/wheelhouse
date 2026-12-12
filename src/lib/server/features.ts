@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { defaultConfigDir } from './plugins/config';
+import { fleetPageFor } from '../fleet';
 
 export const FEATURE_FLAGS = ['soundings', 'allHands', 'fleetPanels'] as const;
 export const FEATURE_SETTINGS = [...FEATURE_FLAGS, 'automaticProviderSwitching'] as const;
@@ -36,13 +37,17 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 }
 
 /**
- * Pages that moved: remote access and the pairing to Settings → Remote access (Wheelhouse's
- * own, whether or not the Fleet plugin is on), and the old addresses of Events and Second
- * mates into Fleet.
+ * Pages that moved: remote access and the pairing back into Fleet, on its Remote control card (Settings →
+ * Remote access was their home for a while), Fleet's own Members and Remote control into Fleet,
+ * and the old addresses of Events and Second mates into Fleet.
  */
 export function fleetMoved(url: URL): string | null {
-	if (['/remotes', '/fleet/remotes', '/settings/fleet'].includes(url.pathname))
-		return `/settings/remote${url.search}`;
+	if (['/remotes', '/settings/remote', '/settings/fleet'].includes(url.pathname))
+		return fleetPageFor(new URL(`/fleet/remotes${url.search}`, url));
+	// Membership, Members and Remote control became one page, Fleet: their own addresses (an old
+	// bookmark, Fleetyard's way back from a hand-off) open it on the part they were for.
+	if (url.pathname === '/fleet/members' || url.pathname === '/fleet/remotes')
+		return fleetPageFor(url);
 	if (url.pathname === '/events' || url.pathname === '/settings/events')
 		return `/fleet/events${url.search}`;
 	if (url.pathname === '/second-mates/add') return '/fleet/machines/new';

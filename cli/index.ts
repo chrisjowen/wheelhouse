@@ -16,7 +16,7 @@ import { parsePreviewPorts, PREVIEW_PORTS_ENV } from '../src/lib/server/previewp
 import { checkCompatibility, resolveInstall } from '../src/lib/server/firstmate/install';
 import { cloudKeychain } from '../src/lib/server/cloud/local';
 import { CloudService } from '../src/lib/server/cloud/service';
-import { fleetSwitchedOn } from '../src/lib/server/plugins/fleet';
+import { fleetLaterSwitchedOn } from '../src/lib/server/plugins/fleet';
 import { cloudDir, CloudSettings } from '../src/lib/server/cloud/settings';
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
 import {
@@ -71,7 +71,7 @@ import { upgradeCommand } from './upgrade';
  * see src/lib/server/restart.ts), on the same port, so `--port 0` keeps its address.
  *
  * The watcher also runs Wheelhouse Cloud's connector (cli/remote.ts), but only
- * once the captain starts remote access in Settings → Remote access (and while this
+ * once the captain starts remote access in Fleet → Remote control (and while this
  * machine is paired), so the connection to the gateway outlives a server
  * restart. Opening Wheelhouse never starts it: a Start left on resumes when
  * Wheelhouse opens again, until the captain stops it.
@@ -355,7 +355,11 @@ async function open(opts: OpenOptions): Promise<void> {
 		// None while the Fleet plugin, which brings it, is off in the plugins file.
 		knowledge: {
 			command: bridgeCommand(() => cli, configDir),
-			switchedOn: () => fleetSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
+			switchedOn: () => fleetLaterSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
+		},
+		// Its fleets' comms, for Fleet → Comms; none asked for while the Fleet plugin is off.
+		comms: {
+			switchedOn: () => fleetLaterSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
 		log: (line) => console.warn(line)
 	});

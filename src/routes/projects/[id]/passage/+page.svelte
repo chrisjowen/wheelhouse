@@ -5,6 +5,7 @@
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
 	import ProjectBanner from '$lib/components/wh/harbour/ProjectBanner.svelte';
+	import ProjectFleetReviews from '$lib/components/wh/fleet/ProjectFleetReviews.svelte';
 	import { SESSION_HEADER } from '$lib/client/messages';
 	import { ago } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
@@ -112,6 +113,8 @@
 					> from its default branch (never a task branch), then your own Wheelhouse config.
 				</p>
 			</div>
+
+			{#if id !== 'unassigned'}<ProjectFleetReviews projectId={id} />{/if}
 
 			<section class="mt-10 max-w-3xl" aria-labelledby="files">
 				<h2 id="files" class="text-sm font-medium">Passage files</h2>

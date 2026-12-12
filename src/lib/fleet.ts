@@ -1,7 +1,7 @@
 import type { CloudPairingView } from './cloud';
 
 /**
- * The fleet this ship has joined, as the browser sees it on Settings → Remote access:
+ * The fleet this ship has joined, as the browser sees it on Fleet → Remotes:
  * the gateway, the fleet (an org on Fleetyard: everyone's own fleet of one, or
  * a company's), the captain's role there, and which features the gateway says
  * this ship may use, with why any are off. It comes from the gateway's fleet
@@ -9,6 +9,56 @@ import type { CloudPairingView } from './cloud';
  * here; it is only for showing, never for security: the gateway checks every
  * call again.
  */
+
+/**
+ * Fleet's first version, the captain's clean start (2026-12): with Fleet on, it is one page,
+ * the Fleet overview, where this computer connects to the Gateway, waits for Fleetyard to
+ * approve it, and once connected shows a green light and the fleets the captain is in. Fleets,
+ * people and invites are made on Fleetyard. Everything else Fleet had (Comms, People,
+ * Firstmates & machines, Knowledge, Events, reviews by the fleet, the team chip) stays in the
+ * code, dormant: hidden, and none of its background work running, until it is brought back
+ * piece by piece. While this is true, nothing of it shows.
+ */
+export const FLEET_FIRST_VERSION = true;
+
+/** Where the captain reads how to run a gateway of their own (Fleet's Gateway card). */
+export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
+
+/**
+ * Fleetyard's Connect a computer page (`/pair`, its docs/protocol.md §3.7), which signs the
+ * captain in with their passkey and gives a one-time pairing key.
+ */
+export const pairingKeyPage = (gateway: string) => `${gateway}/pair`;
+
+/**
+ * Fleet's pages in its first version: one, Fleet (`/fleet`), where this Mac connects, its crew,
+ * remote control and what it shares with its fleets all are.
+ */
+export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet'];
+
+/**
+ * The tabs of Fleet's side rail: what members' ships sent, what this ship shares with its
+ * fleets, and the gateway with the fleets this Mac is in. `?tab=` opens one; `remote` brings
+ * Fleet's Remote control card into view.
+ */
+export const FLEET_TABS = ['events', 'remote', 'share', 'gateway'] as const;
+export type FleetTab = (typeof FLEET_TABS)[number];
+
+export const fleetTab = (value: string | null): FleetTab | null =>
+	FLEET_TABS.find((t) => t === value) ?? null;
+
+/**
+ * Where an address of Fleet's opens, now that Membership, Members and Remote control are one
+ * page: Members' (`/fleet/members?fleet=…`, and Fleetyard's way back to it) on that fleet's
+ * crew, Remote control's on Fleet's Remote control card, any other on Fleet itself. The query is
+ * kept, so a fleet named or Fleetyard's answer still arrives.
+ */
+export function fleetPageFor(url: URL): string {
+	const q = new URLSearchParams(url.search);
+	if (url.pathname === '/fleet/remotes' && !q.has('tab')) q.set('tab', 'remote');
+	const search = q.toString();
+	return search ? `/fleet?${search}` : '/fleet';
+}
 
 /**
  *   not-joined  no gateway knows this ship yet (Join pairs it)
@@ -41,7 +91,7 @@ export const FLEET_REASONS: readonly FleetReason[] = [
 ];
 
 /**
- * The features Wheelhouse knows, in the order Settings → Remote access lists them,
+ * The features Wheelhouse knows, in the order Fleet → Remotes lists them,
  * with the words it uses for each. The gateway's catalogue may hold more; a
  * key not named here is ignored (§6.11).
  */
@@ -96,7 +146,7 @@ export interface FleetFeatureView {
 	why: string | null;
 }
 
-/** A gateway the captain saved, as Settings → Remote access lists it. */
+/** A gateway the captain saved, as Fleet → Remotes lists it. */
 export interface FleetGatewayView {
 	id: string;
 	name: string;
@@ -139,6 +189,11 @@ export interface FleetView {
 	pairing: CloudPairingView | null;
 	/** This page itself came through the gateway. */
 	viaRelay: boolean;
+	/**
+	 * The captain chose the gateway in use (Fleet → Membership). False on a fresh Wheelhouse,
+	 * which shows "No gateway set" until one is chosen; absent counts as chosen.
+	 */
+	gatewaySet?: boolean;
 }
 
 /** A Knowledge card in Fleet's Overview, when the fleet offers the dev portal. */

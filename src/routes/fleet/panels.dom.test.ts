@@ -8,6 +8,12 @@ import { mateCard, mateTask, panelMate } from '../../../tests/helpers/fleet-pane
 import { fleetOf } from '../../../tests/helpers/task-summary';
 
 // The page as each test sets it: Fleet panels on or off, the Decisions seed, the route's params.
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 const page = vi.hoisted(() => ({
 	data: {} as Record<string, unknown>,
 	params: {} as Record<string, string>
@@ -25,7 +31,7 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('../settings/remote/+page.svelte');
+const { default: RemoteAccess } = await import('$lib/components/wh/remotes/RemoteAccess.svelte');
 const { default: SecondMates } = await import('../second-mates/+page.svelte');
 const { default: Mate } = await import('../second-mates/[id]/+page.svelte');
 
@@ -239,7 +245,7 @@ describe('Fleet panels (experimental)', () => {
 		await vi.waitFor(() => expect(calls).toEqual([{ action: 'join' }]));
 	});
 
-	it('shows Remotes as a state bar with Stop, a map, the latest sessions and the controls folded away', async () => {
+	it('shows Remotes as a state bar with Pause, a map, the latest sessions and the controls folded away', async () => {
 		setPage(true);
 		const calls: unknown[] = [];
 		vi.stubGlobal(
@@ -251,8 +257,12 @@ describe('Fleet panels (experimental)', () => {
 				);
 			})
 		);
-		show(Remotes, { membership: joined, view: cloud(), gateway: null });
-		expect(q('remotes-status')?.textContent).toContain('Remote access is on');
+		app = mount(RemoteAccess, {
+			target: document.body,
+			props: { view: cloud(), gateway: 'Fleetyard' }
+		});
+		flushSync();
+		expect(q('remotes-status')?.textContent).toContain('Remote control is on');
 		expect(q('remotes-status')?.getAttribute('data-tone')).toBe('ok');
 		expect(q('remotes-sessions')!.querySelectorAll('tbody tr')).toHaveLength(3);
 		expect(document.body.textContent).toContain('View all 5 sessions');
@@ -260,7 +270,7 @@ describe('Fleet panels (experimental)', () => {
 		expect(q('remotes-pending')).toBeNull();
 		(q('remotes-toggle') as HTMLButtonElement).click();
 		await vi.waitFor(() =>
-			expect(q('remotes-status')?.textContent).toContain('Remote access is off')
+			expect(q('remotes-status')?.textContent).toContain('Remote control is paused')
 		);
 		expect(calls).toEqual([{ action: 'stop' }]);
 	});
@@ -276,7 +286,8 @@ describe('Fleet panels (experimental)', () => {
 			requestedAt: new Date().toISOString(),
 			expiresAt: new Date(Date.now() + 3_600_000).toISOString()
 		} as never;
-		show(Remotes, { membership: joined, view, gateway: null });
+		app = mount(RemoteAccess, { target: document.body, props: { view, gateway: 'Fleetyard' } });
+		flushSync();
 		expect(q('remotes-pending')?.textContent).toContain('trust other passkeys');
 		expect((q('remotes-details') as HTMLDetailsElement).open).toBe(true);
 	});

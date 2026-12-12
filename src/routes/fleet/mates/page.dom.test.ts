@@ -7,6 +7,12 @@ import type { MateLinkStatus } from '$lib/matelink';
 import type { SecondMate } from '$lib/types';
 import { fleetOf } from '../../../../tests/helpers/task-summary';
 
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session', features: { fleet: true } },

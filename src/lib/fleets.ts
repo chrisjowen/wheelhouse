@@ -1,3 +1,5 @@
+import type { MemberTask } from './shipevents';
+
 /**
  * The captain's fleets, as the Fleet plugin shows them: which fleets they are in and
  * whether this Mac is in each, the invites waiting for them, a fleet's people and its
@@ -63,6 +65,11 @@ export interface FleetPerson {
 	machines: number;
 	/** Firstmate tasks those machines report moving. */
 	tasks: number;
+	/**
+	 * Their latest tasks as their ships told the fleet (lib/shipevents.ts), latest activity
+	 * first; empty when their ships tell none, or the gateway doesn't pass them on.
+	 */
+	current?: MemberTask[];
 }
 
 /** An invite waiting to be used, for the fleet's owners and admins: never its link. */

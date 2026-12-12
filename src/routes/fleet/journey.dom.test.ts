@@ -6,6 +6,12 @@ import type { FleetMachine, FleetsList, FleetsView } from '$lib/fleets';
 
 /** Fleet stage C: connect, then create or join, then the fleet's own pages, from Fleetyard's answers. */
 
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session', features: {} },

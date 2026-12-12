@@ -227,7 +227,7 @@ export class SessionGuard {
 			return { t: 'pins.updated', ref, ok: false, reason };
 		}
 		this.log(
-			`was asked to trust ${passkeys.map((p) => p.name || p.id.slice(0, 8)).join(', ')} instead; approve or reject that in Settings → Remote access.`
+			`was asked to trust ${passkeys.map((p) => p.name || p.id.slice(0, 8)).join(', ')} instead; approve or reject that in Fleet → Remotes.`
 		);
 		return { t: 'pins.updated', ref, ok: true, pending: true };
 	}

@@ -75,7 +75,7 @@
 		{
 			icon: RadioTower,
 			title: 'Remote access stays yours',
-			sub: 'Opening this ship from your phone is in Settings → Remote access, for you alone.'
+			sub: 'Opening this ship from your phone is in Fleet → Remotes, for you alone.'
 		}
 	];
 </script>

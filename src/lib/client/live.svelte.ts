@@ -2,6 +2,7 @@ import { page } from '$app/state';
 import type { FleetView, Health, MessagesView, ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
 import type { SoundingsChat } from '$lib/soundings';
+import type { CommsStreamEvent } from '$lib/comms';
 import { watchedStream, type Connection } from './stream';
 
 /**
@@ -20,6 +21,10 @@ import { watchedStream, type Connection } from './stream';
  * stream comes back from a different one - Wheelhouse restarted its server -
  * every tab runs its `onRestart` handlers, so pages reload their data and the
  * new launch's session token without the captain reloading by hand.
+ *
+ * Fleet comms (`comms`) go to `onComms` listeners as they come, in every tab, and are
+ * not kept: a page asks for what it missed from a cursor. When the stream comes back
+ * after a drop, they hear `{ fleet: '*', t: 'stale' }`, so they do.
  */
 
 export type AlertEvent =
@@ -40,6 +45,8 @@ type StreamEvent =
 	| { type: 'soundings'; data: SoundingsChat }
 	/** Which server process is answering: a new id means Wheelhouse restarted. */
 	| { type: 'server'; data: { id: string } }
+	/** A line of a fleet's comms log (Fleet → Comms). */
+	| { type: 'comms'; data: CommsStreamEvent }
 	| AlertEvent;
 
 type ChannelMessage =
@@ -84,6 +91,8 @@ export class Live {
 	private alertListeners = new Set<(e: AlertEvent) => void>();
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	private restartListeners = new Set<() => void>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	private commsListeners = new Set<(e: CommsStreamEvent) => void>();
 	/** The server process this page has been talking to. */
 	private serverId: string | null = null;
 	/** The leader's latest of each event, for tabs that open later. */
@@ -105,6 +114,12 @@ export class Live {
 	onAlert(fn: (e: AlertEvent) => void): () => void {
 		this.alertListeners.add(fn);
 		return () => this.alertListeners.delete(fn);
+	}
+
+	/** Fleet comms as they arrive, in every tab (Fleet → Comms). */
+	onComms(fn: (e: CommsStreamEvent) => void): () => void {
+		this.commsListeners.add(fn);
+		return () => this.commsListeners.delete(fn);
 	}
 
 	/** Called in every tab when the stream comes back from a restarted server. */
@@ -167,7 +182,15 @@ export class Live {
 	/** Hold the stream: apply each event here and pass it to the other tabs. */
 	private lead(): () => void {
 		this.leader = true;
+		let opened = false;
 		const state = (s: Connection) => {
+			// Back after a drop: comms heard nothing meanwhile, so each page catches up.
+			if (s === 'open' && opened && this.connection !== 'open') {
+				const stale: StreamEvent = { type: 'comms', data: { fleet: '*', t: 'stale' } };
+				this.apply(stale);
+				this.post({ t: 'event', e: stale });
+			}
+			if (s === 'open') opened = true;
 			this.connection = s;
 			this.post({ t: 'connection', state: s });
 		};
@@ -193,6 +216,7 @@ export class Live {
 				fresh: this.claim(data as ShipAlert)
 			}));
 			on('settled', (data) => ({ type: 'settled', data: data as string }));
+			on('comms', (data) => ({ type: 'comms', data: data as CommsStreamEvent }));
 			on('alerts', (data) => ({
 				type: 'alerts',
 				data: (data as ShipAlert[]).map((alert) => {
@@ -213,6 +237,7 @@ export class Live {
 		else if (ev.type === 'settled') this.recentAlerts.delete(ev.data);
 		else if (ev.type === 'alerts')
 			for (const a of ev.data) this.recentAlerts.set(a.alert.id, a.alert);
+		else if (ev.type === 'comms') return;
 		else this.latest[ev.type] = ev.data as never;
 		for (const id of [...this.recentAlerts.keys()].slice(0, -RECENT_KEPT)) {
 			this.recentAlerts.delete(id);
@@ -259,6 +284,9 @@ export class Live {
 				break;
 			case 'soundings':
 				this.soundings = ev.data;
+				break;
+			case 'comms':
+				for (const fn of this.commsListeners) fn(ev.data);
 				break;
 			case 'server': {
 				const restarted = this.serverId !== null && this.serverId !== ev.data.id;

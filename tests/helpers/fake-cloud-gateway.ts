@@ -732,6 +732,21 @@ export class FakeGateway {
 	/** The page pair/start names for typing the code; a test can make it carry the code. */
 	verificationUri = (_code: string) => `${this.origin}/pair`;
 	/**
+	 * One-time pairing keys handed out on the Connect a computer page, and what became of each:
+	 * used (by the machine with `publicKey`, as `deviceId`), expired or cancelled.
+	 */
+	readonly pairingKeys = new Map<
+		string,
+		{
+			used: boolean;
+			expired?: boolean;
+			cancelled?: boolean;
+			publicKey?: string;
+			deviceId?: string;
+			name?: string;
+		}
+	>();
+	/**
 	 * Each ship's fleet document (§6.11), by device id, as `GET /v1/fleet` answers it; with
 	 * none set the gateway has no fleets, answers 404 and never takes the `fleet` feature.
 	 */
@@ -743,6 +758,8 @@ export class FakeGateway {
 	 * `ready` to a connector that asks for `knowledge`; with none set it never takes the feature.
 	 */
 	knowledge: ((deviceId: string) => Record<string, unknown>[]) | null = null;
+	/** Takes `comms` (§6.15) from a connector that asks for it; the test then speaks it on the socket. */
+	comms = false;
 	private fleetNonces = new Set<string>();
 	/**
 	 * The dev portal's reads (§6.12), by the signing ship and the path with its query as signed;
@@ -813,6 +830,18 @@ export class FakeGateway {
 		}
 		this.devices.set(p.deviceId, { publicKey: p.publicKey, name: p.name, revoked: false });
 		return p.deviceId;
+	}
+
+	/**
+	 * The captain signed in on the Connect a computer page with their passkey: a one-time
+	 * pairing key (§3.7), whose sign-in signed its challenge (the pair-key tag and the SHA-256
+	 * of the key). As Fleetyard does, making one cancels the keys not used yet.
+	 */
+	issuePairingKey(): string {
+		for (const k of this.pairingKeys.values()) if (!k.used) k.cancelled = true;
+		const key = `whpk_${randomBytes(24).toString('base64url')}`;
+		this.pairingKeys.set(key, { used: false });
+		return key;
 	}
 
 	/** The code ran out before anyone typed it. */
@@ -949,6 +978,66 @@ export class FakeGateway {
 				interval: 0.01
 			});
 		}
+		if (req.url === '/v1/pair/redeem') {
+			// As Fleetyard answers it (wheelhouse-cloud docs/protocol.md §3.7, src/api.ts redeem).
+			if (typeof body.protocol !== 'number' || body.protocol < 1) return send(426);
+			const key = typeof body.key === 'string' ? body.key.trim() : '';
+			if (
+				!/^whpk_[A-Za-z0-9_-]{32}$/.test(key) ||
+				typeof body.publicKey !== 'string' ||
+				Buffer.from(body.publicKey, 'base64url').length !== 32 ||
+				typeof body.sig !== 'string' ||
+				typeof body.name !== 'string' ||
+				!body.name
+			) {
+				return send(400, {
+					error: 'invalid_request',
+					message: 'key, publicKey, sig, name, platform or agent is invalid'
+				});
+			}
+			if (!verified(body.publicKey, `whc-pair-redeem-v1\n${key}`, body.sig))
+				return send(401, { error: 'unauthorized' });
+			const issued = this.pairingKeys.get(key);
+			if (!issued) return send(401, { error: 'invalid_key' });
+			const challenge = Buffer.concat([
+				Buffer.from('whc-pair-key-v2\n'),
+				createHash('sha256').update(key).digest()
+			]).toString('base64url');
+			const approved = (status: number) =>
+				send(status, {
+					status: 'approved',
+					deviceId: issued.deviceId,
+					name: issued.name,
+					user: { name: 'Captain' },
+					fleets: [],
+					...(Math.min(body.protocol as number, this.protocol) >= 2
+						? {
+								pins: {
+									passkeys: this.passkeys.map((k) => k.pin),
+									assertion: this.approvalSignature(challenge)
+								}
+							}
+						: {})
+				});
+			if (issued.used) {
+				// The same machine asking again, its answer lost, gets the same answer.
+				return issued.publicKey === body.publicKey && issued.deviceId
+					? approved(200)
+					: send(410, { error: 'key_used' });
+			}
+			if (issued.cancelled) return send(410, { error: 'key_cancelled' });
+			if (issued.expired) return send(410, { error: 'key_expired' });
+			issued.used = true;
+			issued.publicKey = body.publicKey;
+			issued.deviceId = randomUUID();
+			issued.name = body.name;
+			this.devices.set(issued.deviceId, {
+				publicKey: body.publicKey,
+				name: body.name,
+				revoked: false
+			});
+			return approved(201);
+		}
 		if (req.url === '/v1/pair/poll') {
 			const p = this.pairings.get(String(body.pairingId));
 			if (!p || !verified(p.publicKey, `whc-pair-poll-v1\n${p.id}`, String(body.sig)))
@@ -1039,6 +1128,7 @@ export class FakeGateway {
 			const fleet = !!this.fleet && Array.isArray(features) && features.includes('fleet');
 			const knowledge =
 				!!this.knowledge && Array.isArray(features) && features.includes('knowledge');
+			const comms = this.comms && Array.isArray(features) && features.includes('comms');
 			const sealed =
 				!!this.sealedOrigin &&
 				protocol >= 3 &&
@@ -1054,6 +1144,7 @@ export class FakeGateway {
 					features: [
 						...(fleet ? ['fleet'] : []),
 						...(knowledge ? ['knowledge'] : []),
+						...(comms ? ['comms'] : []),
 						...(sealed ? ['sealed-origin'] : [])
 					],
 					...(sealed

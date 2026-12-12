@@ -145,6 +145,9 @@ export function signed(key: DeviceKey, context: string, ...fields: (string | num
 
 export const pollSig = (key: DeviceKey, pairingId: string) =>
 	signed(key, 'whc-pair-poll-v1', pairingId);
+/** §3.7: redeeming a one-time pairing key proves this machine holds the device key it names. */
+export const redeemSig = (key: DeviceKey, pairingKey: string) =>
+	signed(key, 'whc-pair-redeem-v1', pairingKey);
 export const unpairSig = (key: DeviceKey, deviceId: string, ts: number) =>
 	signed(key, 'whc-unpair-v1', deviceId, ts);
 export const connectSig = (key: DeviceKey, nonce: string, deviceId: string) =>

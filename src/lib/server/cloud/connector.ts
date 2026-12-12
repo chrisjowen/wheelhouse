@@ -36,6 +36,9 @@ import { Relay, type RelayContext, type RelayTargets } from './relay';
  * (§6.13): each `knowledge.access` set is handed over to be kept, and answered
  * with `knowledge.stored`; `refreshKnowledge` asks for a fresh one.
  *
+ * Asked to (a `comms` handler), it hears its fleets' comms (§6.15) and hands
+ * each `comms.*` message to that handler, which may ask on the socket too.
+ *
  * With its sealed origin on (§12), which only a setting on this machine turns
  * on, the machine is the TLS endpoint for its own web origin: it speaks
  * protocol 3, asks for `sealed-origin`, and terminates the browser's TLS on
@@ -74,7 +77,20 @@ export interface ConnectorEvents {
 	knowledge?: (msg: Obj) => Promise<{ ok: true } | { ok: false; reason: string }>;
 	/** After each `ready`, with the `knowledge` handler: whether the gateway took the feature. */
 	knowledgeOffered?: (offered: boolean) => void;
+	/**
+	 * Its fleets' comms (§6.15): with this handler the connector asks for the `comms`
+	 * feature; once the gateway took it, `ready` is handed the way to send on the socket
+	 * and each `comms.*` message goes to `message`; `down` when that socket closes.
+	 */
+	comms?: CommsHandler;
 	log?: (line: string) => void;
+}
+
+/** The connector's comms listener (cloud/comms.ts `CommsFollower`). */
+export interface CommsHandler {
+	ready(send: (msg: Obj) => void): void;
+	message(msg: Obj): void;
+	down(): void;
 }
 
 export interface ConnectorOptions {
@@ -266,6 +282,7 @@ export class Connector {
 		this.live = null;
 		this.expire = null;
 		this.askKnowledge = null;
+		this.opts.events.comms?.down();
 		if (this.watchdog) clearTimeout(this.watchdog);
 		if (this.stable) clearTimeout(this.stable);
 		this.watchdog = this.stable = null;
@@ -352,6 +369,8 @@ export class Connector {
 		let fleet = false;
 		/** The gateway took the `knowledge` feature in `ready` (§6.13): only then is `knowledge.access` heard. */
 		let knowledge = false;
+		/** The gateway took the `comms` feature in `ready` (§6.15): only then are `comms.*` heard. */
+		let comms = false;
 		/** Why a sealed machine serves nothing on this connection (§12.7), or null while it serves its origin. */
 		let unsealed: string | null = null;
 		let heartbeatMs = 20_000;
@@ -413,6 +432,7 @@ export class Connector {
 						features: [
 							...(this.opts.events.fleetChanged ? ['fleet'] : []),
 							...(this.opts.events.knowledge ? ['knowledge'] : []),
+							...(this.opts.events.comms ? ['comms'] : []),
 							...(this.sealed ? ['sealed-origin'] : [])
 						],
 						pins: this.guard.credentials
@@ -432,6 +452,10 @@ export class Connector {
 						!!this.opts.events.knowledge &&
 						Array.isArray(msg.features) &&
 						msg.features.includes('knowledge');
+					comms =
+						!!this.opts.events.comms &&
+						Array.isArray(msg.features) &&
+						msg.features.includes('comms');
 					alive(heartbeatMs * 3);
 					// No silent downgrade (§1): such a gateway can't have sessions signed, so each is refused.
 					downgraded =
@@ -470,6 +494,7 @@ export class Connector {
 					this.live = send;
 					if (knowledge) this.askKnowledge = () => send({ t: 'knowledge.refresh' });
 					if (this.opts.events.knowledge) this.opts.events.knowledgeOffered?.(knowledge);
+					if (comms) this.opts.events.comms?.ready(send);
 					// A session this machine no longer serves (never verified, forgotten in a restart, or
 					// past its limits) is reported once (§6.6), so the gateway ends it and the browser can
 					// sign in again rather than be refused stream after stream. Older gateways have no such
@@ -512,6 +537,10 @@ export class Connector {
 							reason: `could not keep it: ${(e as Error).message}`.slice(0, 200)
 						})
 				);
+				return;
+			}
+			if (msg.t.startsWith('comms.')) {
+				if (comms) this.opts.events.comms?.message(msg);
 				return;
 			}
 			if (msg.t.startsWith('session.') || msg.t.startsWith('pins.')) {

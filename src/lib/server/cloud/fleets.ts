@@ -20,7 +20,19 @@ import type {
 	FleetsList,
 	FleetsResult
 } from '../../fleets';
+import {
+	parseCommsAsk,
+	parseCommsPage,
+	parseCommsPosted,
+	parseCommsRead,
+	parseCommsReview,
+	parseCommsReviewState,
+	parseCommsSnapshot,
+	parseCommsVerdict,
+	parseHeadsDown
+} from './comms';
 import type { FleetSync } from './fleet';
+import { parseMemberTasks } from '../../shipevents';
 import { b64u, fleetsSig, type DeviceKey } from './protocol';
 import type { CloudSettings } from './settings';
 
@@ -34,7 +46,12 @@ import type { CloudSettings } from './settings';
  *
  * A change (any POST) is sent only when the captain asked for it in their own browser
  * session (the route checks; protocol.md §6.14 MUST), never for an agent or a crew:
- * a provider's `ctx.cloud.fleets` reads only. After a change the fleet document is
+ * a provider's `ctx.cloud.fleets` reads only. The one exception is the captain's own
+ * standing word: a project they opted in asks the fleet to review its PRs, and a PR they
+ * put to the fleet says when it merges or closes (cloud/fleet-reviews.ts), as §6.14
+ * allows for `…/comms/reviews*`. And one post is an agent's: the captain's Firstmate
+ * answers a review the captain asked it for with its verdict (`…/comms/<topic>/verdict`,
+ * cloud/mate-reviews.ts), once per ask. After a change the fleet document is
  * asked for again, so the menu, the chip and the knowledge follow at once.
  */
 
@@ -50,8 +67,11 @@ const TIMEOUT_MS = 10_000;
  * The requests §6.14 has, and no other: the list, making a fleet, an invite looked up
  * or used, a fleet's people and machines, one of the captain's machines taken out of a
  * fleet or put back, the fleet's cloud policy with the captain's cloud machines in it
- * (one switched ephemeral or deleted), and its events with where each source reaches
- * the captain.
+ * (one switched ephemeral or deleted), its events with where each source reaches
+ * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
+ * Heads down, a PR of the captain's put to the fleet for review and where it is, their
+ * first mate sent to review a PR, and its verdict; and what this ship's work did, sent to
+ * the fleet's comms (docs/events.md, "Ships sending events").
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -68,7 +88,22 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/cloud\/[0-9a-f-]{36}\/(?:ephemeral|delete)$/
 	},
-	{ method: 'POST', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/events\/routes$/ }
+	{ method: 'POST', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/events\/routes$/ },
+	{
+		method: 'GET',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\?after=\d{1,15}(?:&limit=\d{1,3})?)?$/
+	},
+	{ method: 'GET', pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/snapshot$/ },
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms(?:\/read|\/heads-down|\/reviews|\/reviews\/state|\/ships)?$/
+	},
+	{
+		method: 'POST',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/[0-9a-f-]{36}\/(?:ask|verdict)$/
+	}
 ];
 
 /** Whether `method path` is one of §6.14's requests. */
@@ -96,6 +131,21 @@ function href(v: unknown): string | null {
 	const s = line(v, 2000);
 	const u = s ? URL.parse(s) : null;
 	return u && (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+}
+
+/**
+ * A time as the pages take it, an ISO string: Fleetyard sends milliseconds since the epoch
+ * (its database's numbers, sometimes as digits), and an ISO string is kept as it is.
+ */
+function stamp(v: unknown): string | null {
+	const n =
+		typeof v === 'number' ? v : typeof v === 'string' && /^\d{9,16}$/.test(v) ? Number(v) : NaN;
+	if (Number.isFinite(n) && n > 0) {
+		const d = new Date(n < 1e12 ? n * 1000 : n);
+		return Number.isNaN(d.getTime()) ? null : d.toISOString();
+	}
+	const s = line(v, 40);
+	return s && !Number.isNaN(Date.parse(s)) ? s : null;
 }
 
 const count = (v: unknown) =>
@@ -151,7 +201,7 @@ function waiting(v: unknown): FleetInviteWaiting | null {
 		fleet,
 		role: line(v.role, 20) ?? 'member',
 		inviter: line(v.inviter, 80),
-		expiresAt: line(v.expiresAt, 40)
+		expiresAt: stamp(v.expiresAt)
 	};
 }
 
@@ -184,10 +234,11 @@ function person(v: unknown): FleetPerson | null {
 		name: line(v.name, 80) ?? line(v.login, 64) ?? 'Someone',
 		login: line(v.login, 64),
 		role: line(v.role, 20) ?? 'member',
-		joinedAt: line(v.joinedAt, 40),
+		joinedAt: stamp(v.joinedAt),
 		online: v.online === true,
 		machines: count(v.machines),
-		tasks: count(v.tasks)
+		tasks: count(v.tasks),
+		current: parseMemberTasks(v.current)
 	};
 }
 
@@ -200,9 +251,15 @@ function inviteOut(v: unknown): FleetInviteOut | null {
 		kind: line(v.kind, 20) ?? 'person',
 		address: line(v.address, 200),
 		role: line(v.role, 20) ?? 'member',
-		createdAt: line(v.createdAt, 40),
-		expiresAt: line(v.expiresAt, 40)
+		createdAt: stamp(v.createdAt),
+		expiresAt: stamp(v.expiresAt)
 	};
+}
+
+/** `POST /v1/fleets/<slug>/comms/ships`: how many of the events the gateway took. */
+export function parseShipsSent(v: unknown): { accepted: number } | null {
+	if (!isObj(v)) return null;
+	return { accepted: count(v.accepted) };
 }
 
 /** `GET /v1/fleets/<slug>/people`, checked and trimmed. */
@@ -248,8 +305,8 @@ function machine(v: unknown): FleetMachine | null {
 			tone,
 			tasks: typeof s.tasks === 'number' ? count(s.tasks) : null
 		},
-		lastSeenAt: line(v.lastSeenAt, 40),
-		since: line(v.since, 40)
+		lastSeenAt: stamp(v.lastSeenAt),
+		since: stamp(v.since)
 	};
 }
 
@@ -276,7 +333,7 @@ export function parseInviteLookup(v: unknown): FleetInviteLookup | null {
 		fleet,
 		role: line(i.role, 20) ?? 'member',
 		inviter: line(i.inviter, 80),
-		expiresAt: line(i.expiresAt, 40),
+		expiresAt: stamp(i.expiresAt),
 		already: i.already === true
 	};
 }
@@ -415,6 +472,20 @@ export function parseFleetEvents(v: unknown): FleetEvents | null {
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
+	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
+	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
+	if (path.endsWith('/comms/ships')) return parseShipsSent;
+	const comms = /\/comms(?:\/(snapshot|read|heads-down|reviews|reviews\/state))?(?:\?|$)/.exec(
+		path
+	);
+	if (comms) {
+		if (comms[1] === 'snapshot') return parseCommsSnapshot;
+		if (comms[1] === 'reviews') return parseCommsReview;
+		if (comms[1] === 'reviews/state') return parseCommsReviewState;
+		if (comms[1] === 'read') return parseCommsRead;
+		if (comms[1] === 'heads-down') return parseHeadsDown;
+		return method === 'GET' ? parseCommsPage : parseCommsPosted;
+	}
 	if (path === '/v1/fleets') return method === 'GET' ? parseFleetsList : parseFleetMade;
 	if (path === '/v1/fleets/invite') return parseInviteLookup;
 	if (path === '/v1/fleets/join') return parseFleetJoined;
@@ -432,7 +503,7 @@ function refusal(status: number, code: string | null, message: string | null): s
 		case 'rate_limited':
 			return 'Fleetyard asked this Mac to slow down. Try again in a few minutes.';
 		case 'unknown_device':
-			return 'Fleetyard no longer knows this Mac. Connect it again in Settings → Remote access.';
+			return 'Fleetyard no longer knows this Mac. Connect it again in Fleet → Remotes.';
 	}
 	if (message) return message;
 	if (status === 404) return 'There is no such fleet, or you are not in it.';
@@ -561,7 +632,7 @@ export class CloudFleets {
 			return refused(
 				409,
 				'no_key',
-				'This Mac’s key is missing: connect it again in Settings → Remote access.'
+				'This Mac’s key is missing: connect it again in Fleet → Remotes.'
 			);
 		const got = await fleetsCall(
 			device.gateway,
@@ -573,8 +644,8 @@ export class CloudFleets {
 			this.deps
 		);
 		// A change to fleets or machines moves which fleets this Mac is in: ask for the fleet
-		// document again now. A cloud machine or an event route changes nothing there.
-		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\//.test(path))
+		// document again now. A cloud machine, an event route or comms change nothing there.
+		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\/|\/comms(?:\/|$)/.test(path))
 			await this.fleet.refresh({ force: true }).catch(() => null);
 		return got;
 	}

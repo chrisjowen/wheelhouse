@@ -3,6 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 import type { FleetView } from '$lib/fleet';
 
+// Fleet's pages beyond its first version, kept dormant (lib/fleet.ts FLEET_FIRST_VERSION).
+vi.mock('$lib/fleet', async (actual) => ({
+	...(await actual<typeof import('$lib/fleet')>()),
+	FLEET_FIRST_VERSION: false
+}));
+
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'test-session', features: { remotes: true, fleet: true } },
@@ -11,7 +17,6 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('../settings/remote/+page.svelte');
 const { default: Knowledge } = await import('./knowledge/+layout.svelte');
 
 const notJoined: FleetView = {
@@ -243,46 +248,5 @@ describe('Fleet → Knowledge', () => {
 		});
 		flushSync();
 		expect(q('fleet-switched-off')?.textContent).toContain('“Read it on Fleetyard for now.”');
-	});
-});
-
-describe('Settings → Remote access', () => {
-	it('is the Remotes page while the fleet allows it', () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('{}'))
-		);
-		app = mount(Remotes, {
-			target: document.body,
-			props: {
-				data: { membership: company(true), relayGateway: null, view: cloud(), gateway: null }
-			} as never
-		});
-		flushSync();
-		expect(q('fleet-switched-off')).toBeNull();
-		expect(text()).toContain('Remote access is off until you start it here.');
-	});
-
-	it('says who switched it off and why, with the reason code and a way to ask', () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('{}'))
-		);
-		app = mount(Remotes, {
-			target: document.body,
-			props: {
-				data: { membership: company(false), relayGateway: null, view: cloud(), gateway: null }
-			} as never
-		});
-		flushSync();
-		const card = q('fleet-switched-off');
-		expect(card?.getAttribute('data-reason')).toBe('off_by_org');
-		expect(card?.querySelector('h2')?.textContent).toBe('Switched off');
-		expect(card?.textContent).toContain('Switched off for Larkspur Market by Tom Okafor.');
-		expect(card?.textContent).toContain('“Only from the office network until the audit.”');
-		const ask = new URL((q('fleet-ask') as HTMLAnchorElement).href, 'http://127.0.0.1:4310');
-		expect(ask.pathname).toBe('/');
-		expect(ask.searchParams.get('draft')).toContain('Reach this ship from anywhere');
-		expect(text()).not.toContain('Remote access is off until you start it here.');
 	});
 });

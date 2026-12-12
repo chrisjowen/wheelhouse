@@ -24,7 +24,7 @@ Commands:
   upgrade [options]    Upgrade Wheelhouse from its update source (the npm package, or a clone from
                        GitHub) and restart it.
   remote [options]     Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
-                       until you start it in Settings → Remote access, or `remote run`).
+                       until you start it in Fleet → Remote control, or `remote run`).
   skills [options]     The agent skills Wheelhouse installs for Firstmate and its crew: what is
                        installed, what changed, and settling local edits.
   knowledge [options]  This ship’s access to its teams’ knowledge (Docket) through its fleet: what
@@ -39,6 +39,7 @@ Commands:
   preview              Previews the captain sees embedded in Wheelhouse.
   inbox [options]      List what waits on the captain in Wheelhouse's inbox (read-only: the captain
                        answers there).
+  fleet                The captain's fleets, as their first mate.
   help [command]       display help for command
 ```
 
@@ -311,7 +312,7 @@ Options:
 Usage: wheelhouse remote [options] [command]
 
 Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off until you start it in
-Settings → Remote access, or `remote run`).
+Fleet → Remote control, or `remote run`).
 
 Options:
   --config-dir <dir>  the Wheelhouse config directory (default: $WHEELHOUSE_CONFIG_DIR, else
@@ -329,7 +330,7 @@ Commands:
   on                  Turn Wheelhouse Cloud back on for this paired machine.
   off                 Turn Wheelhouse Cloud off: the connection closes and nothing is relayed, but
                       the pairing is kept.
-  run [options]       Keep the connection up now, without starting it in Settings → Remote access,
+  run [options]       Keep the connection up now, without starting it in Fleet → Remote control,
                       relaying to the Wheelhouse on --port; pairs first when this machine is not
                       paired yet.
   help [command]      display help for command
@@ -442,7 +443,7 @@ Options:
 ```text
 Usage: wheelhouse remote run [options]
 
-Keep the connection up now, without starting it in Settings → Remote access, relaying to the
+Keep the connection up now, without starting it in Fleet → Remote control, relaying to the
 Wheelhouse on --port; pairs first when this machine is not paired yet.
 
 Options:
@@ -905,6 +906,44 @@ Options:
   -h, --help           display help for command
 ```
 
+### wheelhouse fleet
+
+```text
+Usage: wheelhouse fleet [options] [command]
+
+The captain's fleets, as their first mate.
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  verdict [options] <topic>  Post your verdict on a PR the captain asked you to review in Fleet →
+                             Comms: once per ask, for the whole fleet to read (no secrets).
+  help [command]             display help for command
+```
+
+### wheelhouse fleet verdict
+
+```text
+Usage: wheelhouse fleet verdict [options] <topic>
+
+Post your verdict on a PR the captain asked you to review in Fleet → Comms: once per ask, for the
+whole fleet to read (no secrets).
+
+Arguments:
+  topic                the PR topic, as the captain’s note names it
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --verdict <verdict>  approve, comments or changes
+  --summary <text>     what you found, in one line (300 characters at most)
+  --note <text>        a point for the PR’s author; repeat for more (5 at most)
+  --json               print wheelhouse.fleet-verdict.v1
+  -h, --help           display help for command
+```
+
 ## `wh-vault` commands
 
 ### wh-vault
@@ -1102,12 +1141,24 @@ Options:
 | `/api/firstmate/uploads` | POST | page only |
 | `/api/firstmate/uploads/[day]/[id]/[name]` | GET | read |
 | `/api/fleet` | GET | read |
+| `/api/fleet/comms` | GET | read |
+| `/api/fleet/comms` | POST | captain only |
+| `/api/fleet/comms/ask-review` | POST | captain only |
+| `/api/fleet/comms/heads-down` | POST | captain only |
+| `/api/fleet/comms/read` | POST | captain only |
+| `/api/fleet/comms/reviews` | GET | read |
+| `/api/fleet/comms/reviews` | POST | captain only |
+| `/api/fleet/comms/reviews/project` | POST | captain only |
+| `/api/fleet/comms/verdict` | POST | agent token |
 | `/api/fleet/fleets` | GET | read |
 | `/api/fleet/fleets` | POST | captain only |
 | `/api/fleet/knowledge` | GET | read |
 | `/api/fleet/knowledge` | POST | captain only |
+| `/api/fleet/members/ships` | GET | read |
 | `/api/fleet/membership` | GET | read |
 | `/api/fleet/membership` | POST | captain only |
+| `/api/fleet/share` | GET | read |
+| `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |
 | `/api/inbox` | GET | read |
 | `/api/inbox` | POST | captain only |

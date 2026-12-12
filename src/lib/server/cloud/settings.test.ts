@@ -60,7 +60,8 @@ describe('CloudSettings', () => {
 			device: null,
 			reconnectAt: null,
 			activeId: 'default',
-			gateways: [{ id: 'default', name: 'Fleetyard', gateway: DEFAULT_GATEWAY, device: null }]
+			gateways: [{ id: 'default', name: 'Fleetyard', gateway: DEFAULT_GATEWAY, device: null }],
+			gatewayChosen: false
 		});
 		expect(DEFAULT_GATEWAY).toBe('https://fleetyard.io');
 		const v = await s.view();
