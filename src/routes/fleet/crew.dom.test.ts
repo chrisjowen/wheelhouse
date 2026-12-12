@@ -360,8 +360,10 @@ describe('Fleet’s crew', () => {
 		expect(words('fleet-fleets')).toContain('No fleets yet');
 		expect(words('fleet-crew-placeholder')).toContain('Your crew shows here');
 		expect(document.querySelector('[data-member]')).toBeNull();
-		// The rail opens on Remote: there are no ship events to hear.
-		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('remote');
+		// The rail opens on Gateway & fleets: there are no ship events to hear.
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('gateway');
+		expect(q('fleet-chart')?.querySelector('[data-chart-fleet]')).toBeNull();
+		expect(q('fleet-chart')?.textContent).toContain('No fleets yet');
 		expect(words('fleet-panel-events')).toContain('Ship events show once you’re in a fleet.');
 	});
 
@@ -382,6 +384,34 @@ describe('Fleet’s crew', () => {
 		expect(q('fleet-gateways')).not.toBeNull();
 		expect(words('band-fleets')).toContain('1 fleet');
 		expect(words('band-fleets')).toContain('you’re Owner · Larkspur Market');
+	});
+
+	it('draws the fleet on the chart: this Mac, the gateway, the fleet and the crew’s ships', async () => {
+		show('owner');
+		expect(q('fleet-chart')?.getAttribute('data-stage')).toBe('connected');
+		expect(q('fleet-chart')?.querySelector('[data-chart-fleet="larkspur"]')?.textContent).toContain(
+			'Larkspur Market'
+		);
+		// The captain is This Mac; the others are ships, dashed while offline.
+		const ships = [...document.querySelectorAll('[data-chart-ship]')];
+		expect(
+			ships.map((s) => [s.getAttribute('data-chart-ship'), s.getAttribute('data-online')])
+		).toEqual([['u-2', 'false']]);
+		expect(ships[0].textContent).toContain('u-2-ship · offline');
+		// Hovering a ship lights its tile; clicking it opens the member.
+		ships[0].dispatchEvent(new MouseEvent('mouseenter'));
+		flushSync();
+		expect(document.querySelector('[data-member="u-2"]')?.className).toContain('border-gold');
+		(ships[0] as SVGGElement).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await vi.waitFor(() => expect(words('member-drawer')).toContain('Priya Nair'));
+	});
+
+	it('brings the Remote control card into view for a link to the old Remote tab', () => {
+		here.page.url = new URL('http://127.0.0.1:4310/fleet?tab=remote');
+		show('owner');
+		expect(q('fleet-tab-remote')).toBeNull();
+		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('events');
+		expect(q('fleet-remote')).not.toBeNull();
 	});
 
 	it('opens the tab a link names', () => {

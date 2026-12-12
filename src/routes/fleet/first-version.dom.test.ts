@@ -135,9 +135,13 @@ describe('Fleet, one page: connecting and the fleets', () => {
 		expect(state()).toBe('no-gateway');
 		expect(words('fleet-connection')).toContain('No gateway set');
 		expect(words('band-connection')).toContain('No gateway');
-		expect(words('band-remote')).toContain('Off needs a connection');
-		// Nothing to switch to before connecting: the band only says how things stand.
-		expect(q('band-remote')?.tagName).toBe('DIV');
+		// Nothing to switch to before connecting: the chips only say how things stand.
+		expect(q('band-connection')?.tagName).toBe('SPAN');
+		expect(q('band-share')).toBeNull();
+		// The chart and the Remote control card show what connecting reaches, as a ghost.
+		expect(q('fleet-chart')?.getAttribute('data-stage')).toBe('no-gateway');
+		expect(words('remotes-ghost')).toContain('available once this Mac is connected');
+		expect(q('remotes-map')?.getAttribute('data-off')).toBe('true');
 		expect(q('fleet-rail')).toBeNull();
 		expect(words('fleet-crew-placeholder')).toContain('Your crew shows here');
 		expect(q('gateway-self-host')?.getAttribute('href')).toBe(
@@ -297,13 +301,14 @@ describe('Fleet, one page: remote control', () => {
 		flushSync();
 	};
 
-	it('is the Remote tab while the fleet allows it, and the band says it is on', () => {
+	it('is its own card while the fleet allows it, with the way a browser reaches this Mac', () => {
 		mountWith(remotes(true), cloud);
-		// In no fleet's crew yet, the rail opens on Remote.
-		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('remote');
+		// Remote control is a card of its own now, not a tab in the rail.
+		expect(q('fleet-tab-remote')).toBeNull();
 		expect(q('fleet-switched-off')).toBeNull();
-		expect(q('remotes-status')).not.toBeNull();
-		expect(words('band-remote')).toContain('On no sessions yet');
+		expect(q('fleet-remote')?.querySelector('[data-testid="remotes-status"]')).not.toBeNull();
+		expect(words('remote-state')).toContain('Remote control is on');
+		expect(q('remotes-map')?.hasAttribute('data-off')).toBe(false);
 	});
 
 	it('says who switched it off and why, with the reason code and a way to ask', () => {
@@ -314,7 +319,6 @@ describe('Fleet, one page: remote control', () => {
 		expect(card?.textContent).toContain('Switched off for Larkspur Market by Tom Okafor.');
 		expect(card?.textContent).toContain('“Only from the office network until the audit.”');
 		expect(q('remotes-status')).toBeNull();
-		expect(words('band-remote')).toContain('Switched off by your fleet');
 	});
 
 	it('keeps Pause while it still runs, though the fleet switched it off', () => {

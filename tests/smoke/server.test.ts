@@ -1297,7 +1297,7 @@ describe('wheelhouse open', () => {
 			expect(gateway.status).toBe(200);
 			expect(gateway.body.toString()).toContain('You are already connected remotely');
 			expect(gateway.body.toString()).not.toContain('Remote access is off until you start it here');
-			// Settings → Remote access moved into Fleet, on its Remote tab.
+			// Settings → Remote access moved into Fleet, on its Remote control card.
 			const moved = await sock.request({ path: '/settings/remote' });
 			expect(moved.status).toBe(307);
 			expect(new Map(moved.headers).get('location')).toBe('/fleet?tab=remote');

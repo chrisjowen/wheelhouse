@@ -23,7 +23,7 @@
 		onview
 	}: {
 		now: number;
-		/** Told each view, for Fleet's status band. */
+		/** Told each view, for Fleet's chart and chips. */
 		onview?: (view: ShareView) => void;
 	} = $props();
 

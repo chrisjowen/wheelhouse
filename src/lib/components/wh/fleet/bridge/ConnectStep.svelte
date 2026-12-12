@@ -14,7 +14,8 @@
 		gatewayName,
 		busy,
 		onact,
-		pasting = $bindable(false)
+		pasting = $bindable(false),
+		onother
 	}: {
 		view: FleetView;
 		gatewayName: string;
@@ -22,6 +23,8 @@
 		onact: (action: string, extra?: Record<string, unknown>) => Promise<boolean>;
 		/** Connect was pressed: the gateway's key page is open and a pasted key is awaited. */
 		pasting?: boolean;
+		/** Use another gateway: where the gateways are managed. */
+		onother?: () => void;
 	} = $props();
 
 	const noGateway = $derived(view.gatewaySet === false);
@@ -175,20 +178,26 @@
 	{:else}
 		<span class="mono-label text-gold">One step</span>
 		<p class="font-title text-[1.75rem] leading-tight">
-			Connect this <em class="text-gold">Mac</em>
+			Connect this Mac to <em class="text-gold">{gatewayName}</em>
 		</p>
 		<p class="text-sm text-muted-foreground">
 			{gatewayName} opens in a small window: sign in with your passkey, copy the pairing key it gives
 			you, and paste it here.
 		</p>
-		<div>
+		<div class="flex flex-wrap gap-2.5">
 			<Button
 				size="lg"
 				class="bg-gold px-5 font-semibold text-background hover:bg-gold/90"
 				disabled={busy !== null}
 				onclick={connect}
-				data-testid="fleet-join">⚓ Connect</Button
+				data-testid="fleet-join">Connect…</Button
 			>
+			{#if onother}<Button
+					variant="outline"
+					size="lg"
+					onclick={onother}
+					data-testid="fleet-other-gateway">Use another gateway</Button
+				>{/if}
 		</div>
 		<p class="text-xs text-muted-foreground">
 			Through <b class="font-medium text-foreground">{gatewayName}</b> · {host(view.gateway)}.
