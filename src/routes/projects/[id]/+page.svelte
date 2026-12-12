@@ -42,8 +42,8 @@
 
 	{#if fleet?.collectedAt && !project}
 		<p class="surface mt-6 p-5 text-muted-foreground sm:p-6">
-			Firstmate has no project called “{id}”. Its projects are all on the
-			<a href="/harbour" class="underline hover:text-foreground">Harbour</a>.
+			Firstmate has no project called “{id}”. Its work is all on the
+			<a href="/" class="underline hover:text-foreground">task rail</a>.
 		</p>
 	{:else}
 		<div class="mt-6">

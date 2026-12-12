@@ -2,11 +2,12 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstmateChat } from '$lib/client/chat.svelte';
 import { calls } from '$lib/client/calls.svelte';
-import { slideout } from '$lib/client/slideout.svelte';
 import type { TaskSummary } from '$lib/types';
 import { prGreen, taskSummary } from '../../../../tests/helpers/task-summary';
 
 vi.mock('$app/state', () => ({ page: { data: {} } }));
+const goto = vi.fn();
+vi.mock('$app/navigation', () => ({ goto }));
 
 const { default: Chat } = await import('./Chat.svelte');
 const { page } = await import('$app/state');
@@ -85,8 +86,8 @@ afterEach(() => {
 	unmount(app);
 	firstmateChat.records = [];
 	firstmateChat.session = null;
-	calls.muster = null;
-	slideout.close();
+	calls.jump = null;
+	goto.mockClear();
 	vi.unstubAllGlobals();
 });
 
@@ -125,14 +126,10 @@ describe('the All hands card', () => {
 		expect(card().querySelector('[aria-label="Needs you"]')!.textContent).toContain('Fleet chart');
 	});
 
-	it('opens a crewmember’s task, and brings On deck forward for a crew or for everyone', () => {
+	it('focuses the chat on a crewmember’s task', () => {
 		card().querySelector<HTMLButtonElement>('[data-all-hands-crew="task:build"]')!.click();
 		flushSync();
-		expect(slideout.taskId).toBe('build');
-		card().querySelector<HTMLButtonElement>('[data-muster="north-mate"] button')!.click();
-		expect(calls.muster).toBe('north-mate');
-		[...card().querySelectorAll('button')].find((b) => b.textContent === 'Open On deck')!.click();
-		expect(calls.muster).toBe('all');
+		expect(goto).toHaveBeenCalledWith('/?task=build');
 	});
 });
 

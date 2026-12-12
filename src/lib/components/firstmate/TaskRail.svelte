@@ -1,0 +1,487 @@
+<script lang="ts">
+	/**
+	 * The home page's task rail, where On deck was, narrow so the chat keeps
+	 * the width: every task in play as one compact row of two lines. The first
+	 * is its state as On deck's live nautical icon (a ship sailing while its
+	 * worker is busy, a lighthouse while its checks run, a gold flag when it
+	 * waits on the captain, aground when stuck…), its title and its age. Under
+	 * it, its passage as a small segmented track, the step it is on (or, when
+	 * something is wrong or waits on someone, its flag in words), its project,
+	 * and a pull request and live preview when it has them. Rows sit under Needs you
+	 * (stuck work, then the captain's calls, then reviews), Under way, then
+	 * Landed today and Queued, folded. It is the chat's filter: All
+	 * conversation reads everything, and selecting a row focuses the
+	 * conversation on that task (`onFocus`); a call about no task in the fleet
+	 * brings the call into view in the conversation instead (`onCall`). Its
+	 * calls are answered in the chat, not here (lib/taskrail.ts sorts it).
+	 */
+	import {
+		ArrowLeftRight,
+		ChevronRight,
+		GitPullRequest,
+		MessagesSquare,
+		MonitorPlay,
+		PanelLeftClose,
+		PanelRightClose,
+		X
+	} from '@lucide/svelte';
+	import { ago } from '$lib/format';
+	import type { InboxCard } from '$lib/inbox';
+	import { DECISION_STATE, shortAge } from '$lib/ondeck';
+	import type { ProjectLabel } from '$lib/projectnames';
+	import { segments, type FlagTone, type RailEntry, type TaskRail } from '$lib/taskrail';
+	import StateIcon from './StateIcon.svelte';
+
+	let {
+		rail,
+		labels,
+		now,
+		focused = null,
+		onFocus,
+		onCall,
+		onClose,
+		side = 'left',
+		onSwap,
+		onHide
+	}: {
+		rail: TaskRail;
+		/** Each project's tag and hue. */
+		labels: Map<string, ProjectLabel>;
+		now: number;
+		/** The task the conversation is focused on, or null for all of it. */
+		focused?: string | null;
+		onFocus: (taskId: string | null) => void;
+		onCall: (card: InboxCard) => void;
+		/** As a sheet (a narrow screen): put it away. */
+		onClose?: () => void;
+		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
+		side?: 'left' | 'right';
+		onSwap?: () => void;
+		onHide?: () => void;
+	} = $props();
+
+	/** The heading's counts: what waits on the captain and stuck work stand out. */
+	const counts = $derived(
+		[
+			rail.counts.waiting
+				? { text: `${rail.counts.waiting} wait on you`, tone: 'font-semibold text-gold' }
+				: null,
+			rail.counts.stuck
+				? { text: `${rail.counts.stuck} stuck`, tone: 'font-semibold text-danger' }
+				: null,
+			{ text: `${rail.counts.under} under way`, tone: '' },
+			{ text: `${rail.counts.landed} landed`, tone: '' }
+		].filter((c) => c !== null)
+	);
+	let showLanded = $state(false);
+	let showQueued = $state(false);
+
+	const FLAG: Record<FlagTone, string> = {
+		danger: 'text-danger',
+		call: 'text-gold',
+		warning: 'text-warning',
+		busy: 'text-working',
+		muted: 'text-muted-foreground',
+		success: 'text-teal',
+		quiet: 'text-muted-foreground'
+	};
+	/** Only what is wrong or waits on someone says its flag in words; the icon says the rest. */
+	const spoken = (tone: FlagTone) => tone === 'danger' || tone === 'call' || tone === 'warning';
+	// The step now, in the flag's colour; a working one shimmers.
+	const NOW: Record<FlagTone, string> = {
+		danger: 'bg-danger',
+		call: 'bg-gold',
+		warning: 'bg-warning',
+		busy: 'bg-working seg-live',
+		muted: 'bg-muted-foreground/60',
+		success: 'bg-teal',
+		quiet: 'bg-muted-foreground/40'
+	};
+
+	const projectOf = (id: string) =>
+		!id || id === 'unassigned' ? null : (labels.get(id) ?? { label: id, hue: null, full: id });
+
+	/** Up and down move between the rows; Home and End jump to the first and last. */
+	function moveCard(e: KeyboardEvent) {
+		if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+		const list = e.currentTarget as HTMLElement;
+		const cards = [...list.querySelectorAll<HTMLElement>('[data-rail-card]')];
+		const i = cards.indexOf(document.activeElement as HTMLElement);
+		if (i < 0) return;
+		e.preventDefault();
+		const n =
+			e.key === 'Home'
+				? 0
+				: e.key === 'End'
+					? cards.length - 1
+					: Math.max(0, Math.min(cards.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+		cards[n]?.focus();
+	}
+</script>
+
+{#snippet project(p: { label: string; hue: number | null; full: string } | null)}
+	{#if p}<span class="rail-tag" title={p.full}
+			><span class="thread-dot" data-hue={p.hue ?? undefined} aria-hidden="true"
+			></span>{p.label}</span
+		>{/if}
+{/snippet}
+
+{#snippet card(e: RailEntry, dim = false)}
+	{#if e.kind === 'call'}
+		<button
+			type="button"
+			class="rail-row"
+			data-rail-card={e.key}
+			data-flag="call"
+			title="{e.card.question} (answer it in the conversation)"
+			onclick={() => onCall(e.card)}
+		>
+			<StateIcon state={DECISION_STATE} class="size-[1.15rem] shrink-0" />
+			<span class="rail-body">
+				<span class="rail-top"
+					><span class="rail-title">{e.card.title || e.card.question}</span>{#if e.at}<span
+							class="rail-age"
+							title={ago(e.at, now)}>{shortAge(e.at, now)}</span
+						>{/if}</span
+				>
+				<span class="rail-line"
+					>{@render project(projectOf(e.card.projectId ?? ''))}<span class="min-w-0 truncate"
+						>{e.card.taskTitle}</span
+					><span class="rail-flag ml-auto text-gold">Your call</span></span
+				>
+			</span>
+		</button>
+	{:else}
+		{@const t = e.task}
+		{@const segs = segments(t)}
+		<button
+			type="button"
+			class="rail-row {dim ? 'opacity-75' : ''}"
+			aria-current={focused === t.id ? 'true' : undefined}
+			data-rail-card={e.key}
+			data-flag={e.flag.tone}
+			title={e.line ? `${t.title}: ${e.line}` : t.title}
+			onclick={() => onFocus(focused === t.id ? null : t.id)}
+		>
+			<StateIcon state={e.state} class="size-[1.15rem] shrink-0" />
+			<span class="rail-body">
+				<span class="rail-top"
+					><span class="rail-title">{t.shortTitle}</span>{#if e.at}<span
+							class="rail-age"
+							title={ago(e.at, now)}>{shortAge(e.at, now)}</span
+						>{/if}</span
+				>
+				<span class="rail-line">
+					{#if segs.length}
+						<span
+							class="flex w-12 shrink-0 gap-[2px]"
+							role="img"
+							aria-label="Passage: {segs.map((s) => `${s.label} ${s.state}`).join(', ')}"
+							data-passage
+						>
+							{#each segs as s (s.key)}
+								<span
+									class="h-[3px] min-w-0 flex-1 rounded-full {s.state === 'done'
+										? 'bg-teal/70'
+										: s.state === 'now'
+											? NOW[e.flag.tone]
+											: 'bg-border'}"
+								></span>
+							{/each}
+						</span>
+					{/if}
+					{#if spoken(e.flag.tone)}<span
+							class="rail-flag {FLAG[e.flag.tone]}"
+							title="{e.flag.label} · {e.step}">{e.flag.label}</span
+						>{:else}<span class="shrink-0 font-medium text-foreground/85" title={e.flag.label}
+							>{e.step}</span
+						>{/if}
+					{@render project(projectOf(t.projectId))}
+					{#if t.pr}<GitPullRequest
+							class="size-3.5 shrink-0 text-sea"
+							aria-label="Pull request{t.pr.number ? ` #${t.pr.number}` : ''}"
+						/>{/if}
+					{#if t.preview}<MonitorPlay
+							class="size-3.5 shrink-0 text-teal"
+							aria-label="Live preview"
+						/>{/if}
+				</span>
+			</span>
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet heading(label: string, count: number, open: boolean | null, toggle?: () => void)}
+	{#if toggle}
+		<button
+			type="button"
+			class="rail-heading cursor-pointer hover:text-foreground"
+			aria-expanded={open}
+			onclick={toggle}
+		>
+			<ChevronRight
+				class="size-3.5 transition-transform {open ? 'rotate-90' : ''}"
+				aria-hidden="true"
+			/>{label}<span class="rail-rule" aria-hidden="true"></span><span class="tabular-nums"
+				>{count}</span
+			>
+		</button>
+	{:else}
+		<h3 class="rail-heading">
+			{label}<span class="rail-rule" aria-hidden="true"></span><span class="tabular-nums"
+				>{count}</span
+			>
+		</h3>
+	{/if}
+{/snippet}
+
+<aside class="flex h-full min-h-0 flex-col" aria-label="Tasks" data-task-rail>
+	<header class="flex items-start gap-2 px-4 pt-4 pb-2">
+		<div class="min-w-0 flex-1">
+			<h2 class="font-title text-[1.6rem] leading-none font-normal">
+				On the <em class="text-gold">water</em>
+			</h2>
+			<p class="mt-1 text-xs leading-relaxed text-muted-foreground" data-rail-counts>
+				{#each counts as c, i (c.text)}{#if i}<span class="px-1" aria-hidden="true">·</span
+						>{/if}<span class={c.tone}>{c.text}</span>{/each}
+			</p>
+		</div>
+		{#if onSwap}
+			<button
+				type="button"
+				class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+				aria-label={side === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
+				title={side === 'left' ? 'Move the tasks to the right' : 'Move the tasks to the left'}
+				onclick={onSwap}
+				data-rail-swap><ArrowLeftRight class="size-4" /></button
+			>
+		{/if}
+		{#if onHide}
+			<button
+				type="button"
+				class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+				aria-label="Hide the tasks"
+				title="Hide the tasks; the chat's bar brings them back"
+				onclick={onHide}
+				data-rail-hide
+				>{#if side === 'left'}<PanelLeftClose class="size-4" />{:else}<PanelRightClose
+						class="size-4"
+					/>{/if}</button
+			>
+		{/if}
+		{#if onClose}
+			<button
+				type="button"
+				class="-mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+				aria-label="Close the tasks"
+				onclick={onClose}><X class="size-4" /></button
+			>
+		{/if}
+	</header>
+
+	<div
+		class="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-6"
+		onkeydown={moveCard}
+		role="presentation"
+	>
+		<button
+			type="button"
+			class="rail-row"
+			aria-current={focused === null ? 'true' : undefined}
+			data-rail-card="all"
+			title="Everything with Firstmate, every task (⌥0)"
+			onclick={() => onFocus(null)}
+		>
+			<MessagesSquare class="size-[1.15rem] shrink-0 text-muted-foreground" aria-hidden="true" />
+			<span class="rail-body">
+				<span class="rail-top"
+					><span class="rail-title">All conversation</span><span class="rail-key" aria-hidden="true"
+						>⌥0</span
+					></span
+				>
+			</span>
+		</button>
+
+		{#if rail.needs.length}
+			<section aria-label="Needs you" data-rail-section="needs">
+				{@render heading('Needs you', rail.needs.length, null)}
+				{#each rail.needs as e (e.key)}{@render card(e)}{/each}
+			</section>
+		{/if}
+
+		<section aria-label="Under way" data-rail-section="under">
+			{@render heading('Under way', rail.under.length, null)}
+			{#each rail.under as e (e.key)}{@render card(e)}{:else}
+				<p class="px-2 text-sm text-muted-foreground">Nothing under way.</p>
+			{/each}
+		</section>
+
+		{#if rail.landed.length}
+			<section aria-label="Landed today" data-rail-section="landed">
+				{@render heading(
+					'Landed today',
+					rail.landed.length,
+					showLanded,
+					() => (showLanded = !showLanded)
+				)}
+				{#if showLanded}{#each rail.landed as e (e.key)}{@render card(e, true)}{/each}{/if}
+			</section>
+		{/if}
+
+		{#if rail.queued.length}
+			<section aria-label="Queued" data-rail-section="queued">
+				{@render heading(
+					'Queued',
+					rail.queued.length,
+					showQueued,
+					() => (showQueued = !showQueued)
+				)}
+				{#if showQueued}{#each rail.queued as e (e.key)}{@render card(e, true)}{/each}{/if}
+			</section>
+		{/if}
+	</div>
+</aside>
+
+<style>
+	.rail-row {
+		position: relative;
+		display: flex;
+		width: 100%;
+		cursor: pointer;
+		align-items: flex-start;
+		gap: 0.6rem;
+		border-radius: 0.375rem;
+		padding: 0.45rem 0.5rem;
+		text-align: left;
+		transition: background-color 120ms;
+	}
+	.rail-row :global(.state) {
+		margin-top: 0.05rem;
+	}
+	.rail-row:hover {
+		background: var(--muted);
+	}
+	.rail-row:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.rail-row[aria-current='true'] {
+		background: color-mix(in oklab, var(--gold), transparent 88%);
+	}
+	.rail-row[aria-current='true']::before {
+		content: '';
+		position: absolute;
+		inset: 0.35rem auto 0.35rem -0.2rem;
+		width: 3px;
+		border-radius: 9999px;
+		background: var(--gold);
+	}
+	.rail-body {
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.rail-top {
+		display: flex;
+		min-width: 0;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+	.rail-title {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.92rem;
+		font-weight: 600;
+		line-height: 1.25;
+	}
+	.rail-flag {
+		flex-shrink: 0;
+		font-size: 0.72rem;
+		font-weight: 600;
+	}
+	.rail-line {
+		display: flex;
+		min-width: 0;
+		overflow: hidden;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+	}
+	.rail-age {
+		margin-left: auto;
+		flex-shrink: 0;
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	.rail-tag {
+		display: inline-flex;
+		min-width: 2.75rem;
+		flex-shrink: 1;
+		text-overflow: ellipsis;
+		align-items: center;
+		gap: 0.3rem;
+		overflow: hidden;
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+	}
+	.rail-key {
+		flex-shrink: 0;
+		border: 1px solid var(--border);
+		border-radius: 0.25rem;
+		padding: 0 0.3rem;
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+	.rail-heading {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.9rem 0.5rem 0.35rem;
+		font-size: 0.68rem;
+		font-weight: 600;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+	}
+	.rail-rule {
+		height: 1px;
+		flex: 1;
+		background: var(--hair);
+	}
+	/* A working step's slow sheen; still under reduced motion. */
+	:global(.seg-live) {
+		background-image: linear-gradient(
+			90deg,
+			transparent 0%,
+			color-mix(in oklab, white, transparent 55%) 50%,
+			transparent 100%
+		);
+		background-size: 200% 100%;
+		animation: seg-sheen 2.4s linear infinite;
+	}
+	@keyframes seg-sheen {
+		from {
+			background-position: 150% 0;
+		}
+		to {
+			background-position: -50% 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(.seg-live) {
+			animation: none;
+		}
+	}
+</style>

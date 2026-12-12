@@ -24,7 +24,7 @@
 	import Sidebar from '$lib/components/wh/Sidebar.svelte';
 	import Notices from '$lib/components/wh/Notices.svelte';
 	import RemoteSessionNotice from '$lib/components/wh/RemoteSessionNotice.svelte';
-	import SlideoutHost from '$lib/components/wh/SlideoutHost.svelte';
+	import TaskLinks from '$lib/components/wh/TaskLinks.svelte';
 	import NotificationsSheet from '$lib/components/wh/bell/NotificationsSheet.svelte';
 	import LiveView from '$lib/components/firstmate/live/LiveView.svelte';
 	import { calls } from '$lib/client/calls.svelte';
@@ -33,14 +33,12 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 
 	let { children } = $props();
-	// The home page (Firstmate's chat and the rail), On deck, the Crew page, Decisions and a project's
-	// tab page (such as the Chart) fill the viewport exactly: the page never scrolls. On
-	// phones it keeps clear of the home bar.
+	// The home page (Firstmate's chat and the task rail), the Crew page and a project's tab page
+	// (such as the Chart) fill the viewport exactly: the page never scrolls. On phones it keeps
+	// clear of the home bar.
 	const fixed = $derived(
 		page.url.pathname === '/' ||
-			page.url.pathname === '/deck' ||
 			page.url.pathname === '/crew' ||
-			page.url.pathname === '/inbox' ||
 			page.route.id === '/projects/[id]/[plugin]/[tab]'
 	);
 	// The setup wizard, and a live review's panel (framed on the page under review), stand alone.
@@ -195,8 +193,7 @@
 			<RemoteSessionNotice />
 			<LiveView />
 		</div>
-		<!-- A task opened from what the crew put up slides out over Live mode. -->
-		<SlideoutHost />
+		<TaskLinks />
 	{:else}
 		<div
 			class={fixed
@@ -228,7 +225,7 @@
 			</div>
 		</div>
 		<NotificationsSheet />
-		<!-- A task, or the open decisions, slid out over any page. -->
-		<SlideoutHost />
+		<!-- A link to a task's page focuses the home page on the task. -->
+		<TaskLinks />
 	{/if}
 </Tooltip.Provider>

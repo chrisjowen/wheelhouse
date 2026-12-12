@@ -7,7 +7,6 @@
 	import { currentFleet } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { currentCrew } from '$lib/client/live.svelte';
-	import { inPlay } from '$lib/bridge';
 	import { install } from '$lib/client/install.svelte';
 	import { page } from '$app/state';
 	import { MonitorDown, PanelLeftClose, PanelLeftOpen, Puzzle, Settings } from '@lucide/svelte';
@@ -41,20 +40,17 @@
 
 	const fleet = $derived(currentFleet());
 	const mates = $derived(fleet?.secondMates ?? []);
-	const playing = $derived((fleet?.tasks ?? []).filter(inPlay).length);
 	const discussions = $derived(currentCrew()?.discussions.length ?? 0);
 	const countOf = (s: Section) =>
-		s.key === 'decisions'
+		s.key === 'firstmate'
 			? decisionsOpen
-			: s.key === 'harbour'
-				? playing
-				: s.key === 'crew'
-					? discussions
-					: s.key === 'secondmates'
-						? mates.length
-						: s.key
-							? 0
-							: (s.badge ?? 0);
+			: s.key === 'crew'
+				? discussions
+				: s.key === 'secondmates'
+					? mates.length
+					: s.key
+						? 0
+						: (s.badge ?? 0);
 	const settingsOn = $derived(
 		page.url.pathname === '/settings' || page.url.pathname.startsWith('/settings/')
 	);
@@ -106,7 +102,7 @@
 		{#each sections as s, i (s.href)}
 			{@const Icon = s.key ? icons[s.key] : Puzzle}
 			{@const count = countOf(s)}
-			{@const strong = s.key === 'decisions'}
+			{@const strong = s.key === 'firstmate'}
 			{@const needsYou = s.key === 'firstmate' && firstmateChat.needsYou}
 			{@const working = s.key === 'firstmate' && !needsYou && firstmateChat.atWork}
 			{#if s.group !== sections[i - 1]?.group}
@@ -149,7 +145,7 @@
 								class="nav-item"
 								aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
 								aria-label={count
-									? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
+									? `${s.label}, ${count} ${strong ? 'waiting on you' : s.key === 'crew' ? 'open' : ''}`.trim()
 									: needsYou
 										? `${s.label}, waiting on you`
 										: working
@@ -193,7 +189,7 @@
 					</Tooltip.Trigger>
 					{@render tip(
 						count
-							? `${s.label} · ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
+							? `${s.label} · ${count} ${strong ? 'waiting on you' : s.key === 'crew' ? 'open' : ''}`.trim()
 							: s.label
 					)}
 				</Tooltip.Root>

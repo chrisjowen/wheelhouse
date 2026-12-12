@@ -208,7 +208,9 @@ describe('Fleet panels (experimental)', () => {
 		expect(qa('panel-needs-you')).toHaveLength(1);
 		expect(q('panel-needs-you')?.textContent).toContain('Approve the account model');
 		expect(q('panel-needs-you')?.textContent).toContain('docket · Captin Birdseye');
-		expect(q('panel-needs-you-open')?.getAttribute('href')).toBe('/inbox?d=docket%3Aaccount-model');
+		expect(q('panel-needs-you-open')?.getAttribute('href')).toBe(
+			'/?decision=docket%3Aaccount-model'
+		);
 		expect(
 			[...q('fleet-counts')!.querySelectorAll('dd')].map((d) => d.textContent?.trim())
 		).toEqual(['2', '1', '1']);

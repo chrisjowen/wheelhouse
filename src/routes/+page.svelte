@@ -1,35 +1,82 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { currentFleet, live } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
-	import { harbour } from '$lib/harbour';
 	import { chatDecision, chatDraft, chatMention } from '$lib/chat/mention';
 	import Chat from '$lib/components/firstmate/Chat.svelte';
-	import Rail from '$lib/components/firstmate/Rail.svelte';
+	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
+	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
+	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
 	import ResizableRail from '$lib/components/wh/ResizableRail.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import { composerBus } from '$lib/components/firstmate/bus.svelte';
 	import { openedDecisions } from '$lib/client/opened.svelte';
-	import { railInsights } from '$lib/client/insights.svelte';
 	import { calls } from '$lib/client/calls.svelte';
+	import { inbox } from '$lib/client/inbox.svelte';
+	import { aliases } from '$lib/client/aliases.svelte';
+	import { escalated, type InboxCard, type InboxView } from '$lib/inbox';
+	import { deckOf } from '$lib/ondeck';
+	import { projectLabels } from '$lib/projectnames';
+	import {
+		callTask,
+		lineOf,
+		railOrder,
+		stateOf,
+		taskFlag,
+		taskRail,
+		type RailTask
+	} from '$lib/taskrail';
+	import { focusTabs, taskTabs as pageTabs, type TaskTab } from '$lib/taskpage';
+	import type { TaskDetail } from '$lib/types';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 
 	/**
-	 * The home page: one pane for talking to Firstmate and keeping an eye on the
-	 * fleet. The chat fills the width; the rail on the right (resizable, and a
-	 * sheet on narrow screens) lists what needs the captain and what is in play.
-	 * The full board is the Harbour tab. The chat reads one thread at a time
-	 * from the header's project (`?project=`, which scopes the rail too) or a
-	 * topic or Unsorted (`?thread=`, the chat alone).
+	 * The home page, the Bridge: one pane for talking to Firstmate and keeping
+	 * an eye on every task. The task rail (resizable, docked where On deck was;
+	 * a sheet on narrow screens) lists every task in play with its passage and
+	 * a flag for what is wrong or waits on the captain, and it is the chat's
+	 * filter: selecting a task (`?task=<id>`) focuses the conversation on it,
+	 * with the task page's switches over it (`&tab=`, the Firstmate chat when
+	 * absent), and All conversation reads everything. Calls are answered in the
+	 * chat where they were asked. The header's project switcher can still read
+	 * the chat one project or topic at a time (`?project=`, `?thread=`).
 	 */
 	let { data } = $props();
 
 	const fleet = $derived(currentFleet());
+	const tasks = $derived(fleet?.tasks ?? []);
 	const scope = $derived(page.url.searchParams.get('project'));
 	const thread = $derived(page.url.searchParams.get('thread') ?? scope);
+
+	// ---- focus: the task read, and its switch ----
+	const focus = $derived(page.url.searchParams.get('task'));
+	const tab = $derived(page.url.searchParams.get('tab') || FIRSTMATE_TAB);
+	/** Focuses the conversation on a task (null: all of it), on its Firstmate chat unless a switch is named. */
+	function focusOn(id: string | null, switchTo: string | null = null) {
+		const url = new URL(page.url);
+		url.searchParams.delete('project');
+		url.searchParams.delete('thread');
+		url.searchParams.delete('tab');
+		if (id) url.searchParams.set('task', id);
+		else url.searchParams.delete('task');
+		if (id && switchTo && switchTo !== FIRSTMATE_TAB) url.searchParams.set('tab', switchTo);
+		void goto(`${url.pathname}${url.search}`, { noScroll: true, keepFocus: true });
+		if (!wide) railOpen = false;
+	}
+	function pickTab(next: string) {
+		if (!focus || next === tab) return;
+		const url = new URL(page.url);
+		if (next === FIRSTMATE_TAB) url.searchParams.delete('tab');
+		else url.searchParams.set('tab', next);
+		void goto(`${url.pathname}${url.search}`, {
+			noScroll: true,
+			keepFocus: true,
+			replaceState: true
+		});
+	}
 	function pickThread(topic: string | null) {
 		const project = topic && fleet?.projects.some((p) => p.id === topic);
 		const q = !topic
@@ -39,26 +86,106 @@
 				: `?thread=${encodeURIComponent(topic)}`;
 		void goto(`/${q}`, { noScroll: true, keepFocus: true });
 	}
-	const tasks = $derived((fleet?.tasks ?? []).filter((t) => !scope || t.projectId === scope));
-	const h = $derived(harbour(tasks, live.now));
-	const waiting = $derived(h.needsYou.length + h.stepFailed.length);
-	const pluginEntries = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
-	const cards = $derived(pluginEntries.filter((e) => e.slot === 'home.card'));
-	// The rail's insights: from this page load, then refreshed each minute.
-	$effect(() => railInsights.seed(data.insights));
-	const insights = $derived(railInsights.value ?? data.insights);
+
+	// ---- the rail: every task in play, its call folded into its card ----
+	const seedInbox = $derived(page.data.inbox as InboxView | undefined);
+	const inboxView = $derived(inbox.view(seedInbox));
+	const decisions = $derived(
+		inboxView?.available
+			? {
+					shown: inbox.shown(live.now, seedInbox).shown.filter(escalated),
+					all: inboxView.cards
+				}
+			: null
+	);
+	const rail = $derived(taskRail(deckOf(tasks, live.now, decisions), tasks));
+	const waiting = $derived(rail.counts.waiting + rail.counts.stuck);
+	$effect(() => aliases.load());
+	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
+
+	// The focused task: its card on the rail (its flag and call), else as the fleet has it.
+	const focusTask = $derived(focus ? (tasks.find((t) => t.id === focus) ?? null) : null);
+	const focusCard = $derived(
+		focus
+			? ([...rail.needs, ...rail.under, ...rail.landed, ...rail.queued].find(
+					(e): e is RailTask => e.kind === 'task' && e.task.id === focus
+				) ?? null)
+			: null
+	);
+	const focusLabel = $derived(
+		focusTask && focusTask.projectId !== 'unassigned'
+			? (labels.get(focusTask.projectId) ?? null)
+			: null
+	);
+
+	// Only once mounted: replaceState before the router starts throws and stops the page loading,
+	// and a task's evidence is read in the browser.
+	let mounted = $state(false);
+	// The task's own switches, as its page has them. Its evidence is read in the browser once the
+	// page is up, so focusing on a task never waits on the server: the switches show at once from
+	// what the fleet knows, counted once the evidence is in.
+	function readTask(id: string): Promise<TaskRead> {
+		return fetch(`/api/tasks/${encodeURIComponent(id)}`)
+			.then(async (r) =>
+				r.ok
+					? { detail: (await r.json()) as TaskDetail, problem: null }
+					: { detail: null, problem: `The task’s details cannot be read (${r.status}).` }
+			)
+			.catch((e: unknown) => ({
+				detail: null,
+				problem: `The task’s details cannot be read: ${(e as Error)?.message ?? e}`
+			}));
+	}
+	const seed = $derived<TaskSeed | null>(
+		mounted && focus ? { id: focus, detail: untrack(() => readTask(focus)), slotsAt: 0 } : null
+	);
+	let taskTabs = $state<{ id: string; tabs: TaskTab[] }>({ id: '', tabs: [] });
+	const switches = $derived(
+		taskTabs.id === focus
+			? taskTabs.tabs
+			: focusTask
+				? focusTabs(
+						pageTabs({
+							preview: !!focusTask.preview,
+							shots: focusTask.screenshots,
+							files: focusTask.filesChanged ?? 0,
+							docs: 0,
+							plugins: []
+						})
+					)
+				: []
+	);
+	let coverScroller = $state<HTMLElement | null>(null);
+
+	const plugins = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
 	$effect(() => {
 		void live.revision;
 		slots.refresh(slotKey.fleet, data.slotsAt);
 	});
 
-	// `/?chat=<task id>` (a task page's "Ask Firstmate about this") starts a message mentioning it, once;
+	/** A call brought into view in the conversation: focused on its task, or all of it when the fleet has none. */
+	function showCall(card: Pick<InboxCard, 'id'> & Partial<InboxCard>) {
+		const full = card.taskId ? card : inboxView?.cards.find((c) => c.id === card.id);
+		const about = full?.taskId ? callTask(full as InboxCard) : null;
+		const task = about && tasks.some((t) => t.id === about) ? about : null;
+		if (task !== focus || tab !== FIRSTMATE_TAB) focusOn(task);
+		openedDecisions.add(card.id);
+		composerBus.decision = card.id;
+		if (!wide) railOpen = false;
+	}
+	// The header's unseen count: that call, in the conversation.
+	$effect(() => {
+		const id = calls.jump;
+		if (!id) return;
+		calls.jump = null;
+		untrack(() => showCall({ id }));
+	});
+
+	// `/?chat=<task id>` (a task's "Ask Firstmate about this") starts a message mentioning it, once;
 	// `&draft=<text>` (or `/?draft=` alone) adds words after it, e.g. "I'd decide differently".
 	// `/?decision=<card id>` (a decision's Chat about this) brings that decision into the chat.
 	const mention = chatMention();
 	const takeDraft = chatDraft();
-	// Only once mounted: replaceState before the router starts throws and stops the page loading.
-	let mounted = $state(false);
 	let decisionAsked = $state<string | null>(null);
 	afterNavigate((nav) => (decisionAsked = chatDecision(nav)));
 	$effect(() => {
@@ -69,28 +196,48 @@
 		decisionAsked = null;
 		if (!ref && !draft && !decision) return;
 		if (ref) composerBus.pending = ref;
-		// On a phone, a task's Chat about this (from its slide-out) puts the On deck sheet away.
 		if (ref && !wide) railOpen = false;
 		if (draft) composerBus.draft = draft;
-		if (decision) {
-			openedDecisions.add(decision);
-			composerBus.decision = decision;
-		}
 		const url = new URL(page.url);
 		url.searchParams.delete('chat');
 		url.searchParams.delete('draft');
 		url.searchParams.delete('decision');
 		replaceState(url, {});
+		if (decision) untrack(() => showCall({ id: decision }));
 	});
 
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
-	// The chat's "With you ›" (or the header's unseen count): On deck opens on that call;
-	// its All hands card: On deck opens on that crew's work.
-	$effect(() => {
-		if ((calls.jump || calls.muster) && !railOpen) railOpen = true;
-	});
+
+	// ⌥0 (or Esc) reads everything again; ⌥1–9 focus the rail's first nine cards.
+	function keydown(e: KeyboardEvent) {
+		const target = e.target as Element | null;
+		if (target?.closest?.('[data-firstmate-terminal]')) return;
+		if (e.key === 'Escape' && focus && !e.defaultPrevented) {
+			const typing = target?.closest?.(
+				'input, textarea, select, [contenteditable="true"], [role="dialog"]'
+			);
+			if (typing) return;
+			e.preventDefault();
+			focusOn(null);
+			return;
+		}
+		if (!e.altKey || e.metaKey || e.ctrlKey) return;
+		const digit = /^Digit([0-9])$/.exec(e.code);
+		if (!digit) return;
+		const n = Number(digit[1]);
+		if (n === 0) {
+			e.preventDefault();
+			focusOn(null);
+			return;
+		}
+		const entry = railOrder(rail)[n - 1];
+		if (!entry) return;
+		e.preventDefault();
+		if (entry.kind === 'task') focusOn(entry.task.id);
+		else showCall(entry.card);
+	}
 
 	onMount(() => {
 		mounted = true;
@@ -103,50 +250,104 @@
 		sync();
 		mq.addEventListener('change', sync);
 		const disconnect = firstmateChat.connect();
-		const stopInsights = railInsights.connect();
 		return () => {
 			mq.removeEventListener('change', sync);
 			disconnect();
-			stopInsights();
 		};
 	});
 </script>
 
-<svelte:head><title>Firstmate · Wheelhouse</title></svelte:head>
+<svelte:head
+	><title>{focusTask ? `${focusTask.shortTitle} · ` : ''}Firstmate · Wheelhouse</title></svelte:head
+>
+<svelte:window onkeydown={keydown} />
 
-<!-- On deck docks left (the default) or right of the chat, as the captain set it. -->
+{#snippet taskRailView(onClose?: () => void)}
+	<TaskRail
+		{rail}
+		{labels}
+		now={live.now}
+		focused={focus}
+		onFocus={(id) => focusOn(id)}
+		onCall={showCall}
+		{onClose}
+		side={homeLayout.side}
+		onSwap={onClose ? undefined : () => homeLayout.swap()}
+		onHide={onClose ? undefined : () => (railOpen = false)}
+	/>
+{/snippet}
+
+{#snippet focusHeader()}
+	{#if focus}
+		<TaskFocus
+			id={focus}
+			task={focusTask}
+			project={focusLabel}
+			flag={focusCard?.flag ?? (focusTask ? taskFlag(focusTask) : null)}
+			sign={focusCard?.state ?? (focusTask ? stateOf(focusTask, null) : null)}
+			line={focusCard?.line ?? (focusTask ? lineOf(focusTask, null) : null)}
+			tabs={switches}
+			active={tab}
+			callWaiting={!!focusCard?.call}
+			onTab={pickTab}
+			onBack={() => focusOn(null)}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet cover()}
+	{#if focus && seed}
+		<div
+			bind:this={coverScroller}
+			class="no-scrollbar h-full overflow-y-auto"
+			data-focus-switch={tab}
+		>
+			{#key focus}
+				<TaskView
+					id={focus}
+					{seed}
+					embedded
+					bare
+					tab={tab === FIRSTMATE_TAB ? null : tab}
+					scroller={coverScroller}
+					ontabs={(tabs) => (taskTabs = { id: focus, tabs })}
+					ontab={pickTab}
+				/>
+			{/key}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- The task rail docks left (the default) or right of the chat, as the captain set it. -->
 <main class="flex min-h-0 flex-1 {homeLayout.side === 'left' ? 'flex-row-reverse' : ''}">
 	<Chat
 		token={data.sessionToken}
 		{railOpen}
 		{waiting}
 		now={live.now}
-		{pluginEntries}
-		tasks={fleet?.tasks ?? []}
+		pluginEntries={plugins}
+		{tasks}
 		projects={fleet?.projects ?? []}
 		railSide={homeLayout.side}
 		{thread}
 		onPickThread={pickThread}
+		focusTask={focus}
+		onFocusTask={(id) => focusOn(id)}
+		focusTitle={focusTask?.shortTitle ?? focus}
+		{focusHeader}
+		{cover}
+		covered={!!focus && tab !== FIRSTMATE_TAB}
 		onToggleRail={() => (railOpen = !railOpen)}
-		onSwapRail={() => homeLayout.swap()}
 	/>
 	{#if railOpen && wide}
 		<ResizableRail
-			storageKey="wheelhouse-rail-width"
-			label="Resize the rail"
-			defaultWidth={460}
+			storageKey="wheelhouse-task-rail-w"
+			label="Resize the tasks"
+			defaultWidth={300}
 			side={homeLayout.side}
 			class="bg-panel"
 		>
-			<Rail
-				{tasks}
-				projects={fleet?.projects ?? []}
-				secondMates={fleet?.secondMates ?? []}
-				now={live.now}
-				{insights}
-				{scope}
-				{cards}
-			/>
+			{@render taskRailView()}
 		</ResizableRail>
 	{/if}
 </main>
@@ -154,20 +355,10 @@
 {#if railOpen && !wide}
 	<button
 		class="fixed inset-0 z-40 bg-black/40"
-		aria-label="Close tasks and decisions"
+		aria-label="Close the tasks"
 		onclick={() => (railOpen = false)}
 	></button>
-	<div class="fixed inset-y-0 right-0 z-50 w-[min(24rem,90vw)] border-l bg-panel shadow-xl">
-		<Rail
-			{tasks}
-			projects={fleet?.projects ?? []}
-			secondMates={fleet?.secondMates ?? []}
-			now={live.now}
-			{insights}
-			{scope}
-			{cards}
-			onClose={() => (railOpen = false)}
-			onChat={() => (railOpen = false)}
-		/>
+	<div class="fixed inset-y-0 left-0 z-50 w-[min(24rem,90vw)] border-r bg-panel shadow-xl">
+		{@render taskRailView(() => (railOpen = false))}
 	</div>
 {/if}

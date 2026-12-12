@@ -5,19 +5,18 @@
 	 * captain first (Firstmate, or the second mate), each crewmember posed from
 	 * its work as On deck poses it, whoever needs the captain at the front and
 	 * jumping. Under them, what needs the captain, up to three. It reads the
-	 * fleet live, so it is never out of date. A crewmember opens its task (a
-	 * call, On deck's card for it); a crew, or Open On deck, brings On deck
-	 * forward for it.
+	 * fleet live, so it is never out of date. A crewmember focuses the chat on
+	 * its task (a call: brings it into view in the chat).
 	 */
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { calls } from '$lib/client/calls.svelte';
 	import { currentFleet } from '$lib/client/live.svelte';
 	import { inbox } from '$lib/client/inbox.svelte';
 	import { mateNames } from '$lib/client/matenames.svelte';
-	import { slideout } from '$lib/client/slideout.svelte';
 	import { headline } from '$lib/harbour';
 	import { escalated, type InboxView } from '$lib/inbox';
-	import { ALL_CREWS, crewmateOf, crewsOf, deckOf, type DeckLine } from '$lib/ondeck';
+	import { crewmateOf, crewsOf, deckOf, type DeckLine } from '$lib/ondeck';
 	import { captainOf, staggerOf } from '$lib/pirates';
 	import type { TaskSummary } from '$lib/types';
 	import CrewAvatar from './CrewAvatar.svelte';
@@ -46,7 +45,7 @@
 
 	function open(l: DeckLine) {
 		if (l.kind === 'decision') calls.jump = l.card.id;
-		else slideout.openTask(l.task.id);
+		else void goto(`/?task=${encodeURIComponent(l.task.id)}`);
 	}
 </script>
 
@@ -80,30 +79,25 @@
 			{#each crews as g (g.crew.id)}
 				{@const you = g.hands.filter((l) => needing.has(l.key)).length}
 				<div class="flex max-w-full min-w-0 flex-col gap-1" data-muster={g.crew.id}>
-					<button
-						type="button"
-						class="flex cursor-pointer items-center gap-1.5 self-start rounded-md px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-						title="Show {g.crew.label}’s work On deck"
-						onclick={() => (calls.muster = g.crew.id)}
-						><span class="font-semibold text-foreground">{g.crew.short}</span>
-						{#if you}<span class="text-sea">· {you} {you === 1 ? 'needs' : 'need'} you</span
-							>{:else}<span>· {g.hands.length}</span>{/if}</button
+					<p
+						class="flex items-center gap-1.5 self-start px-1 py-0.5 text-xs text-muted-foreground"
+						title={g.crew.label}
 					>
+						<span class="font-semibold text-foreground">{g.crew.short}</span>
+						{#if you}<span class="text-sea">· {you} {you === 1 ? 'needs' : 'need'} you</span
+							>{:else}<span>· {g.hands.length}</span>{/if}
+					</p>
 					<div
 						class="flex min-h-11 flex-wrap items-end gap-x-1 gap-y-3 border-b-[3px] border-gold/40 px-1.5 pt-3"
 						role="group"
 						aria-label="{g.crew.label}’s crew"
 					>
-						<button
-							type="button"
-							class="mr-1.5 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-							aria-label="{g.crew.label}, captain: show their work On deck"
-							onclick={() => (calls.muster = g.crew.id)}
+						<span class="mr-1.5" role="img" aria-label="{g.crew.label}, captain"
 							><CrewAvatar
 								look={captainOf(g.crew.id)}
 								pose="idle"
 								class="h-[2.6rem] w-[2.1rem]"
-							/></button
+							/></span
 						>
 						{#each g.hands.slice(0, PLANK) as l (l.key)}
 							{@const m = crewmateOf(l)}
@@ -150,9 +144,4 @@
 			{/each}
 		</ul>
 	{/if}
-	<button
-		type="button"
-		class="mt-3 cursor-pointer rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
-		onclick={() => (calls.muster = ALL_CREWS)}>Open On deck</button
-	>
 </section>

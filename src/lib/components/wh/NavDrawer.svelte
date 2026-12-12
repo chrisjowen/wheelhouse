@@ -3,26 +3,17 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { GROUP_LABELS, type Section } from '$lib/nav';
-	import { currentCrew, currentFleet, currentHealth } from '$lib/client/live.svelte';
+	import { currentCrew, currentHealth } from '$lib/client/live.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { navDrawer } from '$lib/client/navdrawer.svelte';
 	import { bell } from '$lib/client/bell.svelte';
 	import { theme, toggleTheme } from '$lib/client/theme.svelte';
 	import { install } from '$lib/client/install.svelte';
-	import { homeLabel, inPlay } from '$lib/bridge';
+	import { homeLabel } from '$lib/bridge';
 	import NavSub from './NavSub.svelte';
 	import Switch from './Switch.svelte';
 	import { sectionIcons } from './navicons';
-	import {
-		Anchor,
-		Bell,
-		Gauge,
-		MonitorDown,
-		MoreHorizontal,
-		Puzzle,
-		Settings,
-		X
-	} from '@lucide/svelte';
+	import { Anchor, Bell, MonitorDown, MoreHorizontal, Puzzle, Settings, X } from '@lucide/svelte';
 
 	/**
 	 * A phone's menu: a drawer that slides in from the left (from MenuButton) in place
@@ -46,20 +37,16 @@
 		scope: Snippet;
 	} = $props();
 
-	const fleet = $derived(currentFleet());
 	const home = $derived(homeLabel(currentHealth()?.firstmate.home));
-	const playing = $derived((fleet?.tasks ?? []).filter(inPlay).length);
 	const discussions = $derived(currentCrew()?.discussions.length ?? 0);
 	const countOf = (s: Section) =>
-		s.key === 'decisions'
+		s.key === 'firstmate'
 			? decisionsOpen
-			: s.key === 'harbour'
-				? playing
-				: s.key === 'crew'
-					? discussions
-					: s.key
-						? 0
-						: (s.badge ?? 0);
+			: s.key === 'crew'
+				? discussions
+				: s.key
+					? 0
+					: (s.badge ?? 0);
 	const path = $derived(page.url.pathname);
 	const onMore = $derived(path === '/more');
 	const onSettings = $derived(path.startsWith('/settings'));
@@ -118,7 +105,7 @@
 				{#each sections as s, i (s.href)}
 					{@const Icon = s.key ? sectionIcons[s.key] : Puzzle}
 					{@const count = countOf(s)}
-					{@const strong = s.key === 'decisions'}
+					{@const strong = s.key === 'firstmate'}
 					{#if s.group !== sections[i - 1]?.group}
 						{#if s.group === 'plugins'}<div
 								class="mx-3 mt-3 mb-1 border-t"
@@ -140,7 +127,7 @@
 							class="nav-item"
 							aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
 							aria-label={count
-								? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
+								? `${s.label}, ${count} ${strong ? 'waiting on you' : s.key === 'crew' ? 'open' : ''}`.trim()
 								: undefined}
 						>
 							{#if s.icon && /\.svg(\?|$)/.test(s.icon)}<span
@@ -173,20 +160,6 @@
 						</a>{/if}
 					{#if s.children}<NavSub pages={s.children} label="{s.label} pages" />{/if}
 					{#if s.key === 'firstmate'}
-						<!-- On deck: what is waiting on the captain, beside the chat on a wide screen. -->
-						<a
-							href="/deck"
-							class="nav-item"
-							aria-current={path === '/deck' ? 'page' : undefined}
-							aria-label={decisionsOpen ? `Needs you, ${decisionsOpen} open` : undefined}
-						>
-							<Gauge class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-							<span class="flex-1 truncate">Needs you</span>
-							{#if decisionsOpen}<span
-									class="tabular rounded-full bg-sea/15 px-1.5 text-xs leading-5 font-medium text-sea"
-									aria-hidden="true">{decisionsOpen}</span
-								>{/if}
-						</a>
 						<button
 							type="button"
 							class="nav-item w-full text-left"

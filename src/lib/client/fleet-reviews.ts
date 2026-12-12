@@ -7,16 +7,26 @@ import type { FleetReviewAsk, FleetReviewOptIn, FleetReviewsView } from '$lib/co
  * Mac is in no fleet: then neither shows.
  */
 
+/**
+ * When the route answered that it is not there (Fleet is off): until then, and for a
+ * few minutes after, nothing asks again, so a page that redraws often never sends a
+ * stream of failing requests.
+ */
+let offUntil = 0;
+const OFF_FOR_MS = 5 * 60_000;
+
 export async function fleetReviews(
 	q: { task: string } | { project: string },
 	f: typeof fetch = fetch
 ): Promise<FleetReviewsView | null> {
+	if (Date.now() < offUntil) return null;
 	const qs =
 		'task' in q ? `task=${encodeURIComponent(q.task)}` : `project=${encodeURIComponent(q.project)}`;
 	try {
 		const r = await f(`/api/fleet/comms/reviews?${qs}`, {
 			headers: { accept: 'application/json' }
 		});
+		if (r.status === 404) offUntil = Date.now() + OFF_FOR_MS;
 		if (!r.ok) return null;
 		const v = (await r.json()) as FleetReviewsView;
 		return v.fleets.length ? v : null;
