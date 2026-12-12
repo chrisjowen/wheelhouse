@@ -5,9 +5,9 @@ import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
  * Your Ship: Harbor, Firstmate, Crew (only while a crew discussion is open, or on its page:
  * talking to a worker directly is occasional), Second Mates, Ship Decisions, Documents (every
  * task's report, the prototypes and the library), the Logbook and Health. Fleet, while the
- * Fleet plugin is on: Membership (the gateway, connecting this Mac and the fleets it is in),
- * Members (a fleet's people, their ships and what those report), Remote control, and Activity,
- * coming soon. Plugins: each plugin's own page (a nav.page
+ * Fleet plugin is on: Fleet (one page: the gateway, connecting this Mac, the fleets it is in,
+ * a fleet's people and their ships, remote control and sharing), and Activity, coming soon.
+ * Plugins: each plugin's own page (a nav.page
  * entry), then Plugins (finding and managing them). Settings sits at the menu's foot.
  */
 
@@ -18,9 +18,7 @@ export type SectionKey =
 	| 'secondmates'
 	| 'decisions'
 	| 'documents'
-	| 'membership'
-	| 'members'
-	| 'remote'
+	| 'fleet'
 	| 'activity'
 	| 'health'
 	| 'logbook'
@@ -76,8 +74,7 @@ export interface SubSection {
  */
 export const FLEET_PAGES = [
 	{ href: '/fleet/comms', label: 'Comms', needsGateway: true, soon: false },
-	{ href: '/fleet', label: 'Membership', needsGateway: false, soon: false },
-	{ href: '/fleet/remotes', label: 'Remote control', needsGateway: false, soon: false },
+	{ href: '/fleet', label: 'Fleet', needsGateway: false, soon: false },
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
@@ -85,8 +82,7 @@ export const FLEET_PAGES = [
 ] as const;
 
 /** What a Fleet page says, in the menu and on the page, before this Mac is connected. */
-export const FLEET_LOCKED =
-	'Connect this Mac in Fleet → Membership first: every Fleet page works through it.';
+export const FLEET_LOCKED = 'Connect this Mac in Fleet first: every Fleet page works through it.';
 
 /**
  * Fleet's pages for the menu: locked, but for the Overview and Remotes, until this ship has a
@@ -125,33 +121,17 @@ const LOGBOOK = ['/headroom', '/time', '/decisions'];
  * each drawn from Wheelhouse's own pages, where a built-in section would be.
  */
 export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = {
-	// Fleet: Membership (its overview, and the pages that make or join a fleet), Members, Remote
-	// control, and Activity, coming soon.
+	// Fleet: one page (where this Mac connects, its crew, remote control and sharing; the old
+	// Membership, Members and Remote control addresses open it), and Activity, coming soon.
 	'fleet/menu': (pathname) => {
 		const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
-		const remote = at('/fleet/remotes');
-		const members = at('/fleet/members');
 		return [
 			{
 				href: '/fleet',
-				label: 'Membership',
-				key: 'membership',
+				label: 'Fleet',
+				key: 'fleet',
 				group: 'fleet',
-				on: !remote && !members && at('/fleet')
-			},
-			{
-				href: '/fleet/members',
-				label: 'Members',
-				key: 'members',
-				group: 'fleet',
-				on: members
-			},
-			{
-				href: '/fleet/remotes',
-				label: 'Remote control',
-				key: 'remote',
-				group: 'fleet',
-				on: remote
+				on: at('/fleet')
 			},
 			{
 				href: '/fleet/activity',

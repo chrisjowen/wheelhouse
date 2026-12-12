@@ -4,7 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 
 	/**
-	 * Fleet → Remotes' security details, in rows: the gateway, this machine and its key, the
+	 * Fleet's Remote tab, its security details in rows: the gateway, this machine and its key, the
 	 * passkeys it trusts (and any change of them the gateway asked for, to approve or reject
 	 * here), when the gateway was last heard from, what is kept of sessions, and revoking the
 	 * machine. Actions go through the page's `act`, which keeps the view.
@@ -40,7 +40,7 @@
 			</p>
 			<p class="mt-1 text-xs text-muted-foreground" data-testid="gateway-from-overview">
 				{view.device ? 'This machine is paired there. ' : ''}Change it in
-				<a class="underline" href="/fleet">Fleet → Membership</a>.
+				<a class="underline" href="/fleet?tab=gateway">Gateway &amp; fleets</a>.
 			</p>
 		</dd>
 
@@ -57,8 +57,7 @@
 				</p>
 			{:else}
 				<p class="text-muted-foreground">
-					Not connected yet: connect it in <a class="underline" href="/fleet">Fleet → Membership</a
-					>.
+					Not connected yet: connect it on <a class="underline" href="/fleet">Fleet</a>.
 				</p>
 			{/if}
 		</dd>
@@ -81,13 +80,13 @@
 					<p class="text-warning">Not checked on this machine.</p>
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						It was paired without your passkeys, so it serves any session the gateway opens. Revoke
-						it and connect it again in Membership: it then trusts your passkeys and checks every
+						it and connect it again on Fleet: it then trusts your passkeys and checks every
 						session’s signature itself.
 					</p>
 				{:else if view.device.passkeys.length === 0}
 					<p class="text-danger">
 						The passkeys this machine trusts could not be read, so it refuses every session. Revoke
-						it and connect it again in Membership.
+						it and connect it again on Fleet.
 					</p>
 				{:else}
 					<ul class="space-y-1">
@@ -206,7 +205,7 @@
 				{#if confirming}
 					<p>
 						Revoking removes this machine on the gateway and deletes its key here. To use it
-						remotely again, connect it in Membership.
+						remotely again, connect it on Fleet.
 					</p>
 					<div class="mt-2 flex flex-wrap gap-2">
 						<Button

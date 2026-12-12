@@ -397,13 +397,13 @@ export function handoffLink(
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
- * Where Fleetyard sends the captain back to: this fleet's Members, where Wheelhouse is open.
+ * Where Fleetyard sends the captain back to: this fleet's crew on Fleet, where Wheelhouse is open.
  * Fleetyard goes back only to this computer (127.0.0.1, localhost or [::1]), so from anywhere
  * else (a relay, a tailnet) there is none and the captain stays on Fleetyard.
  */
 export function handoffReturn(here: URL, slug: string): string | null {
 	if (!LOOPBACK.has(here.hostname) || here.username) return null;
-	return `${here.origin}/fleet/members?fleet=${encodeURIComponent(slug)}`;
+	return `${here.origin}/fleet?fleet=${encodeURIComponent(slug)}`;
 }
 
 const DONE: Record<Handoff['action'], string> = {

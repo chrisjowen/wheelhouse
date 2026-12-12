@@ -13,12 +13,19 @@
 	import Switch from '../../Switch.svelte';
 
 	/**
-	 * Fleet → Membership's "Share with your fleets": what this Mac's ship tells the team
+	 * Fleet's "Share with your fleets" (its Sharing tab): what this Mac's ship tells the team
 	 * fleets it is in about its work, as it happens (tasks and each step of their passage, PRs,
 	 * screenshots, documents and previews), one switch for all and one for each. Names and
 	 * links only, never a file. They go only while this Mac is connected and Fleet is on.
 	 */
-	let { now }: { now: number } = $props();
+	let {
+		now,
+		onview
+	}: {
+		now: number;
+		/** Told each view, for Fleet's status band. */
+		onview?: (view: ShareView) => void;
+	} = $props();
 
 	let view = $state<ShareView | null>(null);
 	let error = $state('');
@@ -27,11 +34,15 @@
 	onMount(() => {
 		void load();
 	});
+	$effect(() => {
+		if (view) onview?.(view);
+	});
 
 	async function load() {
 		try {
 			const r = await fetch('/api/fleet/share');
-			if (r.ok) view = (await r.json()) as ShareView;
+			const got = r.ok ? ((await r.json()) as ShareView | null) : null;
+			if (got?.settings) view = got;
 		} catch {
 			view = null;
 		}
@@ -88,9 +99,9 @@
 </script>
 
 {#if view}
-	<section class="mt-7" aria-labelledby="membership-share" data-testid="share-card">
-		<div class="mb-3 flex items-baseline justify-between gap-3">
-			<h2 id="membership-share" class="text-[1.0625rem] font-medium">Share with your fleets</h2>
+	<section aria-labelledby="membership-share" data-testid="share-card">
+		<div class="mb-2.5 flex items-baseline justify-between gap-3">
+			<h3 id="membership-share" class="mono-label">Share with your fleets</h3>
 			<span class="text-[0.8rem] text-muted-foreground">from this ship</span>
 		</div>
 		<div class="rounded-xl border bg-card">

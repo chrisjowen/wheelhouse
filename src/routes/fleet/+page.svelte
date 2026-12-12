@@ -19,13 +19,19 @@
 	import FleetFacts from '$lib/components/wh/settings/FleetFacts.svelte';
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
 	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
-	import Membership from '$lib/components/wh/fleet/membership/Membership.svelte';
+	import FleetBridge from '$lib/components/wh/fleet/bridge/FleetBridge.svelte';
 	import FleetOverviewPanels from '$lib/components/wh/fleet/panels/FleetOverviewPanels.svelte';
 	import FleetChoose from '$lib/components/wh/fleet/journey/FleetChoose.svelte';
 	import FleetHome from '$lib/components/wh/fleet/journey/FleetHome.svelte';
 	import FleetStart from '$lib/components/wh/fleet/journey/FleetStart.svelte';
 	import { fleetPanelsOn } from '$lib/fleetpanels';
-	import type { FleetMachines, FleetPeople, FleetsResult, FleetsView } from '$lib/fleets';
+	import type {
+		FleetEntry,
+		FleetMachines,
+		FleetPeople,
+		FleetsResult,
+		FleetsView
+	} from '$lib/fleets';
 
 	/**
 	 * Fleet → Overview, the Fleet plugin's start: this Mac not connected yet, connect it
@@ -35,7 +41,8 @@
 	 * shows the fleet document alone, as before: which fleet and the captain's place in it,
 	 * this ship's remote access and Second mates, and what this ship may use. Below, the
 	 * gateways and leaving. Only on this machine, never through the gateway. Fleet's first
-	 * version is Membership alone (membership/Membership); the rest waits, dormant.
+	 * version is one page, the Bridge (bridge/FleetBridge): the connection, the crew, remote
+	 * control and sharing; the rest waits, dormant.
 	 */
 	let { data } = $props();
 	const fleets = $derived(
@@ -125,16 +132,20 @@
 	});
 </script>
 
-<svelte:head><title>Membership · Fleet · Wheelhouse</title></svelte:head>
+<svelte:head><title>Fleet · Wheelhouse</title></svelte:head>
 
 {#if !view}
 	<h1 class="text-2xl">Fleet</h1>
 	{#if data.relayGateway}<AlreadyRemote gateway={data.relayGateway} />{/if}
 {:else if FLEET_FIRST_VERSION}
-	<Membership
+	<FleetBridge
 		{view}
 		{fleets}
 		{remote}
+		relayGateway={data.relayGateway ?? null}
+		fleet={(data.fleet as FleetEntry | null | undefined) ?? null}
+		{people}
+		{machines}
 		{busy}
 		{error}
 		{note}
@@ -231,7 +242,7 @@
 	<div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 		{#if remotesOff}
 			{@render locked(
-				'/fleet/remotes',
+				'/fleet?tab=remote',
 				RadioTower,
 				'Remote access',
 				remotesOff,
@@ -240,7 +251,7 @@
 		{:else if remote}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
-				href="/fleet/remotes"
+				href="/fleet?tab=remote"
 				data-testid="fleet-card-remotes"
 			>
 				<span class="flex items-center gap-2.5 font-medium">

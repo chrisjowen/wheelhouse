@@ -175,12 +175,16 @@ describe('feature settings', () => {
 		expect(featureForPath('/fleetwood')).toBeNull();
 	});
 
-	it('sends the pages that moved there: remote access to Fleet → Remotes, the rest into Fleet too', () => {
+	it('sends the pages that moved there: remote access to Fleet’s Remote tab, the rest into Fleet too', () => {
 		const at = (p: string) => new URL(`http://127.0.0.1:4310${p}`);
-		expect(fleetMoved(at('/remotes?x=1'))).toBe('/fleet/remotes?x=1');
-		expect(fleetMoved(at('/settings/remote'))).toBe('/fleet/remotes');
-		expect(fleetMoved(at('/settings/fleet'))).toBe('/fleet/remotes');
-		expect(fleetMoved(at('/fleet/remotes'))).toBeNull();
+		expect(fleetMoved(at('/remotes?x=1'))).toBe('/fleet?x=1&tab=remote');
+		expect(fleetMoved(at('/settings/remote'))).toBe('/fleet?tab=remote');
+		expect(fleetMoved(at('/settings/fleet'))).toBe('/fleet?tab=remote');
+		expect(fleetMoved(at('/fleet/remotes'))).toBe('/fleet?tab=remote');
+		expect(fleetMoved(at('/fleet/members?fleet=larkspur&fleetyard=done&action=invite'))).toBe(
+			'/fleet?fleet=larkspur&fleetyard=done&action=invite'
+		);
+		expect(fleetMoved(at('/fleet'))).toBeNull();
 		expect(fleetMoved(at('/remotes/x'))).toBeNull();
 		expect(fleetMoved(at('/events'))).toBe('/fleet/events');
 		expect(fleetMoved(at('/settings/events'))).toBe('/fleet/events');

@@ -17,7 +17,6 @@ vi.mock('$app/state', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Remotes } = await import('./remotes/+page.svelte');
 const { default: Knowledge } = await import('./knowledge/+layout.svelte');
 
 const notJoined: FleetView = {
@@ -249,46 +248,5 @@ describe('Fleet → Knowledge', () => {
 		});
 		flushSync();
 		expect(q('fleet-switched-off')?.textContent).toContain('“Read it on Fleetyard for now.”');
-	});
-});
-
-describe('Fleet → Remote control', () => {
-	it('is the Remote control page while the fleet allows it', () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('{}'))
-		);
-		app = mount(Remotes, {
-			target: document.body,
-			props: {
-				data: { membership: company(true), relayGateway: null, view: cloud(), gateway: null }
-			} as never
-		});
-		flushSync();
-		expect(q('fleet-switched-off')).toBeNull();
-		expect(q('remotes-status')).not.toBeNull();
-	});
-
-	it('says who switched it off and why, with the reason code and a way to ask', () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('{}'))
-		);
-		app = mount(Remotes, {
-			target: document.body,
-			props: {
-				data: { membership: company(false), relayGateway: null, view: cloud(), gateway: null }
-			} as never
-		});
-		flushSync();
-		const card = q('fleet-switched-off');
-		expect(card?.getAttribute('data-reason')).toBe('off_by_org');
-		expect(card?.querySelector('h2')?.textContent).toBe('Switched off');
-		expect(card?.textContent).toContain('Switched off for Larkspur Market by Tom Okafor.');
-		expect(card?.textContent).toContain('“Only from the office network until the audit.”');
-		const ask = new URL((q('fleet-ask') as HTMLAnchorElement).href, 'http://127.0.0.1:4310');
-		expect(ask.pathname).toBe('/');
-		expect(ask.searchParams.get('draft')).toContain('Reach this ship from anywhere');
-		expect(q('remotes-status')).toBeNull();
 	});
 });

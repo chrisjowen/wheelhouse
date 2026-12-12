@@ -102,9 +102,7 @@ describe('the left-hand menu', () => {
 			'Documents',
 			'Logbook',
 			'Health',
-			'Membership',
-			'Members',
-			'Remote control',
+			'Fleet',
 			'Improvements',
 			'Plugins'
 		]);
@@ -124,22 +122,16 @@ describe('the left-hand menu', () => {
 		).toBe('/settings');
 	});
 
-	it('marks Membership on Fleet’s pages, and Members and Remote control on their own', () => {
-		open('/fleet/remotes', 0, true);
+	it('marks Fleet on its page, joined or not', () => {
+		open('/fleet', 0, true);
 		expect(links().filter((l) => l.current === 'page')).toEqual([
-			{ href: '/fleet/remotes', text: 'Remote control', current: 'page' }
+			{ href: '/fleet', text: 'Fleet', current: 'page' }
 		]);
 		unmount(app!);
 		app = null;
 		open('/fleet', 0, false);
 		expect(links().filter((l) => l.current === 'page')).toEqual([
-			{ href: '/fleet', text: 'Membership', current: 'page' }
-		]);
-		unmount(app!);
-		app = null;
-		open('/fleet/members', 0, true);
-		expect(links().filter((l) => l.current === 'page')).toEqual([
-			{ href: '/fleet/members', text: 'Members', current: 'page' }
+			{ href: '/fleet', text: 'Fleet', current: 'page' }
 		]);
 	});
 

@@ -30,7 +30,7 @@ describe('legacy Settings → Gateway route', () => {
 		} catch (error) {
 			caught = error;
 		}
-		expect(caught).toMatchObject({ status: 307, location: '/fleet/remotes' });
+		expect(caught).toMatchObject({ status: 307, location: '/fleet?tab=remote' });
 	});
 
 	it('shows the no-controls status for a request that came through the cloud, like every other relayed page', async () => {
