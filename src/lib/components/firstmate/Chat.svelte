@@ -104,6 +104,8 @@
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
+	import ChatTaskEvent from './ChatTaskEvent.svelte';
+	import { placeEvents, type TaskEvent } from '$lib/chat/taskevents';
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
 	import ChatPreview from './ChatPreview.svelte';
@@ -185,7 +187,9 @@
 		focusTitle = null,
 		focusHeader,
 		cover,
-		covered = false
+		covered = false,
+		taskEvents = [],
+		onTaskTab
 	}: {
 		token: string;
 		railOpen: boolean;
@@ -217,6 +221,10 @@
 		/** Another of the task's switches, kept drawn while focused, shown in place of the conversation while `covered`. */
 		cover?: Snippet;
 		covered?: boolean;
+		/** The focused task's own events (a preview, a pull request, a blocker…), shown among the messages. */
+		taskEvents?: TaskEvent[];
+		/** Switches the focused task to another of its tabs (an event's Open preview). */
+		onTaskTab?: (tab: string) => void;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -277,6 +285,19 @@
 		inboxView?.available
 			? chatDecisions(inboxView.cards, inboxView.answered ?? [], inbox.pending, opened)
 			: []
+	);
+	/**
+	 * A held decision focused on (a captain hold is a task of its own): its card, shown at the
+	 * top of the conversation about it, the open one before an answer.
+	 */
+	const focusHold = $derived(focusTask ? decisionFor(focusTask, decisions) : null);
+	/** The task it came from: Firstmate asked it there, so that task's conversation is read with it. */
+	const focusOrigin = $derived(
+		focusTask
+			? (focusHold?.card?.origin ??
+					inboxView?.cards.find((c) => c.kind === 'hold' && c.taskId === focusTask)?.origin ??
+					null)
+			: null
 	);
 	const allPlaced = $derived(placeDecisions(items, decisions));
 	// Feedback lists sent from a preview, from Wheelhouse's record of what it sent.
@@ -368,6 +389,12 @@
 	});
 	const linked = $derived(formLinks.linked);
 	const linkedIds = $derived(new Set([...linked.values()].map((d) => d.id)));
+	/** The form Firstmate asked a focused held decision with, so its card at the top answers it the same way. */
+	const focusAsked = $derived.by(() => {
+		for (const [partId, d] of linked)
+			if (d.id === focusHold?.id) return forms.get(partId)?.form ?? null;
+		return null;
+	});
 	// The decisions shown at their own time: those not shown where a form asked them.
 	const placed = $derived({
 		before: new Map(
@@ -420,17 +447,22 @@
 	let ownThread = $state<string | null>(null);
 	/** The task read, when the conversation is focused on one: every message about it, whatever its thread. */
 	const currentTask = $derived(focusTask);
+	/** The tasks read while focused: the task, and the one a held decision came from. */
+	const readTasks = $derived(new Set([focusTask, focusOrigin].filter((t) => !!t)));
+	const projectOf = (id: string | null | undefined) => {
+		const p = id ? tasks.find((t) => t.id === id)?.projectId : null;
+		return p && p !== 'unassigned' ? p : null;
+	};
+	// A held decision with no project of its own is filed under its origin task's.
 	const focusProject = $derived(
-		focusTask ? (tasks.find((t) => t.id === focusTask)?.projectId ?? null) : null
+		focusTask
+			? (projectOf(focusTask) ??
+					(focusHold?.head.projectId !== 'unassigned' ? focusHold?.head.projectId : null) ??
+					projectOf(focusOrigin))
+			: null
 	);
 	const current = $derived(
-		focusTask
-			? focusProject && focusProject !== 'unassigned'
-				? focusProject
-				: UNSORTED
-			: onPickThread
-				? thread
-				: ownThread
+		focusTask ? (focusProject ? focusProject : UNSORTED) : onPickThread ? thread : ownThread
 	);
 	const pickThread = (topic: string | null) => {
 		if (focusTask) onFocusTask?.(null);
@@ -451,7 +483,7 @@
 	}
 	/** Whether a tag is in what is read: the focused task's, else the thread's. */
 	const inRead = (t: Pick<Tag, 'topic' | 'task'>) =>
-		currentTask ? (t.task ?? '-') === currentTask : t.topic === current;
+		currentTask ? readTasks.has(t.task ?? '-') : t.topic === current;
 	/**
 	 * A task's name as a tag shows it: its title up to a colon or a bracket, else its id
 	 * (a second mate's own question is tagged with the second mate: its display name).
@@ -604,7 +636,7 @@
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!current || !topics) return 'show';
-		if (currentTask) return tasksOf.get(key)?.includes(currentTask) ? 'show' : 'hide';
+		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
 		return topics.includes(current) ? 'show' : 'hide';
 	}
 	/** The thread a message ends in, for whether the next one needs its own tag. */
@@ -819,6 +851,17 @@
 	);
 	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
 	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
+	// The focused task's events among what is drawn; older ones, and its calls asked before the
+	// chat drawn (a cleared chat), at the top, so what to do next is always in view.
+	const events = $derived(placeEvents(items, drawnFrom, focusTask ? taskEvents : []));
+	const earlyCalls = $derived(
+		focusTask
+			? [...placed.before]
+					.filter(([i]) => i < drawnFrom)
+					.flatMap(([, ds]) => ds)
+					.filter((d) => view(`d:${d.id}`) === 'show' && d.id !== focusHold?.id)
+			: []
+	);
 	/** Whether the top of what is drawn is where the captain cleared the chat. */
 	const atClear = $derived(hiddenBefore > 0 && drawnFrom === hiddenBefore);
 	/** Draws from items[i] on. */
@@ -879,15 +922,18 @@
 	});
 	// Focusing on a task, or reading another thread, opens at its latest message, unless a call is
 	// on its way into view.
+	// An open held decision opens at its card, at the top, and stays there while the chat lands.
+	const pinnedOpen = $derived(focusHold?.card && !focusHold.answer ? focusHold.id : null);
 	$effect(() => {
 		void focusTask;
 		void current;
+		const top = !!pinnedOpen;
 		untrack(() => {
 			if (bringing) return;
-			holding = false;
+			holding = top;
 			void tick().then(() => {
-				if (!bringing) scroller?.scrollTo({ top: scroller.scrollHeight });
-				atBottom = true;
+				if (!bringing) scroller?.scrollTo({ top: top ? 0 : scroller.scrollHeight });
+				atBottom = !top;
 			});
 		});
 	});
@@ -1328,7 +1374,17 @@
 {#snippet decisionEntry(d: Decision)}
 	{@const key = `d:${d.id}`}
 	{@const v = view(key)}
-	{#if v === 'show'}{@render decisionRow(d)}{/if}
+	<!-- A focused held decision is drawn at the top, not again here. -->
+	{#if v === 'show' && d.id !== focusHold?.id}{@render decisionRow(d)}{/if}
+{/snippet}
+
+{#snippet eventEntry(e: TaskEvent)}
+	<div class="msg msg-firstmate msg-grouped">
+		<span class="msg-gutter" aria-hidden="true"></span>
+		<div class="min-w-0 flex-1">
+			<ChatTaskEvent event={e} time={time(e.at)} onTab={onTaskTab} />
+		</div>
+	</div>
 {/snippet}
 
 {#snippet batchEntry(b: ChatBatch)}
@@ -1575,6 +1631,23 @@
 				bind:this={stream}
 				class="flex flex-col gap-4 px-4 pt-4 pb-8 sm:px-6 md:gap-6 md:pt-8 md:pb-10 lg:px-10"
 			>
+				{#if focusHold}
+					<!-- A held decision focused on: the decision first, then the conversation it was asked in. -->
+					<section
+						class="flex flex-col gap-2 border-b pb-6"
+						aria-label="The decision"
+						data-focus-decision={focusHold.head.cardId}
+					>
+						{@render decisionCard(focusHold, focusAsked)}
+						{#if focusOrigin}<p
+								class="text-xs text-muted-foreground"
+								data-focus-origin={focusOrigin}
+							>
+								Asked about {taskName(focusOrigin)}. Its conversation follows.
+							</p>{/if}
+					</section>
+				{/if}
+
 				<div
 					bind:this={sentinel}
 					data-chat-history={firstmateChat.older}
@@ -1665,7 +1738,7 @@
 							{#if startError}<p class="text-sm text-danger" role="alert">{startError}</p>{/if}
 						{/if}
 					</div>
-				{:else if currentTask && items.length && !reading}
+				{:else if currentTask && items.length && !reading && !focusHold && !taskEvents.length}
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-focus-empty>
 						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
 						goes with the task. Its other switches above show its work.
@@ -1680,8 +1753,12 @@
 					</p>
 				{/if}
 
+				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
+				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
+
 				{#each drawn as item, di (item.id)}
 					{@const i = drawnFrom + di}
+					{#each events.before.get(i) ?? [] as e (e.id)}{@render eventEntry(e)}{/each}
 					{@const grouped = groupedWithPrevious(i)}
 					{@const v = view(item.id)}
 					{#each placed.before.get(i) ?? [] as d (d.id)}{@render decisionEntry(d)}{/each}
@@ -1868,7 +1945,18 @@
 										{#if words && shown?.secs.length}<DocChips text={words} />{/if}
 										{@const tracked = linked.get(part.id)}
 										{@const again = formLinks.earlier.get(part.id)}
-										{#if asked && tracked && shown?.secs.length}
+										{#if asked && tracked && tracked.id === focusHold?.id && shown?.secs.length}
+											<!-- The focused held decision: its card is at the top. -->
+											<p
+												class="flex w-full max-w-[min(100%,40rem)] items-center gap-1.5 rounded-lg border bg-card/60 px-4 py-2 text-xs text-muted-foreground sm:px-5"
+												data-chat-form="pinned"
+											>
+												<MessageCircleQuestion class="size-3.5 shrink-0" aria-hidden="true" /><span
+													>Firstmate asked this decision here; it is answered at the top: “{tracked
+														.card?.title ?? tracked.head.question}”</span
+												>
+											</p>
+										{:else if asked && tracked && shown?.secs.length}
 											<!-- A held decision Firstmate asked here: its own card, as on the Decisions page. -->
 											{@render decisionCard(tracked, asked.form)}
 										{:else if asked && again && shown?.secs.length}
@@ -2023,6 +2111,7 @@
 					{/if}
 				{/each}
 
+				{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}

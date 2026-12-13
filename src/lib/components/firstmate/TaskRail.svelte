@@ -29,7 +29,13 @@
 	import type { InboxCard } from '$lib/inbox';
 	import { DECISION_STATE, shortAge } from '$lib/ondeck';
 	import type { ProjectLabel } from '$lib/projectnames';
-	import { segments, type FlagTone, type RailEntry, type TaskRail } from '$lib/taskrail';
+	import {
+		segments,
+		type FlagTone,
+		type RailEntry,
+		type RailTask,
+		type TaskRail
+	} from '$lib/taskrail';
 	import StateIcon from './StateIcon.svelte';
 
 	let {
@@ -100,6 +106,17 @@
 
 	const projectOf = (id: string) =>
 		!id || id === 'unassigned' ? null : (labels.get(id) ?? { label: id, hue: null, full: id });
+	/** Each task's project, to file a held decision with none under the task it came from. */
+	const projects = $derived(
+		new Map(
+			[...rail.needs, ...rail.under, ...rail.landed, ...rail.queued].flatMap((x) =>
+				x.kind === 'task' ? [[x.task.id, x.task.projectId] as const] : []
+			)
+		)
+	);
+	const projectFor = (e: RailTask) =>
+		projectOf(e.task.projectId) ??
+		(e.call?.origin ? projectOf(projects.get(e.call.origin) ?? '') : null);
 
 	/** Up and down move between the rows; Home and End jump to the first and last. */
 	function moveCard(e: KeyboardEvent) {
@@ -196,7 +213,7 @@
 						>{:else}<span class="shrink-0 font-medium text-foreground/85" title={e.flag.label}
 							>{e.step}</span
 						>{/if}
-					{@render project(projectOf(t.projectId))}
+					{@render project(projectFor(e))}
 					{#if t.pr}<GitPullRequest
 							class="size-3.5 shrink-0 text-sea"
 							aria-label="Pull request{t.pr.number ? ` #${t.pr.number}` : ''}"
