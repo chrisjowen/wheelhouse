@@ -24,6 +24,7 @@
 		RotateCw,
 		Search,
 		SquareTerminal,
+		Undo2,
 		Upload,
 		X
 	} from '@lucide/svelte';
@@ -114,6 +115,8 @@
 	import OnItLine from './OnItLine.svelte';
 	import type { SoundingsCard } from '$lib/soundings';
 	import { askId, otherAsks, type SoundingsAsk } from '$lib/chat/soundings';
+	import { clearedAfter, handled, HEALTH } from '$lib/chat/health';
+	import { healthTidy, tidyHealth } from '$lib/client/healththread';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
@@ -512,7 +515,7 @@
 			d.head.taskId
 		);
 	const soundingsTag = (c: Pick<SoundingsCard, 'id'>) =>
-		cardTag(`soundings:${c.id}`, null, 'task', chatTags.retags);
+		cardTag(`soundings:${c.id}`, HEALTH, 'soundings', chatTags.retags);
 	const batchTag = (b: ChatBatch) =>
 		cardTag(
 			`batch:${b.id}`,
@@ -632,13 +635,49 @@
 	});
 	/** Whether anything in the chat is about the task or thread read (all of it: always). */
 	const reading = $derived(!current || entries.some((e) => view(e.key) === 'show'));
-	/** How an entry shows while a thread or a task is read: in full, or not at all. */
+	/**
+	 * How an entry shows while a thread or a task is read: in full, or not at
+	 * all. All conversation leaves out what is only about the Health thread, and
+	 * the Health thread what was cleared or dismissed, until asked for.
+	 */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
-		if (!current || !topics) return 'show';
+		if (!topics) return 'show';
+		if (!current) return topics.length && topics.every((t) => t === HEALTH) ? 'hide' : 'show';
 		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
-		return topics.includes(current) ? 'show' : 'hide';
+		if (!topics.includes(current)) return 'hide';
+		return current === HEALTH && !healthAll && healthGone(key) ? 'hide' : 'show';
 	}
+
+	// The Health thread (lib/chat/health.ts): cleared and dismissed there, kept by Soundings.
+	const tidy = $derived(healthTidy());
+	const atOf = $derived(new Map(entries.map((e) => [e.key, e.at])));
+	/** Shows what was cleared or dismissed from the Health thread again, on this page. */
+	let healthAll = $state(false);
+	/** Whether a Health thread entry is handled: a finding cleared or dismissed, a message cleared. */
+	function healthGone(key: string): boolean {
+		const at = atOf.get(key) ?? null;
+		return key.startsWith('s:')
+			? handled({ id: key.slice(2), at: at ?? '' }, tidy)
+			: clearedAfter(at, tidy);
+	}
+	const healthHidden = $derived(
+		current === HEALTH
+			? entries.filter((e) => e.topics.includes(HEALTH) && healthGone(e.key)).length
+			: 0
+	);
+	const healthShown = $derived(
+		current === HEALTH
+			? entries.some((e) => e.topics.includes(HEALTH) && !healthGone(e.key))
+			: false
+	);
+	/** Clears the Health thread: what is in it is handled, and drawn again only when asked. */
+	function clearHealth() {
+		healthAll = false;
+		void tidyHealth({ action: 'clear-thread' }, token);
+	}
+	const dismissFinding = (id: string, back = false) =>
+		void tidyHealth({ action: back ? 'undismiss' : 'dismiss', id }, token);
 	/** The thread a message ends in, for whether the next one needs its own tag. */
 	function lastTopic(it: Item): string | null {
 		if (it.kind === 'user') return tagged.users.get(it.id)?.topic ?? null;
@@ -683,7 +722,7 @@
 					: every.length
 						? [every.find(inCurrent) || every[0]]
 						: [];
-			const filed = all ? own : own.filter(inCurrent);
+			const filed = all ? own.filter((x) => x.tag.topic !== HEALTH) : own.filter(inCurrent);
 			// A round-up's intro shows with any of its sections.
 			const secs =
 				filed.length && own[0]?.intro && !filed.includes(own[0]) ? [own[0], ...filed] : filed;
@@ -846,8 +885,11 @@
 	// the clear, on every device; "Show earlier messages" brings the rest back on this page.
 	/** The clear the captain chose to see past here, so a newer clear hides again. */
 	let seenPast = $state<string | null>(null);
+	// The Health thread has its own Clear, so the chat's does not hide it.
 	const hiddenBefore = $derived(
-		cleared.at && seenPast !== cleared.at ? clearedStart(items, cleared.at) : 0
+		cleared.at && seenPast !== cleared.at && current !== HEALTH
+			? clearedStart(items, cleared.at)
+			: 0
 	);
 	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
 	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
@@ -1403,10 +1445,29 @@
 	{/if}
 {/snippet}
 
+{#snippet dismissButton(id: string)}
+	{@const gone = tidy.dismissed.includes(id)}
+	<button
+		type="button"
+		class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+		title={gone
+			? 'Bring this finding back to the Health thread'
+			: 'Dismiss this finding: it is handled, and leaves the Health thread'}
+		data-health-dismiss={id}
+		onclick={() => dismissFinding(id, gone)}
+		>{#if gone}<Undo2 class="size-3" aria-hidden="true" />Bring back{:else}<X
+				class="size-3"
+				aria-hidden="true"
+			/>Dismiss{/if}</button
+	>
+{/snippet}
+
 {#snippet soundingsEntry(c: SoundingsCard)}
 	{#if view(`s:${c.id}`) === 'show'}
 		<div class="flex flex-col gap-1">
-			<div class="msg-tagline">{@render tagOf(soundingsTag(c), `soundings:${c.id}`)}</div>
+			<div class="msg-tagline flex items-center">
+				{@render tagOf(soundingsTag(c), `soundings:${c.id}`)}{@render dismissButton(c.id)}
+			</div>
 			<SoundingsChatCard card={c} message={sentById.get(askId(c)) ?? null} {token} now={live.now} />
 		</div>
 	{/if}
@@ -1415,7 +1476,9 @@
 {#snippet askEntry(a: SoundingsAsk)}
 	{#if view(`s:${a.id}`) === 'show'}
 		<div class="flex flex-col gap-1">
-			<div class="msg-tagline">{@render tagOf(soundingsTag(a), `soundings:${a.id}`)}</div>
+			<div class="msg-tagline flex items-center">
+				{@render tagOf(soundingsTag(a), `soundings:${a.id}`)}{@render dismissButton(a.id)}
+			</div>
 			<SoundingsAskCard ask={a} now={live.now} />
 		</div>
 	{/if}
@@ -1540,10 +1603,12 @@
 			</button>
 			<button
 				class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted max-md:size-11"
-				aria-label="Clear the chat"
-				title="Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)"
+				aria-label={current === HEALTH ? 'Clear the Health thread' : 'Clear the chat'}
+				title={current === HEALTH
+					? 'Clear the Health thread: its findings are handled and leave the view (Show earlier messages brings them back)'
+					: 'Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)'}
 				data-chat-clear
-				onclick={clearView}
+				onclick={() => (current === HEALTH ? clearHealth() : clearView())}
 			>
 				<Eraser class="size-4" />
 			</button>
@@ -1653,6 +1718,30 @@
 					data-chat-history={firstmateChat.older}
 					data-drawn-from={drawnFrom}
 				>
+					{#if current === HEALTH}
+						<!-- The Health thread's own bar: what it holds, and its Clear. -->
+						<div class="history-edge" data-health-bar>
+							<span
+								>Health · Soundings’ findings and Firstmate’s replies{#if healthHidden}
+									· {healthHidden} handled {healthHidden === 1 ? 'item' : 'items'}
+									{healthAll ? 'shown' : 'hidden'} ·
+									<button
+										class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+										data-health-earlier
+										onclick={() => (healthAll = !healthAll)}
+										>{healthAll ? 'Hide them again' : 'Show earlier messages'}</button
+									>{/if}</span
+							>
+							{#if healthShown}
+								<button
+									class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+									title="Clear the Health thread: its findings are handled and leave the view (Show earlier messages brings them back)"
+									data-health-clear
+									onclick={clearHealth}>Clear</button
+								>
+							{/if}
+						</div>
+					{/if}
 					{#if atClear}
 						<p class="history-edge" data-chat-cleared>
 							Chat cleared · {hiddenBefore}
@@ -1742,6 +1831,12 @@
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-focus-empty>
 						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
 						goes with the task. Its other switches above show its work.
+					</p>
+				{:else if current === HEALTH && !healthShown && !healthAll}
+					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-health-empty>
+						{healthHidden
+							? 'Health cleared. New findings from Soundings, and Firstmate’s replies to them, show here.'
+							: 'Nothing from Soundings yet. Its findings, and Firstmate’s replies to them, show here.'}
 					</p>
 				{:else if !items.length || (atClear && drawnFrom === items.length && !placed.end.length)}
 					<p class="py-20 text-sm text-muted-foreground">
@@ -2284,7 +2379,7 @@
 			thread={sendTarget}
 			threads={moveTo.filter((t) => t.topic !== UNSORTED)}
 			talkArea={chatArea}
-			onclear={clearView}
+			onclear={() => (current === HEALTH ? clearHealth() : clearView())}
 		/>
 	</div>
 	<VaultAdd

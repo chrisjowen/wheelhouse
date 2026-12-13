@@ -14,11 +14,14 @@
 	 * conversation on that task (`onFocus`); a call about no task in the fleet
 	 * brings the call into view in the conversation instead (`onCall`). Its
 	 * calls are answered in the chat, not here (lib/taskrail.ts sorts it).
+	 * While Soundings is on, a Health row under All conversation reads its
+	 * own thread, with how many of its findings are still open (`onHealth`).
 	 */
 	import {
 		ArrowLeftRight,
 		ChevronRight,
 		GitPullRequest,
+		HeartPulse,
 		MessagesSquare,
 		MonitorPlay,
 		PanelLeftClose,
@@ -45,6 +48,9 @@
 		focused = null,
 		onFocus,
 		onCall,
+		health = null,
+		healthActive = false,
+		onHealth,
 		onClose,
 		side = 'left',
 		onSwap,
@@ -58,6 +64,11 @@
 		focused?: string | null;
 		onFocus: (taskId: string | null) => void;
 		onCall: (card: InboxCard) => void;
+		/** The Health thread's open findings while Soundings is on; null hides its row. */
+		health?: { open: number } | null;
+		/** Whether the Health thread is what is read. */
+		healthActive?: boolean;
+		onHealth?: () => void;
 		/** As a sheet (a narrow screen): put it away. */
 		onClose?: () => void;
 		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
@@ -304,7 +315,7 @@
 		<button
 			type="button"
 			class="rail-row"
-			aria-current={focused === null ? 'true' : undefined}
+			aria-current={focused === null && !healthActive ? 'true' : undefined}
 			data-rail-card="all"
 			title="Everything with Firstmate, every task (⌥0)"
 			onclick={() => onFocus(null)}
@@ -318,6 +329,30 @@
 				>
 			</span>
 		</button>
+
+		{#if health && onHealth}
+			<button
+				type="button"
+				class="rail-row"
+				aria-current={healthActive ? 'true' : undefined}
+				data-rail-card="health"
+				title="Soundings’ findings and Firstmate’s replies to them, in a thread of their own"
+				onclick={onHealth}
+			>
+				<HeartPulse
+					class="size-[1.15rem] shrink-0 {health.open ? 'text-warning' : 'text-muted-foreground'}"
+					aria-hidden="true"
+				/>
+				<span class="rail-body">
+					<span class="rail-top"><span class="rail-title">Health</span></span>
+					<span class="rail-line"
+						>{#if health.open}<span class="rail-flag text-warning" data-health-open={health.open}
+								>{health.open} open {health.open === 1 ? 'finding' : 'findings'}</span
+							>{:else}<span class="text-muted-foreground">All handled</span>{/if}</span
+					>
+				</span>
+			</button>
+		{/if}
 
 		{#if rail.needs.length}
 			<section aria-label="Needs you" data-rail-section="needs">

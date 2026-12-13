@@ -70,7 +70,12 @@ export class Live {
 	health = $state<Health | null>(null);
 	messages = $state.raw<MessagesView | null>(null);
 	crew = $state<CrewView | null>(null);
-	soundings = $state.raw<SoundingsChat>({ on: false, cards: [] });
+	soundings = $state.raw<SoundingsChat>({
+		on: false,
+		cards: [],
+		clearedAt: null,
+		dismissed: []
+	});
 	/** Our own connection to the Wheelhouse server (not Firstmate's state). */
 	connection = $state<Connection>('connecting');
 	/** Ticks every 15 s so relative times stay current. */

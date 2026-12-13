@@ -38,7 +38,8 @@
 		thread: 'Sent in this thread',
 		reply: 'A reply, in the thread of the message it answers',
 		you: 'You moved this here',
-		guess: 'A guess from what it names'
+		guess: 'A guess from what it names',
+		soundings: 'Soundings’ findings have a Health thread of their own'
 	};
 
 	const me = $derived(
