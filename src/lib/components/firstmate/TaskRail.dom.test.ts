@@ -51,9 +51,16 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-function draw(tasks: TaskSummary[], cards: InboxCard[], focused: string | null = null) {
+function draw(
+	tasks: TaskSummary[],
+	cards: InboxCard[],
+	focused: string | null = null,
+	health: { open: number } | null = null,
+	healthActive = false
+) {
 	const onFocus = vi.fn();
 	const onCall = vi.fn();
+	const onHealth = vi.fn();
 	app = mount(TaskRail, {
 		target: document.body,
 		props: {
@@ -65,11 +72,14 @@ function draw(tasks: TaskSummary[], cards: InboxCard[], focused: string | null =
 			now: NOW,
 			focused,
 			onFocus,
-			onCall
+			onCall,
+			health,
+			healthActive,
+			onHealth
 		}
 	});
 	flushSync();
-	return { onFocus, onCall };
+	return { onFocus, onCall, onHealth };
 }
 
 const card = (key: string) =>
@@ -135,5 +145,17 @@ describe('the task rail', () => {
 		const { onCall } = draw([], [lone]);
 		card('call:docket-mate:open-1').click();
 		expect(onCall).toHaveBeenCalledWith(lone);
+	});
+
+	it('lists the Health thread while Soundings is on, with its open findings', () => {
+		draw([], [], null, null);
+		expect(document.querySelector('[data-rail-card="health"]')).toBeNull();
+		unmount(app!);
+		const { onHealth } = draw([], [], null, { open: 2 }, true);
+		expect(card('health').textContent).toContain('2 open findings');
+		expect(card('health').getAttribute('aria-current')).toBe('true');
+		expect(card('all').getAttribute('aria-current')).toBeNull();
+		card('health').click();
+		expect(onHealth).toHaveBeenCalled();
 	});
 });

@@ -210,6 +210,7 @@ export function sessionContext(inputs: ContextInputs): string {
 		'- Link a preview as its loopback URL once it loads; workers report one with `note [at=<epoch>]: preview <url>`.',
 		'- Write plain outcomes, not internals.',
 		'- Answer a note Wheelhouse relayed with `fm-inbox.sh reply <note-id> -`.',
+		"- File replies to a `Soundings (Wheelhouse's health check)` note under `<!-- project: health -->`.",
 		`- Review surface: ${reviewSurfaceLine(inputs.reviewSurface)}`,
 		...knowledgeContextLine(inputs.knowledge),
 		'Load the manage-wheelhouse, wheelhouse-preview or wheelhouse-passage skill when its trigger applies.'

@@ -30,7 +30,8 @@ import { parseReply, plain, type ReplyTo } from './reply';
 export const UNSORTED = 'unsorted';
 
 /** Where a tag came from, as the tag says it. */
-export type TagSource = 'marker' | 'decision' | 'task' | 'thread' | 'reply' | 'you' | 'guess';
+export type TagSource =
+	'marker' | 'decision' | 'task' | 'thread' | 'reply' | 'you' | 'guess' | 'soundings';
 
 export interface Tag {
 	/** A project id, a topic slug, or UNSORTED. */
@@ -277,7 +278,7 @@ export function tagChat(
 export function cardTag(
 	key: string,
 	projectId: string | null | undefined,
-	source: 'decision' | 'task',
+	source: 'decision' | 'task' | 'soundings',
 	retags: Readonly<Record<string, string>> = {},
 	task: string | null = null
 ): Tag {

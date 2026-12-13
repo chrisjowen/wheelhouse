@@ -279,7 +279,12 @@ describe('Soundings', () => {
 			t.advance(60);
 			await t.service.tick();
 			expect(t.prompts).toHaveLength(1);
-			expect(await t.service.chat()).toEqual({ on: false, cards: [] });
+			expect(await t.service.chat()).toEqual({
+				on: false,
+				cards: [],
+				clearedAt: null,
+				dismissed: []
+			});
 			expect(await t.service.briefing()).toBeNull();
 			expect(heard.at(-1)).toBe(0);
 			// Switched back on, the card it had is shown again.
@@ -319,6 +324,26 @@ describe('Soundings', () => {
 			readFileSync(path.join(t.dir, 'state', 'soundings', 'state.json'), 'utf8')
 		);
 		expect(state.history).toHaveLength(1);
+	});
+
+	it('keeps the Health thread tidied, across a restart, and tells the chat', async () => {
+		const t = setup({ scans: [sample()] });
+		const heard: { clearedAt: string | null; dismissed: string[] }[] = [];
+		t.service.subscribe((chat) => heard.push(chat));
+		await t.service.dismiss('wh-soundings-a', true);
+		await t.service.clearThread(true);
+		const chat = await t.service.chat();
+		expect(chat.dismissed).toEqual(['wh-soundings-a']);
+		expect(chat.clearedAt).toBe(new Date(START).toISOString());
+		expect(heard.at(-1)?.clearedAt).toBe(chat.clearedAt);
+		const again = setup({ scans: [sample()], dir: t.dir });
+		expect(await again.service.chat()).toMatchObject({
+			clearedAt: chat.clearedAt,
+			dismissed: ['wh-soundings-a']
+		});
+		await again.service.dismiss('wh-soundings-a', false);
+		await again.service.clearThread(false);
+		expect(await again.service.chat()).toMatchObject({ clearedAt: null, dismissed: [] });
 	});
 
 	it('takes in page trouble masked, cut short and within its limits', async () => {

@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aliases } from '$lib/client/aliases.svelte';
 import { firstmateChat } from '$lib/client/chat.svelte';
+import { live } from '$lib/client/live.svelte';
 import type { Project, TaskSummary } from '$lib/types';
 import { taskSummary } from '../../../../tests/helpers/task-summary';
 
@@ -327,6 +328,80 @@ describe('threads in the chat', () => {
 		it('carries no thread on once the last message is older than a quarter of an hour', () => {
 			open(null, { now: '09:30' });
 			expect(document.querySelector('[data-send-in]')).toBeNull();
+		});
+	});
+});
+
+describe('the Health thread', () => {
+	const healthChat = (clearedAt: string | null = null, dismissed: string[] = []) => {
+		live.soundings = {
+			on: true,
+			cards: [
+				{
+					id: 'r1',
+					at: '2026-11-09T09:03:00.000Z',
+					headline: 'A background service is crash-looping.',
+					title: 'Crash loop',
+					cause: null,
+					fix: null,
+					more: 0
+				}
+			],
+			clearedAt,
+			dismissed
+		};
+		firstmateChat.records = [
+			...firstmateChat.records,
+			firstmate('h1', '04', '<!-- project: health -->\nThe claw agent has a bad config key.'),
+			done('dh', '04')
+		];
+	};
+	afterEach(() => {
+		live.soundings = { on: false, cards: [], clearedAt: null, dismissed: [] };
+	});
+
+	it('keeps Soundings and Firstmate’s replies to it out of All conversation', () => {
+		healthChat();
+		open(null);
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		expect(bubble('h1-t')).toBeNull();
+		expect(bubble('u1')).not.toBeNull();
+	});
+
+	it('reads them together in their own thread, with a Clear', () => {
+		healthChat();
+		open('health');
+		expect(document.querySelector('[data-soundings-card]')).not.toBeNull();
+		expect(bubble('h1-t')!.textContent).toContain('bad config key');
+		expect(bubble('u1')).toBeNull();
+		expect(document.querySelector('[data-health-clear]')).not.toBeNull();
+	});
+
+	it('hides what was cleared or dismissed until Show earlier messages', () => {
+		healthChat('2026-11-09T09:03:30.000Z');
+		open('health');
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		expect(bubble('h1-t')).not.toBeNull();
+		const bar = document.querySelector('[data-health-bar]')!;
+		expect(bar.textContent!.replace(/\s+/g, ' ')).toMatch(/1 handled item hidden/);
+		document.querySelector<HTMLButtonElement>('[data-health-earlier]')!.click();
+		flushSync();
+		expect(document.querySelector('[data-soundings-card]')).not.toBeNull();
+	});
+
+	it('dismisses one finding, kept by Soundings', async () => {
+		healthChat();
+		open('health');
+		document.querySelector<HTMLButtonElement>('[data-health-dismiss="r1"]')!.click();
+		flushSync();
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		await vi.waitFor(() =>
+			expect(fetchMock.mock.calls.some(([url]) => url === '/api/soundings')).toBe(true)
+		);
+		const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/soundings')!;
+		expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+			action: 'dismiss',
+			id: 'r1'
 		});
 	});
 });

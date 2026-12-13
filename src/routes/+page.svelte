@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { currentFleet, live } from '$lib/client/live.svelte';
+	import { currentFleet, currentMessages, live } from '$lib/client/live.svelte';
+	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
+	import { healthTidy } from '$lib/client/healththread';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
@@ -43,7 +45,8 @@
 	 * with the task page's switches over it (`&tab=`, the Firstmate chat when
 	 * absent), and All conversation reads everything. Calls are answered in the
 	 * chat where they were asked. The header's project switcher can still read
-	 * the chat one project or topic at a time (`?project=`, `?thread=`).
+	 * the chat one project or topic at a time (`?project=`, `?thread=`); the
+	 * rail's Health row reads Soundings' thread (`?thread=health`).
 	 */
 	let { data } = $props();
 
@@ -101,6 +104,17 @@
 	);
 	const rail = $derived(taskRail(deckOf(tasks, live.now, decisions), tasks));
 	const waiting = $derived(rail.counts.waiting + rail.counts.stuck);
+	// The Health thread (lib/chat/health.ts): on the rail while Soundings is on, with its open findings.
+	const health = $derived(
+		live.soundings.on
+			? {
+					open: openFindings(
+						healthItems(live.soundings, currentMessages()?.messages ?? []),
+						healthTidy()
+					).length
+				}
+			: null
+	);
 	$effect(() => aliases.load());
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
 
@@ -313,6 +327,12 @@
 		focused={focus}
 		onFocus={(id) => focusOn(id)}
 		onCall={showCall}
+		{health}
+		healthActive={!focus && thread === HEALTH}
+		onHealth={() => {
+			pickThread(thread === HEALTH && !focus ? null : HEALTH);
+			if (!wide) railOpen = false;
+		}}
 		{onClose}
 		side={homeLayout.side}
 		onSwap={onClose ? undefined : () => homeLayout.swap()}

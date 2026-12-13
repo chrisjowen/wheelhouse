@@ -236,10 +236,17 @@ export interface SoundingsCard {
 	more: number;
 }
 
-/** What the Firstmate chat shows of Soundings: whether it is on, and its cards, oldest first. */
+/**
+ * What the Firstmate chat shows of Soundings: whether it is on, its cards,
+ * oldest first, and how the captain tidied its Health thread: when they last
+ * cleared it (what came before is handled) and the cards and asks they
+ * dismissed one by one (by card id or ask request id).
+ */
 export interface SoundingsChat {
 	on: boolean;
 	cards: SoundingsCard[];
+	clearedAt: string | null;
+	dismissed: string[];
 }
 
 /** A report's card, or null when it does not want a look. */
