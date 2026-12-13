@@ -9,7 +9,8 @@ import {
 	currentPullRequestTabs,
 	currentReviewSurface,
 	currentNavSections,
-	currentFleets
+	currentFleets,
+	fleetCloud
 } from '$lib/server/runtime';
 import { FLEET_FIRST_VERSION } from '$lib/fleet';
 import { FLEET_COOKIE, type FleetsView } from '$lib/fleets';
@@ -68,6 +69,9 @@ export const load: LayoutServerLoad = async ({ request, cookies }) => {
 			fleet && !FLEET_FIRST_VERSION
 				? await readKnowledgeChip(cloudSettings()).catch(() => null)
 				: null,
+		// Fleet's comms routes are there (Fleet on, past its first version, with `cloud`): until
+		// then a task's and a project's *Ask the fleet to review* never ask /api/fleet/comms/reviews.
+		fleetComms: (await fleetCloud()) !== null,
 		// The header's fleet chip: the fleet the captain is looking at, and their others.
 		fleetChip: fleet ? await fleetChip(cookies.get(FLEET_COOKIE) ?? null) : null,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
