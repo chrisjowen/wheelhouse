@@ -1723,7 +1723,7 @@
 						<div class="history-edge" data-health-bar>
 							<span
 								>Health · Soundings’ findings and Firstmate’s replies{#if healthHidden}
-									· {healthHidden} handled {healthHidden === 1 ? 'item' : 'items'}
+									{' '}· {healthHidden} handled {healthHidden === 1 ? 'item' : 'items'}
 									{healthAll ? 'shown' : 'hidden'} ·
 									<button
 										class="cursor-pointer underline underline-offset-2 hover:text-foreground"
