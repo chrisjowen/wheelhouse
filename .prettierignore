@@ -20,6 +20,6 @@ skills/manage-wheelhouse/references/operations.md
 plugins/fleet/wheelhouse/ui/fleet-comms.js
 plugins/fleet/wheelhouse/ui/fleet-comms.css
 
-# The gateway, imported from wheelhouse-cloud as it was (packages/gateway): kept byte for byte
-# while Fleetyard still builds from its old copy, so fixes port across cleanly.
+# The gateway (packages/gateway) keeps the formatting it was imported with from wheelhouse-cloud
+# (wider lines), so its diffs against the copy Fleetyard still builds from stay small.
 packages/gateway/
