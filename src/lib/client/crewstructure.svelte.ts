@@ -8,17 +8,21 @@ const POLL_MS = 6_000;
  * by what shows it (the Timeline's lanes, the overview's line): read when a
  * view first watches the task, and again every few seconds while the worker
  * is at it, once however many views watch it. Null when the task has none to
- * show, or it could not be read.
+ * show, or it could not be read (and then `reasons` says why, when it can).
  */
 class CrewReads {
 	reports = $state<Record<string, CrewReport | null>>({});
+	/** Why a task's crew cannot be read, when it cannot. */
+	reasons = $state<Record<string, string | null>>({});
 	private watchers = new Map<string, { n: number; timer: ReturnType<typeof setInterval> }>();
 
 	private read(id: string): void {
 		fetch(`/api/tasks/${encodeURIComponent(id)}/crew-structure`)
 			.then((r) => (r.ok ? r.json() : null))
-			.then((v: { available: boolean; value?: CrewReport } | null) => {
-				if (v) this.reports[id] = v.available ? (v.value ?? null) : null;
+			.then((v: { available: boolean; value?: CrewReport; reason?: string } | null) => {
+				if (!v) return;
+				this.reports[id] = v.available ? (v.value ?? null) : null;
+				this.reasons[id] = v.available ? null : (v.reason ?? null);
 			})
 			.catch(() => {});
 	}

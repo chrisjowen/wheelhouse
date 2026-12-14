@@ -1,6 +1,8 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -11,7 +13,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { foldCrew } from '../../crewstructure';
 import { transcriptDirName } from '../buildlog/reader';
-import { claudeCrew, ClaudeTranscript, skillFromPath, type ClaudeMatch } from './claude';
+import {
+	claudeCrew,
+	ClaudeTranscript,
+	launchedFor,
+	skillFromPath,
+	type ClaudeMatch
+} from './claude';
 import { CrewStructureReader } from './reader';
 
 const WT = '/pool/wheelhouse-a1/3/wheelhouse';
@@ -167,16 +175,71 @@ describe('the Claude transcript adapter', () => {
 	it('counts only the task’s records: its worktree, its branch, its window', () => {
 		const other = session('fm/earlier-task');
 		other.say(1, 'o1', [agent('toolu_other0001', { description: 'Earlier task' })]);
-		const elsewhere = session('fm/crew', '/pool/wheelhouse-a1/4/wheelhouse');
-		elsewhere.say(2, 'e1', [agent('toolu_else00001', { description: 'Another slot' })]);
 		const late = session('fm/crew');
 		late.say(-30, 'l1', [agent('toolu_late00001', { description: 'Before dispatch' })]);
 		const mine = session('fm/crew', `${WT}/src`);
 		mine.say(3, 'n1', [agent('toolu_mine00001', { description: 'Mine' })]);
 		const t = new ClaudeTranscript(match);
-		t.feed(lines([...other.out, ...elsewhere.out, ...late.out, ...mine.out]));
-		const f = foldCrew(claudeCrew('crew', [t]).events);
+		t.feed(lines([...other.out, ...late.out, ...mine.out]));
+		// A session that started in another slot (one whose folder name is the same).
+		const elsewhere = session('fm/crew', '/pool/wheelhouse-a1/4/wheelhouse');
+		elsewhere.say(2, 'e1', [agent('toolu_else00001', { description: 'Another slot' })]);
+		const e = new ClaudeTranscript(match);
+		e.feed(lines(elsewhere.out));
+		expect(e.foreign).toBe(true);
+		const f = foldCrew(claudeCrew('crew', [t, e]).events);
 		expect(f.agents.map((a) => a.name)).toEqual(['The worker', 'Mine']);
+	});
+
+	it('keeps a session that moved out of its worktree, and drops one launched for another task', () => {
+		const home = '/home/fm';
+		const launched = (task: string) => ({
+			type: 'attachment',
+			attachment: {
+				type: 'environment',
+				snapshot: {
+					workingDirectory: WT,
+					additionalWorkingDirectories: [
+						`${home}/state/operational-inbox`,
+						`${home}/state/${task}.inbox`,
+						`${home}/data/${task}`
+					]
+				}
+			}
+		});
+		const withLaunch: ClaudeMatch = { ...match, launch: { home, task: 'crew' } };
+
+		const mine = session('HEAD');
+		mine.rec(0, launched('crew'));
+		mine.say(2, 'm1', [agent('toolu_moved0001', { description: 'Set up accounts' })], {
+			cwd: `${home}/data/crew`
+		});
+		const t = new ClaudeTranscript(withLaunch);
+		t.feed(lines(mine.out));
+
+		// An earlier scout in the same slot, on a detached HEAD and still going as this task starts.
+		const scout = session('HEAD');
+		scout.rec(-10, launched('earlier-scout'));
+		scout.say(1, 's1', [agent('toolu_scout0001', { description: 'Research sources' })]);
+		const o = new ClaudeTranscript(withLaunch);
+		o.feed(lines(scout.out));
+		expect(o.foreign).toBe(true);
+
+		const f = foldCrew(claudeCrew('crew', [t, o]).events);
+		expect(f.agents.map((a) => a.name)).toEqual(['The worker', 'Set up accounts']);
+	});
+
+	it('reads the task a session was launched for from the folders Firstmate gave it', () => {
+		const home = '/home/fm';
+		expect(
+			launchedFor(
+				[`${home}/state/operational-inbox`, `${home}/data/other`, `${home}/state/crew.inbox`],
+				home
+			)
+		).toBe('crew');
+		expect(launchedFor([`${home}/data/crew/`, '/elsewhere/data/x'], `${home}/`)).toBe('crew');
+		expect(launchedFor([`${home}/.agents/skills`, '/elsewhere/state/x.inbox'], home)).toBeNull();
+		expect(launchedFor(undefined, home)).toBeNull();
 	});
 
 	it('names a skill read from its SKILL.md', () => {
@@ -269,6 +332,125 @@ describe('CrewStructureReader', () => {
 		expect(v).toEqual({
 			available: false,
 			reason: 'Wheelhouse reads a Claude Code worker’s helpers; this worker runs codex.'
+		});
+	});
+});
+
+/**
+ * Real Claude Code worker sessions, redacted (fixtures/): only the fields the
+ * adapter reads, every path made up, prompts, text and tool output dropped.
+ * `scout` is a scout that sent four helpers off in the background and was then
+ * cleaned up (Firstmate no longer records its worktree); `moved` is a worker
+ * whose session moved out of its worktree before it brought a helper in.
+ */
+describe('real worker sessions (redacted)', () => {
+	const FIX = path.join(import.meta.dirname, 'fixtures');
+	const HOME = '/home/fm';
+	let projects: string;
+
+	beforeEach(() => {
+		projects = realpathSync(mkdtempSync(path.join(tmpdir(), 'wh-crewreal-')));
+	});
+	afterEach(() => rmSync(projects, { recursive: true, force: true }));
+
+	/**
+	 * A fixture's session and its helpers, written where Claude Code keeps them,
+	 * moved in time to have just ended (the files are made now). Its window.
+	 */
+	function install(name: string, worktree: string): { since: number; until: number } {
+		const own = readFileSync(path.join(FIX, `${name}.jsonl`), 'utf8')
+			.trim()
+			.split('\n');
+		const times = own.map((l) => Date.parse(JSON.parse(l).timestamp));
+		const shift = Date.now() - 60_000 - Math.max(...times);
+		const move = (text: string) =>
+			text
+				.trim()
+				.split('\n')
+				.map((l) => {
+					const r = JSON.parse(l);
+					r.timestamp = new Date(Date.parse(r.timestamp) + shift).toISOString();
+					return JSON.stringify(r);
+				})
+				.join('\n') + '\n';
+		const dir = path.join(projects, transcriptDirName(worktree));
+		const sub = path.join(dir, name, 'subagents');
+		mkdirSync(sub, { recursive: true });
+		writeFileSync(path.join(dir, `${name}.jsonl`), move(own.join('\n')));
+		for (const f of readdirSync(FIX).filter((f) => f.startsWith(`${name}.agent-`))) {
+			const text = readFileSync(path.join(FIX, f), 'utf8');
+			const to = path.join(sub, f.slice(name.length + 1));
+			writeFileSync(to, f.endsWith('.jsonl') ? move(text) : text);
+		}
+		return { since: Math.min(...times) + shift - 60_000, until: Date.now() };
+	}
+
+	it('finds a landed scout by the folders it was launched with, and its background helpers', async () => {
+		const w = install('scout', '/pool/asklocal-c0/3/asklocal');
+		const reader = new CrewStructureReader({ homeDir: HOME, projectsDir: projects });
+		const v = await reader.read({
+			taskId: 'sources-scout',
+			worktree: null,
+			branch: 'fm/sources-scout',
+			...w,
+			live: false
+		});
+		if (!v.available) throw new Error(v.reason);
+		const f = v.value.fold;
+		expect(f.agents.map((a) => [a.name, a.parent, a.type, a.outcome])).toEqual([
+			['The worker', null, null, null],
+			['Research experiences/attractions platforms', 'main', 'general-purpose', 'done'],
+			['Research ticketing majors', 'main', 'general-purpose', 'done'],
+			['Research community/music/listings sources', 'main', 'general-purpose', 'done'],
+			['Research SG/Berlin/Newcastle local sources', 'main', 'general-purpose', 'done']
+		]);
+		expect(f.stats).toMatchObject({ agents: 5, working: 0, handoffs: 4, results: 4 });
+	});
+
+	it('keeps the helper of a worker that moved out of its worktree', async () => {
+		const w = install('moved', '/pool/wheelhouse-a5/6/wheelhouse');
+		const reader = new CrewStructureReader({ homeDir: HOME, projectsDir: projects });
+		const v = await reader.read({
+			taskId: 'bridge-v1',
+			worktree: '/pool/wheelhouse-a5/6/wheelhouse',
+			branch: 'fm/bridge-v1',
+			...w,
+			live: true
+		});
+		if (!v.available) throw new Error(v.reason);
+		expect(v.value.fold.agents.map((a) => [a.name, a.outcome])).toEqual([
+			['The worker', null],
+			['Set up isolated test gateway accounts', 'done']
+		]);
+	});
+
+	it('leaves a pooled slot’s earlier scout out of the next task there', async () => {
+		const w = install('scout', '/pool/asklocal-c0/3/asklocal');
+		const reader = new CrewStructureReader({ homeDir: HOME, projectsDir: projects });
+		const v = await reader.read({
+			taskId: 'next-task',
+			worktree: '/pool/asklocal-c0/3/asklocal',
+			branch: 'fm/next-task',
+			...w,
+			live: true
+		});
+		if (!v.available) throw new Error(v.reason);
+		expect(v.value.fold.agents).toEqual([]);
+	});
+
+	it('says so when a landed task’s sessions cannot be found', async () => {
+		const w = install('scout', '/pool/asklocal-c0/3/asklocal');
+		const reader = new CrewStructureReader({ homeDir: HOME, projectsDir: projects });
+		const v = await reader.read({
+			taskId: 'never-ran',
+			worktree: null,
+			branch: 'fm/never-ran',
+			...w,
+			live: false
+		});
+		expect(v).toEqual({
+			available: false,
+			reason: 'Wheelhouse cannot find this worker’s Claude Code conversation.'
 		});
 	});
 });

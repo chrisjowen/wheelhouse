@@ -1,0 +1,8 @@
+{
+	"agentType": "general-purpose",
+	"description": "Set up isolated test gateway accounts",
+	"toolUseId": "toolu_01KLuLY8amsVdjeHnRvVNjqu",
+	"spawnDepth": 1,
+	"requestShape": "background",
+	"requestNonInteractive": true
+}

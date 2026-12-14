@@ -27,10 +27,13 @@ import {
  *   read (workers are told to read it when the name does not resolve).
  *
  * Which records are the task's: a worktree is pooled, so the folder alone also
- * holds earlier tasks' sessions. A record counts only when its working
- * directory is the task's worktree (or inside it), it is on the task's branch
- * (or on none yet: a worker starts on a detached HEAD and branches first), and
- * it falls in the task's window, from dispatch to cleanup.
+ * holds earlier tasks' sessions. A session counts only when it started in the
+ * task's worktree (or inside it; the worker may move elsewhere later, and its
+ * helpers with it) and Claude Code does not say it was launched for another of
+ * Firstmate's tasks (`launchedFor`: the folders Firstmate gives a worker name
+ * its task). A record in it counts only when it is on the task's branch (or on
+ * none yet: a worker starts on a detached HEAD and branches first, and a scout
+ * never branches) and falls in the task's window, from dispatch to cleanup.
  *
  * Only names, counts, types and short descriptions are kept: never prompts,
  * tool input beyond a file path, or tool output. `ClaudeTranscript` reads one
@@ -45,13 +48,15 @@ export const CLAUDE_SOURCE: CrewSource = {
 };
 
 export interface ClaudeMatch {
-	/** The worktree as recorded and as resolved: a record's working directory must be one, or inside one. */
+	/** The worktree as recorded and as resolved: a session must start in one, or inside one. */
 	cwds: string[];
 	/** The task's branch: a record on another branch is another task's. */
 	branch: string | null;
 	/** The task's window, epoch ms. */
 	since: number;
 	until: number | null;
+	/** Firstmate's home and the task's id: a session launched for another of its tasks is not this one's. */
+	launch?: { home: string; task: string } | null;
 }
 
 /** A subagent's sidecar, `agent-<id>.meta.json` (only these fields are read). */
@@ -131,6 +136,30 @@ export function skillFromPath(p: string): string | null {
 	return plugin && plugin !== m[1] ? `${plugin}:${m[1]}` : m[1];
 }
 
+/**
+ * The Firstmate task a Claude Code session was launched for, from the folders
+ * its environment lists (`additionalWorkingDirectories`): Firstmate gives each
+ * worker its steering inbox, `<home>/state/<task>.inbox`, and its data folder,
+ * `<home>/data/<task>`. The inbox wins (a brief may add another task's data
+ * folder). Null when neither is there.
+ */
+export function launchedFor(dirs: unknown, home: string): string | null {
+	if (!Array.isArray(dirs)) return null;
+	const root = `${home.replace(/\/+$/, '')}/`;
+	const rel = dirs
+		.filter((d): d is string => typeof d === 'string' && d.startsWith(root))
+		.map((d) => d.slice(root.length).replace(/\/+$/, ''));
+	for (const d of rel) {
+		const m = /^state\/([^/]+)\.inbox$/.exec(d);
+		if (m) return m[1];
+	}
+	for (const d of rel) {
+		const m = /^data\/([^/]+)$/.exec(d);
+		if (m) return m[1];
+	}
+	return null;
+}
+
 const NOTICE = /<task-notification>[\s\S]*?<\/task-notification>/g;
 const tag = (s: string, t: string) =>
 	new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(s)?.[1]?.trim() ?? null;
@@ -142,10 +171,17 @@ export class ClaudeTranscript {
 	notices = new Map<string, Notice>();
 	skills: SkillUse[] = [];
 	tallies = new Map<string, Tally>();
+	/** Not the task's: the session started outside its worktree, or was launched for another task. Nothing in it counts. */
+	foreign = false;
+	private started = false;
 	private pending = new Map<string, { agent: string; kind: string; server?: string }>();
 	private messages = new Set<string>();
 
-	/** `owner`: whose records these are when a record does not name its agent (`main`, or the helper's file). */
+	/**
+	 * `owner`: whose records these are when a record does not name its agent
+	 * (`main`, or the helper's file). A helper's file is read only when its
+	 * session counts, so where it works is not checked.
+	 */
 	constructor(
 		private match: ClaudeMatch,
 		private owner = 'main'
@@ -164,13 +200,25 @@ export class ClaudeTranscript {
 		}
 	}
 
+	/** Whether the session is the task's, from where it started and what it was launched for. */
+	private belongs(r: Record<string, unknown>): void {
+		if (this.owner !== 'main') return;
+		if (!this.started && typeof r.cwd === 'string' && r.cwd) {
+			const cwd = r.cwd;
+			this.started = true;
+			if (!this.match.cwds.some((w) => cwd === w || cwd.startsWith(`${w}/`))) this.foreign = true;
+		}
+		const launch = this.match.launch;
+		const a = r.attachment as Record<string, unknown> | undefined;
+		if (!launch || r.type !== 'attachment' || a?.type !== 'environment') return;
+		const snap = a.snapshot as Record<string, unknown> | undefined;
+		const task = launchedFor(snap?.additionalWorkingDirectories, launch.home);
+		if (task && task !== launch.task) this.foreign = true;
+	}
+
 	private counts(r: Record<string, unknown>, at: number): boolean {
 		const m = this.match;
 		if (at < m.since || (m.until !== null && at > m.until)) return false;
-		if (typeof r.cwd === 'string' && r.cwd) {
-			const cwd = r.cwd;
-			if (!m.cwds.some((w) => cwd === w || cwd.startsWith(`${w}/`))) return false;
-		}
 		const branch = typeof r.gitBranch === 'string' ? r.gitBranch : '';
 		if (m.branch && branch && branch !== 'HEAD' && branch !== m.branch) return false;
 		return true;
@@ -200,6 +248,9 @@ export class ClaudeTranscript {
 	}
 
 	private record(r: Record<string, unknown>): void {
+		if (this.foreign) return;
+		this.belongs(r);
+		if (this.foreign) return;
 		const at = typeof r.timestamp === 'string' ? Date.parse(r.timestamp) : NaN;
 		if (!Number.isFinite(at) || !this.counts(r, at)) return;
 		// A background helper's end comes back as a queued notification (and again as a user turn).
@@ -371,13 +422,15 @@ const safeId = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
 
 /**
  * The crew from a task's transcripts: the worker's sessions and its helpers'
- * files, already read, and the helpers' sidecars by agent id.
+ * files, already read, and the helpers' sidecars by agent id. A session found
+ * not to be the task's (`foreign`) is left out.
  */
 export function claudeCrew(
 	task: string,
-	files: ClaudeTranscript[],
+	read: ClaudeTranscript[],
 	metas: Map<string, SubagentMeta> = new Map()
 ): { events: CrewEvent[]; activity: Record<string, AgentActivity> } {
+	const files = read.filter((f) => !f.foreign);
 	const events: CrewEvent[] = [];
 	const env = (id: string, at: number, agent: string) => ({
 		v: 1 as const,

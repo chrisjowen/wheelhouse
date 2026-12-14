@@ -228,6 +228,7 @@
 
 	// How the worker's crew worked (its helpers), for the Timeline's lanes and the overview's line.
 	const crew = $derived(crewReads.reports[id] ?? null);
+	const crewReason = $derived(crewReads.reasons[id] ?? null);
 	$effect(() => crewReads.watch(id));
 
 	// Plugin entries for this task (task.section and step.evidence slots).
@@ -1240,6 +1241,7 @@
 									onshot={(url) => (shotIndex = shotAt(url))}
 									onpreview={() => (reviewLive ? openPreview(undefined) : show('preview'))}
 									{crew}
+									{crewReason}
 									widened={bare && homeLayout.panelWidened}
 									onwiden={bare ? () => homeLayout.widenPanel(!homeLayout.panelWidened) : undefined}
 								/>

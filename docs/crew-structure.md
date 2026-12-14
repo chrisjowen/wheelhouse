@@ -12,7 +12,9 @@ Today there is one source: the **Claude Code transcript adapter** (`src/lib/serv
 - Each helper's own transcript, `<session>/subagents/agent-<id>.jsonl`, and its sidecar `agent-<id>.meta.json` (its type, description, the call that started it and, two levels down, its parent). A helper can bring in helpers of its own.
 - A skill counts as used when it is invoked (a Skill call) or when its `SKILL.md` is read.
 
-Only the task's records count. A worktree is pooled, so its folder also holds earlier tasks' sessions: a record counts when its working directory is the task's worktree (or inside it), it is on the task's branch (or on none yet, as a worker starts on a detached HEAD), and it falls between the task's dispatch and its cleanup (five minutes' slack each side).
+Only the task's records count. A worktree is pooled, so its folder also holds earlier tasks' sessions. A session counts when it started in the task's worktree (or inside it; the worker may move elsewhere later, and its helpers with it) and Claude Code does not say it was launched for another task: its first records include an `environment` attachment whose `additionalWorkingDirectories` are the folders Firstmate gave the worker, `<home>/state/<task>.inbox` and `<home>/data/<task>`. A record in it counts when it is on the task's branch (or on none, as a worker starts on a detached HEAD and a scout never branches) and falls between the task's dispatch and its cleanup (five minutes' slack each side).
+
+Firstmate forgets a worker's worktree when it cleans the task up. For a task that has landed, Wheelhouse finds the worktree from the sessions instead: among those made in the task's window, the one whose `environment` attachment names the task's folders, and where it started. When none is found, the endpoint says so, and looks again a few minutes later.
 
 Each agent's **activity** (tool calls, commands and their failures, edits and the files they touched, MCP calls by server, tokens in and out) is counted from its own records when they are read. It is not part of the event stream.
 
