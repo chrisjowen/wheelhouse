@@ -105,6 +105,12 @@ export interface Config {
 	 */
 	signup: SignupMode;
 	/**
+	 * Whether what confirms a machine action needs a passkey (WHC_PASSKEYS; design.md, "Step-up before
+	 * opening a machine"): `required`, the default; or `optional`, where signing in within the last
+	 * 15 minutes, with any way of signing in, confirms it too, and an account can be made without one.
+	 */
+	passkeys: PasskeysMode;
+	/**
 	 * A local preview only (refused on an https gateway): more host names the control plane answers
 	 * on (WHC_DEV_HOSTS), such as `localhost`, the Host a Wheelhouse relay forwards a preview with
 	 * (protocol.md §6.3), beside the 127.0.0.1 a local Wheelhouse frames.
@@ -178,6 +184,7 @@ export interface OriginCertsConfig {
 }
 
 export type SignupMode = 'open' | 'allowlist' | 'invite';
+export type PasskeysMode = 'required' | 'optional';
 
 export const VERSION = '0.1.0';
 
@@ -224,6 +231,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		mail,
 		signupDomains: signupDomains(env),
 		signup: signupMode(env, deploymentMode),
+		passkeys: passkeysMode(env),
 		devHosts: devList(env, 'WHC_DEV_HOSTS', url.protocol, /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/, 'a host name')?.map((h) => h.toLowerCase()),
 		devFrameAncestors: devList(env, 'WHC_DEV_FRAME_ANCESTORS', url.protocol, ORIGIN, 'an origin'),
 		docket: docket.docket,
@@ -279,6 +287,11 @@ export function startupWarnings(config: Config): string[] {
 	}
 	if (config.signup === 'invite' && (config.github?.allow.size || config.signupDomains?.length)) {
 		warnings.push('WHC_GITHUB_ALLOW and WHC_SIGNUP_DOMAINS are ignored with WHC_SIGNUP=invite: only invites make accounts');
+	}
+	if (config.passkeys === 'optional') {
+		warnings.push(
+			'passkeys are optional (WHC_PASSKEYS=optional): signing in within the last 15 minutes, with any way of signing in, approves computers, opens remote access and confirms every other machine action, so a stolen sign-in session can do all of that too'
+		);
 	}
 	if (!config.sourceUrl) warnings.push('no source link (WHC_SOURCE_URL): /source cannot offer users the source of this build');
 	if (!config.docket && !config.docketError) warnings.push('Docket is not connected (WHC_DOCKET_URL, WHC_DOCKET_ORG and WHC_DOCKET_MASTER_KEY are unset): teams get no Docket and no dev portal');
@@ -592,6 +605,14 @@ function signupMode(env: NodeJS.ProcessEnv, mode: Config['deploymentMode']): Sig
 	if (v) throw new Error(`WHC_SIGNUP must be 'open', 'allowlist', 'invite' or unset, not '${v}'`);
 	if (mode === 'managed') return 'open';
 	return env.WHC_GITHUB_ALLOW?.trim() || env.WHC_SIGNUP_DOMAINS?.trim() ? 'allowlist' : 'invite';
+}
+
+/** WHC_PASSKEYS: `required` (the default, also when unset) or `optional`. */
+function passkeysMode(env: NodeJS.ProcessEnv): PasskeysMode {
+	const v = (env.WHC_PASSKEYS ?? '').trim().toLowerCase();
+	if (!v || v === 'required') return 'required';
+	if (v === 'optional') return 'optional';
+	throw new Error(`WHC_PASSKEYS must be 'required', 'optional' or unset, not '${v}'`);
 }
 
 function hostedConfig(env: NodeJS.ProcessEnv, mode: Config['deploymentMode']): HostedConfig {

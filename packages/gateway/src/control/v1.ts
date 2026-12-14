@@ -48,6 +48,8 @@ export function accountPage(opts: {
 	saved?: string;
 	error?: string;
 	stepup: string;
+	/** Where passkeys are optional on this gateway, what that weakens. */
+	passkeysNote?: Html | '';
 }): Html {
 	const handle = [opts.login && `@${opts.login}`, opts.email].filter(Boolean).join(' · ');
 	return html`${opts.fleets ? html`<a class="v2-back" href="/fleets">${icon('back', 14)} Fleets</a>` : ''}
@@ -68,7 +70,8 @@ export function accountPage(opts: {
 		</section>
 		<section class="card">
 			<h2>Passkeys</h2>
-			<p class="small muted">Opening your computer from here asks for one of these.</p>
+			${opts.passkeysNote ?? ''}
+			<p class="small muted">${opts.passkeysNote ? 'Opening your computer from here asks for one of these, or for signing in again.' : 'Opening your computer from here asks for one of these.'}</p>
 			<ul class="list">${opts.passkeys.map((p) => html`<li><div><strong>${p.name}</strong><span class="small muted"> · added ${ago(p.created_at)} · last used ${ago(p.last_used_at)}</span></div></li>`)}</ul>
 			<div class="actions">
 				<form method="post" action="/account/passkeys/new" data-stepup-form="${opts.stepup}"><input type="hidden" name="stepup" value=""><button>Add a passkey</button></form>
@@ -741,7 +744,7 @@ export function handoffPage(opts: {
 					<input type="hidden" name="once" value="${opts.once}">
 					${Object.entries(h.fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
 					<input type="hidden" name="stepup" value="">
-					<p class="small muted">${opts.stepup ? 'You confirm with your passkey.' : 'You confirmed with your passkey a moment ago.'}</p>
+					<p class="small muted">${opts.stepup ? 'You confirm with your passkey.' : 'You’re asked to confirm it is you only if you haven’t in the last 15 minutes.'}</p>
 					<div class="actions"><button class="${h.danger ? 'danger' : 'primary'}" data-handoff-confirm>${h.button}</button><a class="button ghost" href="${opts.cancel}" data-handoff-cancel>Cancel</a></div>
 				</form>`
 			: html`<div class="actions"><a class="button" href="${opts.cancel}" data-handoff-cancel>${backLabel}</a></div>`}

@@ -251,6 +251,8 @@
 	// recovery) passkey. data-invite is where its options and verify live.
 	for (const form of document.querySelectorAll('form[data-invite]')) {
 		form.addEventListener('submit', async (e) => {
+			// Continue without a passkey (where passkeys are optional) is a plain post.
+			if (e.submitter && e.submitter.hasAttribute('data-no-passkey')) return;
 			e.preventDefault();
 			const at = form.dataset.invite;
 			const data = Object.fromEntries(new FormData(form));
@@ -327,9 +329,9 @@
 			const btn = form.querySelector('button');
 			busy(btn, true);
 			try {
-				const { ceremonyId, options } = await post('/pair/key/options', {});
-				const response = await get(options);
-				const made = await post('/pair/key/verify', { ceremonyId, response });
+				// Where passkeys are optional, someone with none gets the key at once, made with their recent sign-in.
+				const started = await post('/pair/key/options', {});
+				const made = started.key ? started : await post('/pair/key/verify', { ceremonyId: started.ceremonyId, response: await get(started.options) });
 				root.querySelector('[data-key-value]').value = made.key;
 				root.querySelector('[data-key-cancel]').action = `/pair/key/${made.id}/cancel`;
 				show('shown');

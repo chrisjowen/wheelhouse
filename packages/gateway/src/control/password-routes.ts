@@ -34,6 +34,8 @@ export interface PasswordKit<C> {
 	stepup(c: C, body: Record<string, unknown>, what: string): Promise<boolean>;
 	/** Adds a confirmed email to the signed-in user's account; false when another account has it first. */
 	addEmail(c: C, identity: PasswordIdentity): Promise<boolean>;
+	/** Passkeys are optional on this gateway (WHC_PASSKEYS=optional): an account needn't make one. */
+	passkeysOptional: boolean;
 }
 
 /** How long a link to confirm an address, and one to set a new password, works. */
@@ -138,7 +140,7 @@ export class PasswordRoutes<C extends PasswordCtx> {
 			'Create an account',
 			html`<section class="card">
 				<h1>Create an account with <em>email</em></h1>
-				<p>Choose a password of at least ${PASSWORD_MIN} characters. We'll email you a link to confirm the address; then you choose your name and make a passkey, which confirms what you do to a machine.</p>
+				<p>Choose a password of at least ${PASSWORD_MIN} characters. We'll email you a link to confirm the address; then you choose your name and${this.kit.passkeysOptional ? ', if you want one,' : ''} make a passkey, which confirms what you do to a machine.</p>
 				${o.error ? html`<p class="error" data-error-shown>${o.error}</p>` : ''}
 				<form method="post" action="/auth/password/new" data-password-new>
 					<input type="hidden" name="next" value="${next}">

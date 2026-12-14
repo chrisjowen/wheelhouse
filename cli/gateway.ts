@@ -25,14 +25,17 @@ import { defaultConfigDir } from '../src/lib/server/plugins/config';
  *
  * Its settings are the captain's, in gateway.yaml in the Wheelhouse config
  * directory (CONFIG_FILE; `start` writes a commented default the first time):
- * its port, and its store (SQLite by default, an existing Postgres whose URL
- * comes from the environment, never the file, or PGlite). What it keeps lives
+ * its port, its store (SQLite by default, an existing Postgres whose URL
+ * comes from the environment, never the file, or PGlite), and whether passkeys
+ * are required (the default) or optional. What it keeps lives
  * in one directory (~/.wheelhouse/gateway, or $WHEELHOUSE_GATEWAY_DIR):
  * gateway.pid, gateway.log and the store's data.
  */
 
 export const STORES = ['sqlite', 'postgres', 'pglite'] as const;
 export type Store = (typeof STORES)[number];
+export const PASSKEYS = ['required', 'optional'] as const;
+export type Passkeys = (typeof PASSKEYS)[number];
 
 export const DEFAULT_PORT = 8787;
 export const CONFIG_FILE = 'gateway.yaml';
@@ -44,6 +47,7 @@ const STOP_MS = 10_000;
 export interface GatewaySettings {
 	port: number;
 	store: { kind: Store; urlEnv: string };
+	auth: { passkeys: Passkeys };
 }
 
 /** The gateway.yaml `start` writes the first time: every setting, at its default, with what it does. */
@@ -62,6 +66,16 @@ store:
   # pglite:   Postgres in-process, only once you install @electric-sql/pglite yourself.
   kind: sqlite
   # urlEnv: DATABASE_URL
+
+# How people confirm what they do to a machine: approving a computer, opening remote access,
+# launching a machine and the rest.
+auth:
+  # required: a passkey confirms each, from the first account on.
+  # optional: signing in within the last 15 minutes (email and password, or a mailed link)
+  #           confirms each too, and an account can be made without a passkey. Weaker: a stolen
+  #           sign-in session can approve computers and remote access. Passkeys still work when
+  #           someone has one, and a machine paired with one still checks every session itself.
+  passkeys: required
 `;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -86,7 +100,12 @@ export function parseGatewaySettings(text: string): GatewaySettings {
 	const urlEnv = store.urlEnv ?? 'DATABASE_URL';
 	if (typeof urlEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(urlEnv))
 		throw new Error('store.urlEnv must be an environment variable name');
-	return { port, store: { kind: kind as Store, urlEnv } };
+	const auth = doc.auth ?? {};
+	if (!isRecord(auth)) throw new Error('auth must be a mapping, with passkeys');
+	const passkeys = auth.passkeys ?? 'required';
+	if (typeof passkeys !== 'string' || !(PASSKEYS as readonly string[]).includes(passkeys))
+		throw new Error(`auth.passkeys must be one of ${PASSKEYS.join(', ')}`);
+	return { port, store: { kind: kind as Store, urlEnv }, auth: { passkeys: passkeys as Passkeys } };
 }
 
 export const originFor = (port: number) => `http://cloud.localhost:${port}`;
@@ -94,8 +113,8 @@ export const originFor = (port: number) => `http://cloud.localhost:${port}`;
 /**
  * The gateway's environment (packages/gateway/src/config.ts) for these settings:
  * self-hosted on loopback, email sign-in with its mail on the outbox page,
- * accounts by invite only, a first admin invite while it has no one, and the
- * store. Undefined values are removed from the environment it inherits, so a
+ * accounts by invite only, a first admin invite while it has no one, the
+ * store, and whether passkeys are required. Undefined values are removed from the environment it inherits, so a
  * DATABASE_URL of the captain's own never picks its store.
  */
 export function gatewayEnv(
@@ -127,6 +146,7 @@ export function gatewayEnv(
 		WHC_MAIL: 'log',
 		WHC_SIGNUP: 'invite',
 		WHC_DEV_INVITE: '1',
+		WHC_PASSKEYS: s.auth.passkeys,
 		...store
 	};
 }
@@ -352,6 +372,10 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 				return;
 			}
 			deps.log(`The gateway is running at ${url} (pid ${pid}), its store ${store}.`);
+			if (settings.auth.passkeys === 'optional')
+				deps.log(
+					'Passkeys are optional (auth.passkeys): signing in within the last 15 minutes approves computers and remote access too, so a stolen sign-in session can as well.'
+				);
 			// The invite comes a moment after the listener: give it that moment.
 			let invite: string | null = null;
 			for (let i = 0; i < 20 && !(invite = inviteIn(await readLog(), logFrom)); i++)
@@ -399,7 +423,7 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 			const ok = await healthy(r.url);
 			deps.log(`The gateway is running at ${r.url} (pid ${r.pid}, since ${r.startedAt}).`);
 			deps.log(
-				`Health: ${ok ? 'ok' : 'not answering'}. Store: ${settings?.store.kind ?? 'unknown'}.`
+				`Health: ${ok ? 'ok' : 'not answering'}. Store: ${settings?.store.kind ?? 'unknown'}. Passkeys: ${settings?.auth.passkeys ?? 'unknown'}.`
 			);
 			deps.log(`Files: ${dir()} (log: ${files().log}).`);
 			if (!ok) process.exitCode = 1;
