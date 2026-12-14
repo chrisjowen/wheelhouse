@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,7 +16,8 @@ import { resolveLocalhostNames } from '../src/lib/server/localhost-names';
 import {
 	DEFAULT_CONFIG,
 	gatewayCommand,
-	gatewayFile,
+	gatewayEnv,
+	inviteIn,
 	parseGatewaySettings,
 	type GatewayCliDeps
 } from './gateway';
@@ -20,12 +28,12 @@ let dir: string;
 let out: string[];
 let health: Server;
 let port: number;
-let launched: { args: string[]; env: NodeJS.ProcessEnv }[];
+let launched: { env: NodeJS.ProcessEnv }[];
 
 beforeEach(async () => {
 	resolveLocalhostNames();
 	dir = mkdtempSync(path.join(tmpdir(), 'wh-gateway-cli-'));
-	writeFileSync(path.join(dir, 'cli.js'), '');
+	writeFileSync(path.join(dir, 'main.js'), '');
 	out = [];
 	launched = [];
 	health = createServer((req, res) => res.writeHead(req.url === '/healthz' ? 200 : 404).end('ok'));
@@ -39,6 +47,7 @@ afterEach(async () => {
 });
 
 const configDir = () => path.join(dir, 'config');
+const gwDir = () => path.join(dir, 'gw');
 const settings = () => new CloudSettings(cloudDir(configDir()));
 /** gateway.yaml, as the captain would write it. */
 const configure = (text: string) => {
@@ -48,12 +57,13 @@ const configure = (text: string) => {
 
 async function run(args: string[], over: Partial<GatewayCliDeps> = {}) {
 	const cmd = gatewayCommand({
-		env: { WHEELHOUSE_GATEWAY_DIR: path.join(dir, 'gw') },
-		keychain: null,
+		env: { WHEELHOUSE_GATEWAY_DIR: gwDir(), DATABASE_URL: 'postgres://mine@db/x' },
 		settings,
-		entry: path.join(dir, 'cli.js'),
-		launch: (_entry, a, env) => {
-			launched.push({ args: a, env });
+		entry: path.join(dir, 'main.js'),
+		launch: (_entry, env, log) => {
+			launched.push({ env });
+			// What the gateway prints on its first start, with no one yet.
+			appendFileSync(log, `dev admin invite: ${env.WHC_PUBLIC_URL}/invite/tok${launched.length}\n`);
 			return 424242;
 		},
 		alive: (pid) => pid === 424242,
@@ -89,71 +99,82 @@ describe('gateway.yaml', () => {
 	});
 });
 
-describe('gatewayFile', () => {
-	it('runs loopback only at cloud.localhost, one local owner, the store chosen', () => {
-		const f = gatewayFile({
-			settings: { port: 8787, store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' } },
-			username: 'ada'
-		});
-		expect(f).toMatchObject({
-			version: 1,
-			publicUrl: 'http://cloud.localhost:8787',
-			relayDomain: 'cloud.localhost',
-			listen: { host: '127.0.0.1', port: 8787 },
-			storage: { kind: 'sqlite' },
-			modules: ['remote-access'],
-			auth: { provider: 'local', username: 'ada', passwordEnv: 'WHC_LOCAL_PASSWORD' }
-		});
+describe('gatewayEnv', () => {
+	const env = { DATABASE_URL: 'postgres://mine@db/x', GATEWAY_DB: 'postgres://gw@db/gw' };
+
+	it('runs self-hosted on loopback at cloud.localhost, email sign-in by invite, mail kept local', () => {
 		expect(
-			gatewayFile({
-				settings: { port: 1, store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' } },
-				username: 'a'
-			}).storage
-		).toEqual({ kind: 'postgres', databaseUrlEnv: 'GATEWAY_DB' });
+			gatewayEnv({ port: 8787, store: { kind: 'pglite', urlEnv: 'DATABASE_URL' } }, '/gw', env)
+		).toEqual({
+			WHC_DEPLOYMENT_MODE: 'self-hosted',
+			WHC_PUBLIC_URL: 'http://cloud.localhost:8787',
+			WHC_RELAY_DOMAIN: 'cloud.localhost',
+			PORT: '8787',
+			WHC_LISTEN_HOST: '127.0.0.1',
+			WHC_PASSWORD_SIGNIN: '1',
+			WHC_MAIL: 'log',
+			WHC_SIGNUP: 'invite',
+			WHC_DEV_INVITE: '1',
+			// The captain's own DATABASE_URL never picks the store.
+			DATABASE_URL: undefined,
+			WHC_PGLITE_DIR: '/gw/data/pglite'
+		});
+	});
+
+	it('gives postgres the URL from the variable gateway.yaml names', () => {
+		const e = gatewayEnv(
+			{ port: 1, store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' } },
+			'/gw',
+			env
+		);
+		expect(e.DATABASE_URL).toBe('postgres://gw@db/gw');
+		expect(e.WHC_PGLITE_DIR).toBeUndefined();
 	});
 });
 
 describe('wheelhouse gateway start', () => {
 	it('writes gateway.yaml the first time, at its defaults', async () => {
-		// Its default port is 8787, where nothing need answer here: a stand-in says it is up.
-		await run(['start'], { fetch: async () => new Response('ok') });
+		await run(['start']);
 		expect(readFileSync(path.join(configDir(), 'gateway.yaml'), 'utf8')).toBe(DEFAULT_CONFIG);
 		expect(out.join('\n')).toContain('gateway.yaml');
 	});
 
-	it('writes the config without the password, passes it in the environment, and saves the gateway', async () => {
+	it('starts it as gateway.yaml says, prints the first admin invite, and saves the gateway', async () => {
 		configure(`port: ${port}\nstore:\n  kind: pglite\n`);
 		await run(['start']);
 		expect(process.exitCode).toBeUndefined();
-		const gw = path.join(dir, 'gw');
-		const config = readFileSync(path.join(gw, 'gateway.json'), 'utf8');
-		const password = readFileSync(path.join(gw, 'owner-password'), 'utf8').trim();
-		expect(password.length).toBeGreaterThanOrEqual(12);
-		expect(config).not.toContain(password);
-		expect(statSync(path.join(gw, 'owner-password')).mode & 0o077).toBe(0);
 		expect(launched).toHaveLength(1);
-		expect(launched[0]!.args).toEqual(['start', '--config', path.join(gw, 'gateway.json')]);
-		expect(launched[0]!.env.WHC_LOCAL_PASSWORD).toBe(password);
+		expect(launched[0]!.env.WHC_PUBLIC_URL).toBe(`http://cloud.localhost:${port}`);
+		expect(launched[0]!.env.WHC_PGLITE_DIR).toBe(path.join(gwDir(), 'data', 'pglite'));
+		expect(launched[0]!.env.DATABASE_URL).toBeUndefined();
+		const said = out.join('\n');
+		expect(said).toContain(`running at http://cloud.localhost:${port}`);
+		expect(said).toContain(`http://cloud.localhost:${port}/invite/tok1`);
+		expect(said).toContain('/dev/mail');
 		const { settings: s } = await settings().read();
 		expect(s.gateways.find((g) => g.name === 'This computer')?.gateway).toBe(
 			`http://cloud.localhost:${port}`
 		);
-		expect(out.join('\n')).toContain(`running at http://cloud.localhost:${port}`);
 
-		// Again: it is running, so nothing new starts; the password stays the same.
+		// Again: it is running, so nothing new starts.
 		await run(['start']);
 		expect(launched).toHaveLength(1);
 		expect(out.at(-1)).toContain('already running');
-		await run(['password']);
-		expect(out.at(-1)).toBe(password);
 	});
 
 	it('--use switches this Wheelhouse to it', async () => {
-		configure(`port: ${port}\n`);
+		configure(`port: ${port}\nstore:\n  kind: pglite\n`);
 		await run(['start', '--use']);
 		const { settings: s } = await settings().read();
 		expect(s.gateway).toBe(`http://cloud.localhost:${port}`);
 		expect(s.profileName).toBe('This computer');
+	});
+
+	it('passes postgres its URL through the environment only', async () => {
+		configure(`port: ${port}\nstore:\n  kind: postgres\n  urlEnv: GATEWAY_DB\n`);
+		const url = 'postgres://gw:secret@127.0.0.1:5432/gw';
+		await run(['start'], { env: { WHEELHOUSE_GATEWAY_DIR: gwDir(), GATEWAY_DB: url } });
+		expect(launched[0]!.env.DATABASE_URL).toBe(url);
 	});
 
 	it('refuses postgres without its URL in the environment, and settings it cannot use', async () => {
@@ -167,20 +188,18 @@ describe('wheelhouse gateway start', () => {
 		expect(launched).toHaveLength(0);
 	});
 
-	it('passes postgres its URL through the environment only', async () => {
-		configure(`port: ${port}\nstore:\n  kind: postgres\n  urlEnv: GATEWAY_DB\n`);
-		const url = 'postgres://gw:secret@127.0.0.1:5432/gw';
-		await run(['start'], {
-			env: { WHEELHOUSE_GATEWAY_DIR: path.join(dir, 'gw'), GATEWAY_DB: url }
-		});
-		expect(launched[0]!.env.GATEWAY_DB).toBe(url);
-		expect(readFileSync(path.join(dir, 'gw', 'gateway.json'), 'utf8')).not.toContain('secret');
-	});
-
 	it('says why when the gateway is not built', async () => {
 		await run(['start'], { entry: path.join(dir, 'missing.js') });
 		expect(process.exitCode).toBe(1);
 		expect(out.join('\n')).toContain('not built');
+	});
+});
+
+describe('inviteIn', () => {
+	it('finds the last invite printed after an offset', () => {
+		const log = 'dev admin invite: http://a/invite/1\nlater\ndev admin invite: http://a/invite/2\n';
+		expect(inviteIn(log)).toBe('http://a/invite/2');
+		expect(inviteIn(log, log.length)).toBeNull();
 	});
 });
 

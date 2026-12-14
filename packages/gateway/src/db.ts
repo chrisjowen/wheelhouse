@@ -1229,7 +1229,14 @@ export async function openPostgres(url: string): Promise<Db> {
 }
 
 export async function openPglite(dataDir?: string): Promise<Db> {
-	const { PGlite } = await import('@electric-sql/pglite');
+	let PGlite: typeof import('@electric-sql/pglite').PGlite;
+	try {
+		({ PGlite } = await import('@electric-sql/pglite'));
+	} catch (err) {
+		// Wheelhouse does not install PGlite (it is about 26 MB): whoever picks it installs it beside it.
+		if ((err as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw err;
+		throw new Error('the PGlite store needs @electric-sql/pglite, which is not installed: npm install -g @electric-sql/pglite');
+	}
 	// PGlite creates only the last path segment, so a nested data directory needs its parents.
 	if (dataDir && !dataDir.includes('://')) await mkdir(path.dirname(dataDir), { recursive: true });
 	const pg = new PGlite(dataDir, { parsers: { [INT8]: (v: string) => Number(v) } });

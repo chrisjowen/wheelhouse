@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, openSync, closeSync } from 'node:fs';
+import { closeSync, existsSync, openSync } from 'node:fs';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, userInfo } from 'node:os';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, InvalidArgumentError } from 'commander';
@@ -10,29 +9,26 @@ import { parse } from 'yaml';
 import { addGateway, switchGateway } from '../src/lib/server/cloud/gateways';
 import { cloudKeychain } from '../src/lib/server/cloud/local';
 import { cloudDir, CloudSettings } from '../src/lib/server/cloud/settings';
-import { macKeychain, type Keychain } from '../src/lib/server/keychain';
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
 
 /**
  * `wheelhouse gateway …`: run a Wheelhouse gateway on this computer, the same
  * gateway Fleetyard runs (packages/gateway), for trying remote access and
  * fleets without an account anywhere. `start` runs it in the background on
- * http://cloud.localhost:<port> (relay hosts are <label>.cloud.localhost, which
- * browsers resolve to this computer themselves), with one local owner who
- * signs in with a password and then a passkey, and saves it on Fleet → Remotes
- * as "This computer". `status`, `stop` and `logs` look after the one it
- * started; `password` shows the owner's password.
+ * http://cloud.localhost:<port>, listening on 127.0.0.1 only (machines open at
+ * <label>.cloud.localhost, which browsers resolve to this computer
+ * themselves), and saves it on Fleet → Remotes as "This computer". People sign
+ * in with an email and a password, then a passkey; mail is not sent but shown
+ * on the gateway's own outbox page (/dev/mail). The first account comes from
+ * an admin invite `start` prints. `status`, `stop` and `logs` look after the
+ * process `start` ran.
  *
- * What it runs with is the captain's to set, in gateway.yaml in the Wheelhouse
- * config directory (CONFIG_FILE; `start` writes a commented default the first
- * time): its port, and its store (SQLite by default, an existing Postgres
- * whose URL comes from the environment, or PGlite). What it keeps lives in
- * one directory (~/.wheelhouse/gateway, or $WHEELHOUSE_GATEWAY_DIR):
- * gateway.json (the gateway's own config, made from gateway.yaml, no secrets
- * in it), gateway.pid, gateway.log and the store's data. The owner's
- * password is kept in the Keychain on a Mac (service `wheelhouse-gateway`, one
- * account per directory), elsewhere in a file only you can read, and reaches
- * the gateway only through its environment.
+ * Its settings are the captain's, in gateway.yaml in the Wheelhouse config
+ * directory (CONFIG_FILE; `start` writes a commented default the first time):
+ * its port, and its store (SQLite by default, an existing Postgres whose URL
+ * comes from the environment, never the file, or PGlite). What it keeps lives
+ * in one directory (~/.wheelhouse/gateway, or $WHEELHOUSE_GATEWAY_DIR):
+ * gateway.pid, gateway.log and the store's data.
  */
 
 export const STORES = ['sqlite', 'postgres', 'pglite'] as const;
@@ -41,45 +37,8 @@ export type Store = (typeof STORES)[number];
 export const DEFAULT_PORT = 8787;
 export const CONFIG_FILE = 'gateway.yaml';
 export const GATEWAY_NAME = 'This computer';
-export const KEYCHAIN_SERVICE = 'wheelhouse-gateway';
-const PASSWORD_ENV = 'WHC_LOCAL_PASSWORD';
-const PASSWORD_FILE = 'owner-password';
-const READY_MS = 30_000;
+const READY_MS = 60_000;
 const STOP_MS = 10_000;
-
-/** The gateway's config file, as `wheelhouse-gateway start --config` reads it (packages/gateway/src/gateway/cli.ts). */
-export interface GatewayFile {
-	version: 1;
-	publicUrl: string;
-	relayDomain: string;
-	listen: { host: string; port: number };
-	storage: { kind: Store; directory?: string; databaseUrlEnv?: string };
-	modules: string[];
-	auth: { provider: 'local'; username: string; passwordEnv: string };
-}
-
-interface PidRecord {
-	pid: number;
-	url: string;
-	entry: string;
-	startedAt: string;
-}
-
-export interface GatewayCliDeps {
-	env: NodeJS.ProcessEnv;
-	/** Where the owner's password is kept, or null for a file in the gateway's directory. */
-	keychain: Keychain | null;
-	/** The cloud settings Fleet → Remotes reads in a config directory, for saving the gateway there. */
-	settings: (configDir: string) => CloudSettings;
-	/** The built gateway's command-line entry point. */
-	entry: string;
-	/** Starts the gateway detached, its output appended to `log`; returns its pid. */
-	launch: (entry: string, args: string[], env: NodeJS.ProcessEnv, log: string) => number;
-	alive: (pid: number) => boolean;
-	fetch: typeof fetch;
-	log: (line: string) => void;
-	error: (line: string) => void;
-}
 
 /** What gateway.yaml says. */
 export interface GatewaySettings {
@@ -130,6 +89,65 @@ export function parseGatewaySettings(text: string): GatewaySettings {
 	return { port, store: { kind: kind as Store, urlEnv } };
 }
 
+export const originFor = (port: number) => `http://cloud.localhost:${port}`;
+
+/**
+ * The gateway's environment (packages/gateway/src/config.ts) for these settings:
+ * self-hosted on loopback, email sign-in with its mail on the outbox page,
+ * accounts by invite only, a first admin invite while it has no one, and the
+ * store. Undefined values are removed from the environment it inherits, so a
+ * DATABASE_URL of the captain's own never picks its store.
+ */
+export function gatewayEnv(
+	s: GatewaySettings,
+	dir: string,
+	env: NodeJS.ProcessEnv
+): Record<string, string | undefined> {
+	const store: Record<string, string | undefined> =
+		s.store.kind === 'postgres'
+			? { DATABASE_URL: env[s.store.urlEnv], WHC_PGLITE_DIR: undefined }
+			: s.store.kind === 'pglite'
+				? { DATABASE_URL: undefined, WHC_PGLITE_DIR: path.join(dir, 'data', 'pglite') }
+				: {
+						DATABASE_URL: undefined,
+						WHC_PGLITE_DIR: undefined,
+						WHC_SQLITE_FILE: path.join(dir, 'data', 'gateway.sqlite')
+					};
+	return {
+		WHC_DEPLOYMENT_MODE: 'self-hosted',
+		WHC_PUBLIC_URL: originFor(s.port),
+		WHC_RELAY_DOMAIN: 'cloud.localhost',
+		PORT: String(s.port),
+		WHC_LISTEN_HOST: '127.0.0.1',
+		WHC_PASSWORD_SIGNIN: '1',
+		WHC_MAIL: 'log',
+		WHC_SIGNUP: 'invite',
+		WHC_DEV_INVITE: '1',
+		...store
+	};
+}
+
+interface PidRecord {
+	pid: number;
+	url: string;
+	entry: string;
+	startedAt: string;
+}
+
+export interface GatewayCliDeps {
+	env: NodeJS.ProcessEnv;
+	/** The cloud settings Fleet → Remotes reads in a config directory, for saving the gateway there. */
+	settings: (configDir: string) => CloudSettings;
+	/** The built gateway's entry point. */
+	entry: string;
+	/** Starts the gateway detached, its output appended to `log`; returns its pid. */
+	launch: (entry: string, env: NodeJS.ProcessEnv, log: string) => number;
+	alive: (pid: number) => boolean;
+	fetch: typeof fetch;
+	log: (line: string) => void;
+	error: (line: string) => void;
+}
+
 /** The gateway's directory. */
 export const gatewayDir = (env: NodeJS.ProcessEnv) =>
 	env.WHEELHOUSE_GATEWAY_DIR
@@ -144,32 +162,8 @@ export const defaultEntry = () =>
 		'packages',
 		'gateway',
 		'dist',
-		'gateway',
-		'cli.js'
+		'main.js'
 	);
-
-export const originFor = (port: number) => `http://cloud.localhost:${port}`;
-
-/** The config `start` writes: loopback only, one local owner, remote access, the chosen store. */
-export function gatewayFile(opts: { settings: GatewaySettings; username: string }): GatewayFile {
-	const { port, store } = opts.settings;
-	const storage: GatewayFile['storage'] =
-		store.kind === 'postgres'
-			? { kind: 'postgres', databaseUrlEnv: store.urlEnv }
-			: {
-					kind: store.kind,
-					directory: store.kind === 'sqlite' ? 'data/gateway.sqlite' : 'data/pglite'
-				};
-	return {
-		version: 1,
-		publicUrl: originFor(port),
-		relayDomain: 'cloud.localhost',
-		listen: { host: '127.0.0.1', port },
-		storage,
-		modules: ['remote-access'],
-		auth: { provider: 'local', username: opts.username, passwordEnv: PASSWORD_ENV }
-	};
-}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -182,15 +176,10 @@ function processAlive(pid: number): boolean {
 	}
 }
 
-function launchDetached(
-	entry: string,
-	args: string[],
-	env: NodeJS.ProcessEnv,
-	log: string
-): number {
+function launchDetached(entry: string, env: NodeJS.ProcessEnv, log: string): number {
 	const fd = openSync(log, 'a', 0o600);
 	try {
-		const child = spawn(process.execPath, [entry, ...args], {
+		const child = spawn(process.execPath, [entry], {
 			cwd: path.dirname(log),
 			env,
 			detached: true,
@@ -204,10 +193,15 @@ function launchDetached(
 	}
 }
 
+/** The last first-admin invite the gateway printed in `log` since `from` (a byte offset). */
+export function inviteIn(log: string, from = 0): string | null {
+	const found = [...log.slice(from).matchAll(/dev admin invite: (\S+)/g)];
+	return found.at(-1)?.[1] ?? null;
+}
+
 export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 	const deps: GatewayCliDeps = {
 		env: process.env,
-		keychain: process.platform === 'darwin' ? macKeychain(KEYCHAIN_SERVICE) : null,
 		settings: (configDir) => new CloudSettings(cloudDir(configDir), cloudKeychain()),
 		entry: defaultEntry(),
 		launch: launchDetached,
@@ -219,13 +213,9 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 	};
 	const dir = () => gatewayDir(deps.env);
 	const files = () => ({
-		config: path.join(dir(), 'gateway.json'),
 		pid: path.join(dir(), 'gateway.pid'),
-		log: path.join(dir(), 'gateway.log'),
-		password: path.join(dir(), PASSWORD_FILE)
+		log: path.join(dir(), 'gateway.log')
 	});
-	/** The Keychain account of this directory's owner (security's line mode takes no spaces). */
-	const account = () => `owner-${createHash('sha256').update(dir()).digest('hex').slice(0, 16)}`;
 	const configDir = (c: Command) => {
 		const d = c.optsWithGlobals().configDir as string | undefined;
 		return d ? path.resolve(d) : defaultConfigDir(deps.env);
@@ -261,51 +251,49 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 		}
 	};
 
-	/** The owner's password, made once and kept (never in the config file). */
-	const password = async (create: boolean): Promise<string | null> => {
-		if (deps.keychain) {
-			const kept = await deps.keychain.get(account());
-			if (kept || !create) return kept;
-			const made = randomBytes(18).toString('base64url');
-			await deps.keychain.set(account(), made);
-			return made;
-		}
-		const file = files().password;
+	const readLog = async () => {
 		try {
-			return (await readFile(file, 'utf8')).trim();
+			return await readFile(files().log, 'utf8');
 		} catch {
-			if (!create) return null;
+			return '';
 		}
-		const made = randomBytes(18).toString('base64url');
-		await writeFile(file, `${made}\n`, { mode: 0o600 });
-		return made;
 	};
+	const tail = async (lines: number) => (await readLog()).trimEnd().split('\n').slice(-lines);
 
-	const tail = async (lines: number) => {
+	/** gateway.yaml, written at its defaults the first time; null (with why) when it cannot be used. */
+	const readSettings = async (c: Command, write: boolean): Promise<GatewaySettings | null> => {
+		const file = path.join(configDir(c), CONFIG_FILE);
+		if (write && !existsSync(file)) {
+			await mkdir(path.dirname(file), { recursive: true });
+			await writeFile(file, DEFAULT_CONFIG, { mode: 0o600, flag: 'wx' }).catch(() => {});
+			deps.log(`Wrote its settings, at their defaults, to ${file}.`);
+		}
 		try {
-			return (await readFile(files().log, 'utf8')).trimEnd().split('\n').slice(-lines);
-		} catch {
-			return [];
+			return parseGatewaySettings(await readFile(file, 'utf8'));
+		} catch (e) {
+			if (!write && (e as NodeJS.ErrnoException).code === 'ENOENT') return parseGatewaySettings('');
+			fail(`${file}: ${(e as Error).message}.`);
+			return null;
 		}
 	};
 
 	const cmd = new Command('gateway')
 		.description(
-			'Run a Wheelhouse gateway on this computer (sign-in, pairing and the relay Fleetyard runs), for remote access and fleets without an account anywhere.'
+			'Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and fleets, as Fleetyard runs them), with no account anywhere.'
 		)
 		.option(
 			'--config-dir <dir>',
-			'the Wheelhouse config directory, where Fleet → Remotes keeps its gateways (default: $WHEELHOUSE_CONFIG_DIR, else $XDG_CONFIG_HOME/wheelhouse, else ~/.config/wheelhouse)'
+			`the Wheelhouse config directory, where ${CONFIG_FILE} and Fleet → Remotes' gateways are (default: $WHEELHOUSE_CONFIG_DIR, else $XDG_CONFIG_HOME/wheelhouse, else ~/.config/wheelhouse)`
 		);
 
 	cmd
 		.command('start')
 		.description(
-			`Start the gateway in the background on ${originFor(DEFAULT_PORT)} and save it on Fleet → Remotes as "${GATEWAY_NAME}".`
+			`Start the gateway in the background, as ${CONFIG_FILE} sets it (on ${originFor(DEFAULT_PORT)} by default), and save it on Fleet → Remotes as "${GATEWAY_NAME}".`
 		)
 		.option(
 			'--use',
-			`also switch this Wheelhouse to it (Fleet → Remotes) instead of only saving it`
+			'also switch this Wheelhouse to it (Fleet → Remotes) instead of only saving it'
 		)
 		.action(async (opts: { use?: boolean }, c: Command) => {
 			const f = files();
@@ -320,51 +308,31 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 				);
 				return;
 			}
-			await mkdir(dir(), { recursive: true, mode: 0o700 });
-			await chmod(dir(), 0o700);
-			const yamlFile = path.join(configDir(c), CONFIG_FILE);
-			if (!existsSync(yamlFile)) {
-				await mkdir(path.dirname(yamlFile), { recursive: true });
-				await writeFile(yamlFile, DEFAULT_CONFIG, { mode: 0o600, flag: 'wx' }).catch(() => {});
-				deps.log(`Wrote its settings, at their defaults, to ${yamlFile}.`);
-			}
-			let settings: GatewaySettings;
-			try {
-				settings = parseGatewaySettings(await readFile(yamlFile, 'utf8'));
-			} catch (e) {
-				fail(`${yamlFile}: ${(e as Error).message}.`);
+			const settings = await readSettings(c, true);
+			if (!settings) return;
+			const store = settings.store.kind;
+			if (store === 'sqlite') {
+				fail(
+					`the SQLite store is not in this version yet. In ${path.join(configDir(c), CONFIG_FILE)}, set store.kind to postgres (an existing database) or pglite (once you install @electric-sql/pglite).`
+				);
 				return;
 			}
-			const store = settings.store.kind;
 			if (store === 'postgres' && !deps.env[settings.store.urlEnv]) {
 				fail(
 					`the store is postgres, which reads its connection URL from $${settings.store.urlEnv}; it is not set.`
 				);
 				return;
 			}
-			let before: Partial<GatewayFile> = {};
-			try {
-				before = JSON.parse(await readFile(f.config, 'utf8')) as GatewayFile;
-			} catch {
-				// First start.
+			await mkdir(dir(), { recursive: true, mode: 0o700 });
+			await chmod(dir(), 0o700);
+			const env: NodeJS.ProcessEnv = { ...deps.env };
+			for (const [k, v] of Object.entries(gatewayEnv(settings, dir(), deps.env))) {
+				if (v === undefined) delete env[k];
+				else env[k] = v;
 			}
-			const username = before.auth?.username ?? (userInfo().username || 'owner');
-			const file = gatewayFile({ settings, username });
-			await writeFile(f.config, `${JSON.stringify(file, null, '\t')}\n`, { mode: 0o600 });
-			let secret: string;
-			try {
-				secret = (await password(true))!;
-			} catch (e) {
-				fail(`could not keep the owner's password: ${(e as Error).message}`);
-				return;
-			}
-			const url = file.publicUrl;
-			const pid = deps.launch(
-				deps.entry,
-				['start', '--config', f.config],
-				{ ...deps.env, [PASSWORD_ENV]: secret },
-				f.log
-			);
+			const url = originFor(settings.port);
+			const logFrom = (await readLog()).length;
+			const pid = deps.launch(deps.entry, env, f.log);
 			const record: PidRecord = {
 				pid,
 				url,
@@ -385,10 +353,19 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 				await rm(f.pid, { force: true });
 				return;
 			}
-			deps.log(`The gateway is running at ${url} (pid ${pid}), keeping its data in ${store}.`);
-			deps.log(
-				`Sign in at ${url}/auth/local as ${username}; \`wheelhouse gateway password\` shows the password.`
-			);
+			deps.log(`The gateway is running at ${url} (pid ${pid}), its store ${store}.`);
+			// The invite comes a moment after the listener: give it that moment.
+			let invite: string | null = null;
+			for (let i = 0; i < 20 && !(invite = inviteIn(await readLog(), logFrom)); i++)
+				await sleep(100);
+			if (invite) {
+				deps.log(`Make the first account, its admin, with this invite: ${invite}`);
+				deps.log(
+					`It asks for an email and a password; the confirmation mail is not sent but shown at ${url}/dev/mail.`
+				);
+			} else {
+				deps.log(`Sign in at ${url}. Mail it would send is shown at ${url}/dev/mail.`);
+			}
 			const cloud = deps.settings(configDir(c));
 			const saved = await addGateway(cloud, { name: GATEWAY_NAME, gateway: url });
 			if (!saved.ok && saved.status !== 409) {
@@ -414,21 +391,18 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 	cmd
 		.command('status')
 		.description('Whether the gateway `start` ran is up, and where its files are.')
-		.action(async () => {
+		.action(async (_opts: unknown, c: Command) => {
 			const r = await running();
 			if (!r) {
 				deps.log(`The gateway is not running. Its files are in ${dir()}.`);
 				return;
 			}
-			let store = 'unknown';
-			try {
-				store = (JSON.parse(await readFile(files().config, 'utf8')) as GatewayFile).storage.kind;
-			} catch {
-				// Reported as unknown.
-			}
+			const settings = await readSettings(c, false);
 			const ok = await healthy(r.url);
 			deps.log(`The gateway is running at ${r.url} (pid ${r.pid}, since ${r.startedAt}).`);
-			deps.log(`Health: ${ok ? 'ok' : 'not answering'}. Store: ${store}.`);
+			deps.log(
+				`Health: ${ok ? 'ok' : 'not answering'}. Store: ${settings?.store.kind ?? 'unknown'}.`
+			);
 			deps.log(`Files: ${dir()} (log: ${files().log}).`);
 			if (!ok) process.exitCode = 1;
 		});
@@ -468,21 +442,9 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 			50
 		)
 		.action(async (opts: { lines: number }) => {
-			const lines = await tail(opts.lines);
+			const lines = (await readLog()) ? await tail(opts.lines) : [];
 			if (!lines.length) deps.log(`No log yet (${files().log}).`);
 			for (const line of lines) deps.log(line);
-		});
-
-	cmd
-		.command('password')
-		.description("Show the local owner's password, for signing in to the gateway.")
-		.action(async () => {
-			const kept = await password(false);
-			if (!kept) {
-				fail('there is no password yet: `wheelhouse gateway start` makes one.');
-				return;
-			}
-			deps.log(kept);
 		});
 
 	return cmd;

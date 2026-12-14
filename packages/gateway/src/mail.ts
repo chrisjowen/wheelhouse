@@ -1,6 +1,6 @@
 // Mail the gateway sends (docs/deploy.md, "Mail"): for now only email sign-in's links, to confirm an
 // address and to reset a password. SMTP in production; a local preview may log them instead.
-import nodemailer, { type Transporter } from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 
 export interface Mail {
 	to: string;
@@ -30,10 +30,15 @@ export type MailConfig =
 const loopback = (host: string) => host === 'localhost' || host === '::1' || /^127(?:\.\d{1,3}){3}$/.test(host);
 
 export class SmtpMailer implements Mailer {
-	private transport: Transporter;
+	private transport?: Promise<Transporter>;
 
-	constructor(private c: Extract<MailConfig, { kind: 'smtp' }>) {
-		this.transport = nodemailer.createTransport({
+	constructor(private c: Extract<MailConfig, { kind: 'smtp' }>) {}
+
+	/** nodemailer loads with the first mail, so a gateway that sends none never needs it. */
+	private async connect(): Promise<Transporter> {
+		const c = this.c;
+		const { default: nodemailer } = await import('nodemailer');
+		return nodemailer.createTransport({
 			host: c.host,
 			port: c.port,
 			secure: c.secure,
@@ -49,7 +54,8 @@ export class SmtpMailer implements Mailer {
 	}
 
 	async send(mail: Mail): Promise<void> {
-		await this.transport.sendMail({ from: this.c.from, to: mail.to, subject: mail.subject, text: mail.text });
+		this.transport ??= this.connect();
+		await (await this.transport).sendMail({ from: this.c.from, to: mail.to, subject: mail.subject, text: mail.text });
 	}
 }
 

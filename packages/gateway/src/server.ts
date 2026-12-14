@@ -39,7 +39,7 @@ import { LocalDocket } from './teams/docket-local.js';
 import { Reviews } from './teams/review-board.js';
 import { Fleets } from './teams/fleets.js';
 import { Teams } from './teams/service.js';
-import { UsageMetrics } from './usage-metrics.js';
+import type { UsageMetrics } from './usage-metrics.js';
 
 export { clientIp } from './gateway/runtime.js';
 
@@ -106,7 +106,10 @@ export async function createGateway(config: Config, opts: GatewayOptions = {}): 
 	let notify: Notifications | undefined;
 	let events: Events | undefined;
 	let localDocket: LocalDocket | undefined;
-	const usageMetrics = new UsageMetrics();
+	// OpenTelemetry loads only for a gateway that exports metrics (WHC_OTEL_EXPORTER_OTLP_ENDPOINT).
+	const usageMetrics: UsageMetrics | undefined = process.env.WHC_OTEL_EXPORTER_OTLP_ENDPOINT
+		? new (await import('./usage-metrics.js')).UsageMetrics()
+		: undefined;
 	const github = config.github ? new Github(config.github, `${controlOrigin(config)}/auth/github/callback`) : undefined;
 	// Every OpenID Connect provider set up, Google first, each at its own callback.
 	const sso: SsoProvider[] = [];
@@ -201,7 +204,7 @@ export async function createGateway(config: Config, opts: GatewayOptions = {}): 
 			}
 		}
 	});
-	usageMetrics.bind(runtime.store, runtime.hub);
+	usageMetrics?.bind(runtime.store, runtime.hub);
 	// Fleets (docs/design.md): every user's personal one, and org_id on rows from before.
 	await runtime.store.backfillOrgs();
 	await runtime.store.backfillAdminMachines();
