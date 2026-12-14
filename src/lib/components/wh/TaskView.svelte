@@ -57,6 +57,8 @@
 	import AskFleetReview from '$lib/components/wh/fleet/AskFleetReview.svelte';
 	import PhoneFold from '$lib/components/wh/PhoneFold.svelte';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
+	import { previewHelpers } from '$lib/client/previewhelper.svelte';
+	import { addressRewrites } from '$lib/client/addresses.svelte';
 	import { reviewSurface } from '$lib/client/reviewsurface';
 	import {
 		DEFAULT_TAB,
@@ -90,7 +92,10 @@
 		ImageOff,
 		LayoutDashboard,
 		LoaderCircle,
+		Maximize2,
+		MessageSquare,
 		Minus,
+		RotateCw,
 		Scale,
 		Timer,
 		X
@@ -150,6 +155,10 @@
 	let diffFile = $state<string | null>(null);
 	// The preview helper's Point, shared with the page beside it.
 	let pointing = $state(false);
+	// The preview helper and its feedback list, put away until asked for (per task), or open
+	// while a review of the preview is under way (something said, or on the list).
+	let talking = $state<Record<string, boolean>>({});
+	let embeddedPreview = $state<ReturnType<typeof LivePreview>>();
 	let pointed = $state<{ pointer: Pointer; at: { x: number; y: number } } | null>(null);
 	// The load just read the evidence, or is streaming it in, so the first refetch waits its 10 s too.
 	let lastFetch = Date.now();
@@ -523,20 +532,23 @@
 		{@const del = f.files.reduce((n, x) => n + (x.deletions ?? 0), 0)}
 		<button
 			type="button"
-			class="flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left text-sm hover:bg-accent/40"
+			class="group flex w-full min-w-0 items-center gap-2.5 text-left text-sm"
 			onclick={() => show('changes')}
 			data-files-summary
 		>
-			<FileText class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-			<span class="font-medium"
+			<FileText class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+			<span class="shrink-0 font-medium group-hover:underline"
 				>{f.total
 					? `${f.total} ${f.total === 1 ? 'file' : 'files'} changed`
 					: 'No changes yet'}</span
 			>
-			{#if f.total}<span class="tabular"
+			{#if f.total}<span class="tabular shrink-0 text-xs"
 					><span class="text-success">+{add}</span> <span class="text-danger">−{del}</span></span
 				>{/if}
-			<span class="ml-auto text-muted-foreground">against {f.base} · see the changes</span>
+			<span class="min-w-0 truncate text-xs text-muted-foreground"
+				>against {f.base} ·
+				<span class="text-sea group-hover:underline">see the changes</span></span
+			>
 		</button>
 	{:else if ev}
 		{@render unavailable(ev.files)}
@@ -774,86 +786,159 @@
 {/snippet}
 
 {#snippet previewPanel(task: TaskSummary)}
-	<!-- The worker's reported preview, embedded, beside a helper to talk it through before any
-	     feedback goes to the worker (work that has landed has no worker to send it to). A
+	<!-- The worker's reported preview, embedded and filling the tab under a slim bar of what to
+	     do with it: reload, open in a new tab, full screen, the review board, plugins' buttons,
+	     Start review, and the helper to talk it through before any feedback goes to the worker
+	     (put away until asked for; work that has landed has no worker to send it to). A
 	     review-surface plugin that is on takes the helper's and the board's place. -->
 	{#if task.preview}
 		{@const board = surface ? null : task.board}
-		<section aria-labelledby="live-preview">
+		{@const talk = task.status !== 'landed' && !surface}
+		{@const helper = previewHelpers.view(task.id)}
+		{@const helping =
+			talk && (talking[task.id] ?? (helper.said.length > 0 || helper.list.length > 0))}
+		{@const live = previewCheck?.state === 'live'}
+		{@const out =
+			previewCheck?.url && (live || previewCheck.state === 'blocked')
+				? addressRewrites.view(previewCheck.url)
+				: null}
+		<section
+			aria-labelledby="live-preview"
+			class="flex flex-col {bare ? 'h-[100cqh]' : 'h-[calc(100dvh-10rem)] min-h-96'}"
+			data-preview-panel
+		>
 			<h2 id="live-preview" class="sr-only">Live preview</h2>
 			{#if active === 'preview' && !full}
-				{@const talk = task.status !== 'landed' && !surface}
-				<!-- Side by side on a wide screen; below it, under the page (Full screen puts them side by side). -->
-				{#if talk && reviewLive && previewCheck?.state === 'live'}
-					<div
-						class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-4 py-3"
-						data-live-review-start
+				{@const tool =
+					'grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-10'}
+				<div
+					class="flex h-9 shrink-0 items-center gap-0.5 border-b bg-card px-2 text-xs"
+					data-preview-toolbar
+				>
+					<span
+						class="min-w-0 flex-1 truncate px-1 font-mono text-muted-foreground"
+						title={previewCheck?.url ?? task.preview.url}
+						>{previewCheck?.url ?? task.preview.url}</span
 					>
-						<p class="min-w-0 flex-1 text-sm">
-							<b class="font-semibold">Review it live.</b>
-							<span class="text-muted-foreground"
-								>Open the page itself with the review's button on it: comment on any part of it, or
-								start a live discussion and talk while a scribe records, answers and hands Firstmate
-								a feedback pack for this task.</span
-							>
-						</p>
+					{#if previewCheck}
+						<button
+							type="button"
+							class={tool}
+							onclick={() => embeddedPreview?.reload()}
+							aria-label={live ? 'Reload the preview' : 'Check the preview again'}
+							title={live ? 'Reload' : 'Check again'}
+							><RotateCw class="size-3.5" aria-hidden="true" /></button
+						>
+					{/if}
+					{#if out}
+						<a
+							href={out}
+							target="_blank"
+							rel="noreferrer"
+							class={tool}
+							aria-label="Open in a new tab"
+							title="Open in a new tab"><ExternalLink class="size-3.5" aria-hidden="true" /></a
+						>
+					{/if}
+					{#if live}
+						<button
+							type="button"
+							class={tool}
+							onclick={() => openPreview(framed)}
+							aria-label="Full screen"
+							title="Full screen"
+							data-preview-fullscreen><Maximize2 class="size-3.5" aria-hidden="true" /></button
+						>
+					{/if}
+					{#if board}
+						<a
+							href={board.url}
+							target="_blank"
+							rel="noreferrer"
+							class={tool}
+							aria-label="Open the review board"
+							title="Open the review board"
+							data-open-board><LayoutDashboard class="size-3.5" aria-hidden="true" /></a
+						>
+					{/if}
+					{#if live && previewCheck?.url}
+						<!-- Plugins' buttons on the preview (Share for review). -->
+						<span class="flex shrink-0 items-center gap-1">
+							<PreviewActions
+								preview={{
+									url: previewCheck.url,
+									taskId: task.id,
+									title: task.shortTitle,
+									projectId: task.projectId,
+									board: false
+								}}
+							/>
+						</span>
+					{/if}
+					{#if talk}
+						<button
+							type="button"
+							class="{tool} {helping ? 'bg-muted text-foreground' : ''}"
+							aria-pressed={helping}
+							onclick={() => (talking[task.id] = !helping)}
+							aria-label={helping ? 'Put the helper away' : 'Talk it through'}
+							title={helping
+								? 'Put the helper away'
+								: 'Talk it through with a helper, and gather feedback for the worker'}
+							data-preview-talk
+							><MessageSquare class="size-3.5" aria-hidden="true" />{#if helper.list.length}<span
+									class="sr-only">, {helper.list.length} on the feedback list</span
+								>{/if}</button
+						>
+					{/if}
+					{#if talk && reviewLive && live}
 						<a
 							href={liveReviewHref(task.id, page.url.pathname + page.url.search)}
 							target="_blank"
 							rel="noopener"
 							onclick={() => reviewOpened(task.id)}
-							class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-sea px-3.5 text-sm font-semibold text-on-accent hover:bg-sea/90"
-							><span class="size-2.5 rounded-full bg-danger ring-2 ring-on-accent/70"></span>Start
+							class="ml-1 inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-sea px-2.5 text-xs font-semibold text-on-accent hover:bg-sea/90"
+							title="Open the page itself with the review's button on it: comment on any part of it, or talk it through while a scribe records and hands Firstmate a feedback pack"
+							data-live-review-start
+							><span class="size-2 rounded-full bg-danger ring-2 ring-on-accent/70"></span>Start
 							review</a
 						>
-					</div>
-				{/if}
-				<div class="grid gap-4 {talk ? '2xl:grid-cols-[minmax(0,1fr)_24rem]' : ''}">
-					<div bind:this={framed} class="min-w-0">
-						<LivePreview
-							taskId={task.id}
-							pointing={talk && pointing}
-							pin={pointed?.at ?? null}
-							onpoint={(p, at) => {
-								pointed = { pointer: p, at };
-								pointing = false;
-							}}
-							onfullscreen={() => openPreview(framed)}
-						/>
-						{#if board || (previewCheck?.state === 'live' && previewCheck.url)}
-							<!-- Plugins' buttons on the preview (Share for review), and the task's review board. -->
-							<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-								{#if board}
-									<a
-										href={board.url}
-										target="_blank"
-										rel="noreferrer"
-										class="inline-flex items-center gap-1 font-medium text-sea hover:underline"
-										data-open-board
-										><LayoutDashboard class="size-3.5" aria-hidden="true" />Open the review board</a
-									>
-								{/if}
-								{#if previewCheck?.state === 'live' && previewCheck.url}
-									<span class="ml-auto flex flex-wrap items-center gap-1">
-										<PreviewActions
-											preview={{
-												url: previewCheck.url,
-												taskId: task.id,
-												title: task.shortTitle,
-												projectId: task.projectId,
-												board: false
-											}}
-										/>
-									</span>
-								{/if}
+					{/if}
+				</div>
+				<div class="@container min-h-0 flex-1">
+					<div
+						class="grid h-full {helping
+							? 'grid-rows-[minmax(0,1fr)_minmax(0,1fr)] @2xl:grid-cols-[minmax(0,1fr)_22rem] @2xl:grid-rows-1'
+							: ''}"
+					>
+						<div bind:this={framed} class="min-h-0 min-w-0">
+							<LivePreview
+								bind:this={embeddedPreview}
+								taskId={task.id}
+								toolbar={false}
+								fill
+								pointing={helping && pointing}
+								pin={pointed?.at ?? null}
+								onpoint={(p, at) => {
+									pointed = { pointer: p, at };
+									pointing = false;
+								}}
+							/>
+						</div>
+						{#if helping}
+							<div
+								class="flex min-h-0 flex-col border-t p-2 @2xl:border-t-0 @2xl:border-l"
+								data-preview-helper
+							>
+								<PreviewHelper
+									{task}
+									url={task.preview.url}
+									bind:pointing
+									bind:attached={pointed}
+								/>
 							</div>
 						{/if}
 					</div>
-					{#if talk}
-						<div class="flex h-[34rem] flex-col 2xl:mt-[1.875rem] 2xl:h-[70vh] 2xl:min-h-80">
-							<PreviewHelper {task} url={task.preview.url} bind:pointing bind:attached={pointed} />
-						</div>
-					{/if}
 				</div>
 			{/if}
 		</section>
@@ -1119,7 +1204,7 @@
 						role="tabpanel"
 						aria-labelledby="tab-{tab.id}"
 						tabindex="0"
-						class="outline-none {tab.id === TIMELINE || tab.id === 'chat'
+						class="outline-none {tab.id === TIMELINE || tab.id === 'chat' || tab.id === 'preview'
 							? ''
 							: 'px-4 py-6 sm:px-8'}"
 						hidden={active !== tab.id}
@@ -1182,7 +1267,7 @@
 							<!-- Its own height, so the message box stays in view under the conversation. -->
 							<div
 								class="flex min-h-[30rem] flex-col {bare
-									? 'h-[calc(100dvh-19rem)]'
+									? 'h-[100cqh]'
 									: embedded
 										? 'h-[calc(100dvh-8rem)]'
 										: 'h-[calc(100dvh-7rem)]'}"
