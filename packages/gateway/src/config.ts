@@ -51,6 +51,8 @@ export interface Config {
 	rpName: string;
 	databaseUrl?: string;
 	pgliteDir?: string;
+	/** SQLite through node:sqlite, in this file (WHC_SQLITE_FILE), when there is no databaseUrl. */
+	sqliteFile?: string;
 	trustProxy: boolean;
 	/** Optional separate native HTTPS/WSS listener; the browser-facing listener remains unchanged. */
 	nativeMtls?: NativeMtlsConfig;
@@ -206,6 +208,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		rpName: env.WHC_BRAND_NAME?.trim() || BRAND.name,
 		databaseUrl: env.DATABASE_URL || undefined,
 		pgliteDir: env.WHC_PGLITE_DIR || undefined,
+		sqliteFile: env.WHC_SQLITE_FILE || undefined,
 		trustProxy: env.WHC_TRUST_PROXY === '1',
 		nativeMtls: nativeMtlsConfig(env),
 		originCerts: originCertsConfig(env),

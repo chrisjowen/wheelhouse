@@ -564,6 +564,8 @@ describe('the computers a machine lets in over SSH', () => {
 		const input = new PassThrough();
 		const output = new PassThrough();
 		const open = dial(computer, machineId, { input, output });
+		// Handled from the start: on a slower store the dial can end while the removal is still being answered.
+		open.catch(() => {});
 		input.write('ping');
 		await new Promise((r) => output.once('data', r));
 		// Remove and approve again: version 3, the same computer. Unlinking ends its open connection.
@@ -643,6 +645,8 @@ describe('who may dial and call the machines API', () => {
 		const input = new PassThrough();
 		const output = new PassThrough();
 		const open = dial(computer, machineId, { input, output });
+		// Handled from the start: on a slower store the dial can end before the expectation below watches it.
+		open.catch(() => {});
 		input.write('ping');
 		await new Promise((r) => output.once('data', r));
 		// Watched from now: the dial can end before the removal's response arrives.

@@ -336,6 +336,7 @@ export class ReviewStore {
 	 */
 	async upsert(teamId: string, authorId: string, deviceId: string | null, pr: PrIn, at = this.now()): Promise<{ review: ReviewRequest; opened: boolean } | 'not_yours'> {
 		const closedAt = pr.state === 'open' ? null : at;
+		const id = crypto.randomUUID();
 		const made = await this.db.query<Row>(
 			`insert into team_reviews (id, team_id, author_id, device_id, writer, repo, number, url, title, summary, touches, checks, state, opened_at, updated_at, closed_at)
 			 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15)
@@ -343,15 +344,15 @@ export class ReviewStore {
 			   summary = excluded.summary, touches = excluded.touches, checks = excluded.checks, state = excluded.state, updated_at = excluded.updated_at,
 			   closed_at = case when excluded.state = 'open' then null else coalesce(team_reviews.closed_at, excluded.closed_at) end
 			 where team_reviews.author_id = excluded.author_id
-			 returning *, (xmax = 0) as inserted`,
-			[crypto.randomUUID(), teamId, authorId, deviceId, pr.writer, pr.repo, pr.number, pr.url, pr.title, pr.summary, JSON.stringify(pr.touches), JSON.stringify(pr.checks), pr.state, at, closedAt]
+			 returning *`,
+			[id, teamId, authorId, deviceId, pr.writer, pr.repo, pr.number, pr.url, pr.title, pr.summary, JSON.stringify(pr.touches), JSON.stringify(pr.checks), pr.state, at, closedAt]
 		);
-		const row = made[0] as (Row & { inserted?: boolean }) | undefined;
+		const row = made[0];
 		if (!row) return 'not_yours';
-		const { inserted, ...rest } = row;
-		const review = fromRow(rest);
+		const review = fromRow(row);
 		await this.told(review);
-		return { review, opened: !!inserted };
+		// An update keeps the request's own id: only a new one has the id given here.
+		return { review, opened: row.id === id };
 	}
 
 	/** Says a request's PR is open again, merged or closed; undefined when it isn't this team's. */
@@ -510,10 +511,8 @@ export class ReviewStore {
 		if (i < 0 || j < 0 || j >= steps.length) return false;
 		const order = steps.map((s) => s.id);
 		[order[i], order[j]] = [order[j]!, order[i]!];
-		await this.db.query(
-			'update team_passage_steps s set position = o.n from unnest($2::uuid[]) with ordinality as o(id, n) where s.team_id = $1 and s.id = o.id',
-			[teamId, order]
-		);
+		for (const [n, stepId] of order.entries())
+			await this.db.query('update team_passage_steps set position = $3 where team_id = $1 and id = $2', [teamId, stepId, n + 1]);
 		return true;
 	}
 
@@ -525,10 +524,8 @@ export class ReviewStore {
 		if (i < 0 || j < 0 || j >= steps.length) return false;
 		const order = steps.map((s) => s.id);
 		[order[i], order[j]] = [order[j]!, order[i]!];
-		await this.db.query(
-			'update team_passage_steps s set position = o.n from unnest($2::uuid[]) with ordinality as o(id, n) where s.org_id = $1 and s.id = o.id',
-			[orgId, order]
-		);
+		for (const [n, stepId] of order.entries())
+			await this.db.query('update team_passage_steps set position = $3 where org_id = $1 and id = $2', [orgId, stepId, n + 1]);
 		return true;
 	}
 }

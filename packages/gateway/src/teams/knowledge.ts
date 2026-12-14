@@ -244,13 +244,15 @@ export class KnowledgeAccess {
 	/** Every ship with a live token on the team, for its team page: the newest per ship. */
 	async ships(teamId: string): Promise<ShipAccess[]> {
 		const rows = await this.db.query<ShipAccess & { scopes: string }>(
-			`select distinct on (k.device_id) k.device_id, d.name as ship, k.user_id, u.name as person, u.github_login, k.scopes, k.issued_at, k.expires_at
+			`select k.device_id, d.name as ship, k.user_id, u.name as person, u.github_login, k.scopes, k.issued_at, k.expires_at
 			 from knowledge_tokens k join devices d on d.id = k.device_id join users u on u.id = k.user_id
 			 where k.team_id = $1 and k.revoked_at is null and k.expires_at > $2 and d.revoked_at is null
 			 order by k.device_id, k.issued_at desc`,
 			[teamId, this.now()]
 		);
-		return rows.map((r) => ({ ...r, scopes: scopeList(r.scopes as unknown as string) })).sort((a, b) => a.person.localeCompare(b.person) || a.ship.localeCompare(b.ship));
+		// The newest per ship: each ship's rows come newest first.
+		const newest = rows.filter((r, i) => i === 0 || rows[i - 1]!.device_id !== r.device_id);
+		return newest.map((r) => ({ ...r, scopes: scopeList(r.scopes as unknown as string) })).sort((a, b) => a.person.localeCompare(b.person) || a.ship.localeCompare(b.ship));
 	}
 
 	/** The ships a team's owners or admins took knowledge access from. */

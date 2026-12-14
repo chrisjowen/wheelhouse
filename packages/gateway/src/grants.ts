@@ -181,16 +181,16 @@ export class FleetGrants {
 	 */
 	async backfill(): Promise<number> {
 		const at = this.now();
-		const rows = await this.db.query<{ id: string }>(
-			`with undecided as (select id, user_id from devices where grants_at is null and revoked_at is null),
-			 granted as (
-				insert into fleet_devices (org_id, device_id, granted_at)
-				select m.org_id, u.id, $1 from undecided u join org_members m on m.user_id = u.user_id join organizations o on o.id = m.org_id and o.kind = 'company'
-				on conflict do nothing
-			 )
-			 update devices d set grants_at = $1 from undecided u where d.id = u.id returning d.id`,
-			[at]
+		const undecided = (await this.db.query<{ id: string }>('select id from devices where grants_at is null and revoked_at is null')).map((d) => d.id);
+		if (!undecided.length) return 0;
+		await this.db.query(
+			`insert into fleet_devices (org_id, device_id, granted_at)
+			 select m.org_id, d.id, $1 from devices d join org_members m on m.user_id = d.user_id join organizations o on o.id = m.org_id and o.kind = 'company'
+			 where d.id = any($2)
+			 on conflict do nothing`,
+			[at, undecided]
 		);
+		const rows = await this.db.query<{ id: string }>('update devices set grants_at = $1 where id = any($2) and grants_at is null returning id', [at, undecided]);
 		return rows.length;
 	}
 }

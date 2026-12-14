@@ -282,7 +282,7 @@ export class Fleets {
 		if (role === 'owner' && (await this.one<{ n: number }>("select count(*)::int as n from org_members where org_id = $1 and role = 'owner'", [orgId]))!.n <= 1) return 'last-owner';
 		const sole = await this.soleOwnedTeamWithOthers(orgId, userId);
 		if (sole) return { teamOwner: sole.name };
-		await this.db.query('delete from team_members m using teams t where t.id = m.team_id and t.org_id = $1 and m.user_id = $2', [orgId, userId]);
+		await this.db.query('delete from team_members where team_id in (select id from teams where org_id = $1) and user_id = $2', [orgId, userId]);
 		const left = await this.db.query('delete from org_members where org_id = $1 and user_id = $2 returning user_id', [orgId, userId]);
 		if (left.length) await this.teams.store.fleetMember(orgId, userId, 'left', by);
 		return 'removed';

@@ -5,7 +5,7 @@
 //   node dist/cli.js recovery <user name>           a recovery invite: lets that user add a passkey
 //   node dist/cli.js users                          list users
 import { controlOrigin, loadConfig } from './config.js';
-import { openPglite, openPostgres } from './db.js';
+import { openStore } from './db.js';
 import { Store } from './store.js';
 
 const config = loadConfig();
@@ -20,7 +20,7 @@ if (flag('--github-login') && (cmd !== 'invite' || !githubLogin || !/^[a-z\d](?:
 	throw new Error('--github-login requires a GitHub login on a sign-up invite');
 }
 
-const db = config.databaseUrl ? await openPostgres(config.databaseUrl) : await openPglite(config.pgliteDir);
+const db = await openStore(config);
 const store = new Store(db);
 try {
 	if (cmd === 'invite') {

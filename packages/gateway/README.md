@@ -17,14 +17,23 @@ Hosted gateway: sign in and reach the Wheelhouse running on your own machines.
 
 ## Develop
 
+This package is an npm workspace of Wheelhouse: run `npm ci` at the repository root, then these here
+(or with `-w packages/gateway` from the root).
+
 ```sh
-npm ci
 npm test            # end to end: gateway (PGlite in memory) + reference connector + fake Wheelhouse
 npm run test:browser  # passkeys through the real pages in headless Chrome (virtual authenticator)
 npm run check       # types
 npm run dev         # http://cloud.localhost:8787, relay hosts on *.cloud.localhost:8787, PGlite in .data/
 npm run build && node dist/gateway/cli.js dev  # headless Gateway runtime, local adapter and PGlite
 ```
+
+The gateway's SQL is Postgres's. It runs on Postgres (`DATABASE_URL`), on SQLite through Node's own
+`node:sqlite` (`WHC_SQLITE_FILE`, [src/sqlite.ts](src/sqlite.ts) translates each statement), or on PGlite
+(`WHC_PGLITE_DIR`, or in memory). `WHC_TEST_STORE` runs the suite on one of them: `sqlite`, `postgres` (on
+the server at `WHC_TEST_DATABASE_URL`, a schema of its own for each database the tests open) or, unset,
+PGlite. CI runs all three. Write SQL both Postgres and SQLite run: no data-changing `with`, no
+`distinct on`, `lateral` or arrays beyond `= any($n)`.
 
 Signing in is with GitHub: `npm run dev` needs `WHC_GITHUB_CLIENT_ID` and `WHC_GITHUB_CLIENT_SECRET`
 from a GitHub OAuth App whose callback is `http://cloud.localhost:8787/auth/github/callback`

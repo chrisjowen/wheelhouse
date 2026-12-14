@@ -266,9 +266,10 @@ export class TeamStore {
 	/** Takes a plain Member out of a team's company's fleet once they are on none of its teams. */
 	private async leaveOrg(teamId: string, userId: string, by: string | null): Promise<void> {
 		const left = await this.db.query<{ org_id: string }>(
-			`delete from org_members o using teams t where t.id = $1 and o.org_id = t.org_id and o.user_id = $2 and o.role = 'member'
-			   and not exists (select 1 from team_members m join teams x on x.id = m.team_id where x.org_id = t.org_id and m.user_id = $2)
-			 returning o.org_id`,
+			`delete from org_members
+			 where org_id = (select t.org_id from teams t where t.id = $1) and user_id = $2 and role = 'member'
+			   and not exists (select 1 from team_members m join teams x on x.id = m.team_id where x.org_id = org_members.org_id and m.user_id = $2)
+			 returning org_id`,
 			[teamId, userId]
 		);
 		for (const { org_id } of left) await this.fleetMember(org_id, userId, 'left', by);

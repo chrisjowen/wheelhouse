@@ -646,12 +646,13 @@ export class Store {
 	 */
 	async setEmails(userId: string, emails: string[], from: 'github' | 'oidc' | 'password' = 'github'): Promise<void> {
 		const own = [...new Set(emails.map((e) => e.toLowerCase()))].join(',');
-		await this.db.query(
-			`update users set
-				github_emails = case when $3 = 'github' then $2 else github_emails end,
-				oidc_emails = case when $3 = 'oidc' then $2 else oidc_emails end,
-				password_emails = case when $3 = 'password' then $2 else password_emails end,
-				emails = coalesce((
+		// One statement, so two sign-ins at once each keep the other's list. SQLite's driver has the merge as a
+		// function of its own (sqlite.ts); Postgres does it with arrays.
+		const merged =
+			this.db.dialect === 'sqlite'
+				? `merge_emails(case when $3 = 'github' then $2 else github_emails end, case when $3 = 'oidc' then $2 else oidc_emails end,
+					case when $3 = 'password' then $2 else password_emails end)`
+				: `coalesce((
 					select string_agg(e, ',' order by min_ord)
 					from (
 						select e, min(ord) as min_ord
@@ -663,7 +664,13 @@ export class Store {
 						where e <> ''
 						group by e
 					) s
-				), '')
+				), '')`;
+		await this.db.query(
+			`update users set
+				github_emails = case when $3 = 'github' then $2 else github_emails end,
+				oidc_emails = case when $3 = 'oidc' then $2 else oidc_emails end,
+				password_emails = case when $3 = 'password' then $2 else password_emails end,
+				emails = ${merged}
 			where id = $1`,
 			[userId, own, from]
 		);
@@ -676,16 +683,23 @@ export class Store {
 	 * one yet. Safe to re-run and to race: nobody gets two. The slug is personalSlug's.
 	 */
 	private async makePersonalOrgs(userId?: string): Promise<void> {
-		await this.db.query(
-			`with made as (
-				insert into organizations (id, slug, name, kind, personal_of, created_by, created_at)
+		const make = `insert into organizations (id, slug, name, kind, personal_of, created_by, created_at)
 				select gen_random_uuid(), 'user_' || replace(u.id::text, '-', ''), u.name, 'personal', u.id, u.id, $1
 				from users u where ($2::uuid is null or u.id = $2) and not exists (select 1 from organizations o where o.personal_of = u.id)
-				on conflict do nothing returning id, personal_of, created_at
-			)
-			insert into org_members (org_id, user_id, role, joined_at) select id, personal_of, 'owner', created_at from made`,
-			[this.now(), userId ?? null]
-		);
+				on conflict do nothing returning id, personal_of, created_at`;
+		if (this.db.dialect !== 'sqlite') {
+			await this.db.query(
+				`with made as (${make})
+				insert into org_members (org_id, user_id, role, joined_at) select id, personal_of, 'owner', created_at from made`,
+				[this.now(), userId ?? null]
+			);
+			return;
+		}
+		// SQLite has no insert inside a with: each fleet just made gets its owner in a statement of its own.
+		const made = await this.db.query<{ id: string; personal_of: string; created_at: number }>(make, [this.now(), userId ?? null]);
+		for (const o of made) {
+			await this.db.query(`insert into org_members (org_id, user_id, role, joined_at) values ($1, $2, 'owner', $3)`, [o.id, o.personal_of, o.created_at]);
+		}
 	}
 
 	/** A user's personal fleet, made now for one from before fleets. */
@@ -826,7 +840,7 @@ export class Store {
 			`insert into operator_overrides (org_id, feature, state, reason, set_at)
 			 select o.id, f.feature, 'on', 'An admin before plans', $1
 			 from users u join organizations o on o.personal_of = u.id
-			 cross join (values ('cloud_firstmate'), ('cloud_second_mates')) as f(feature)
+			 cross join (select 'cloud_firstmate' as feature union all select 'cloud_second_mates') f
 			 where u.is_admin and ($2::uuid is null or u.id = $2)
 			 on conflict do nothing`,
 			[this.now(), userId ?? null]
@@ -2027,14 +2041,21 @@ export class Store {
 
 	/** Atomically reserves a hosted-machine slot, counting in-flight launches against the ceiling. */
 	async reserveHostedSlot(userId: string, requestId: string, limit: number | null = HOSTED_SLOTS): Promise<number | undefined> {
+		// The slots 1 to one past the highest taken, as candidates: SQLite has no generate_series.
+		const slots =
+			this.db.dialect === 'sqlite'
+				? `with recursive reserved as (select slot from hosted_reservations where user_id = $1),
+				 candidate(slot) as (select 1 union all select slot + 1 from candidate where slot <= (select coalesce(max(slot), 0) from reserved))`
+				: `with reserved as (select slot from hosted_reservations where user_id = $1)`;
+		const candidates = this.db.dialect === 'sqlite' ? 'candidate' : 'generate_series(1, (select coalesce(max(slot), 0) + 1 from reserved)) as candidate(slot)';
 		for (let attempt = 0; attempt < 6; attempt++) {
 			const prior = await this.one<{ slot: number }>('select slot from hosted_reservations where user_id = $1 and request_id = $2', [userId, requestId]);
 			if (prior) return prior.slot;
 			const inserted = await this.db.query<{ slot: number }>(
-				`with reserved as (select slot from hosted_reservations where user_id = $1)
+				`${slots}
 				 insert into hosted_reservations (user_id, slot, request_id, created_at)
 				 select $1, candidate.slot, $2, $3
-				 from generate_series(1, (select coalesce(max(slot), 0) + 1 from reserved)) as candidate(slot)
+				 from ${candidates}
 				 where ($4::bigint is null or (select count(*) from reserved) < $4)
 				   and not exists (select 1 from reserved where slot = candidate.slot)
 				 order by candidate.slot limit 1 on conflict do nothing returning slot`,

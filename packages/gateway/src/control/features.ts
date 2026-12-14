@@ -81,7 +81,9 @@ export class FeatureSwitches {
 		const v = typed.trim().toLowerCase();
 		if (!v) return undefined;
 		const rows = v.includes('@') && !v.startsWith('@')
-			? await this.db.query<{ id: string; name: string }>("select id, name from users where $1 = any(string_to_array(emails, ',')) order by created_at limit 1", [v])
+			? (await this.db.query<{ id: string; name: string; emails: string }>("select id, name, emails from users where emails like '%' || $1 || '%' order by created_at", [v]))
+					.filter((u) => u.emails.split(',').includes(v))
+					.slice(0, 1)
 			: await this.db.query<{ id: string; name: string }>('select id, name from users where lower(github_login) = $1 limit 1', [v.replace(/^@/, '')]);
 		return rows[0];
 	}

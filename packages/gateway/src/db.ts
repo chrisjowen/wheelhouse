@@ -1,11 +1,15 @@
-// Postgres through `pg` in production, PGlite (in-process) in tests and local dev.
+// Postgres through `pg` in production, SQLite (node:sqlite, sqlite.ts) or PGlite (in-process) on one
+// computer and in tests. The SQL is Postgres's; the SQLite driver translates it.
 // Times are Unix milliseconds in bigint columns, parsed back to numbers.
 
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import type { Config } from './config.js';
 import type { StoragePort } from './gateway/spi.js';
 
 export interface Db extends StoragePort {
+	/** 'sqlite' for the SQLite driver, whose SQL is translated (sqlite.ts); Postgres and PGlite leave it out. */
+	dialect?: 'sqlite';
 	/**
 	 * Postgres only: runs `fn` in one transaction holding a lock on `key` (an advisory lock), so whatever
 	 * else takes the same key, on any gateway replica, waits for it to commit. Everything `fn` does goes
@@ -1226,6 +1230,21 @@ export async function openPostgres(url: string): Promise<Db> {
 			await new Promise((r) => setTimeout(r, 2000));
 		}
 	}
+}
+
+/** The store a config names: Postgres at databaseUrl, else SQLite in sqliteFile, else PGlite (in pgliteDir, or in memory). */
+export async function openStore(config: Pick<Config, 'databaseUrl' | 'pgliteDir' | 'sqliteFile'>): Promise<Db> {
+	if (config.databaseUrl) return openPostgres(config.databaseUrl);
+	if (config.sqliteFile) return openSqliteStore(config.sqliteFile);
+	return openPglite(config.pgliteDir);
+}
+
+/** SQLite (sqlite.ts) in `file`, or in memory, with the schema migrated. */
+export async function openSqliteStore(file?: string): Promise<Db> {
+	const { openSqlite } = await import('./sqlite.js');
+	const db = await openSqlite(file);
+	await migrate(db);
+	return db;
 }
 
 export async function openPglite(dataDir?: string): Promise<Db> {

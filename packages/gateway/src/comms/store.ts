@@ -348,13 +348,14 @@ export class CommsStore {
 		const at = t.at ?? this.now();
 		const id = crypto.randomUUID();
 		await r.db.query(
-			`with t as (
-				insert into fleet_topics (id, org_id, kind, title, state, review_id, created_by, created_at, last_cursor, last_at)
-				values ($1, $2, $3, $4, 'open', $5, $6, $7, $8, $7) returning id
-			)
-			insert into fleet_comms (cursor, org_id, topic_id, kind, actor_user, actor_mate, body, at, client_id)
-			select $8, $2, t.id, 'topic.opened', $6, false, $9::jsonb, $7, $10 from t`,
-			[id, orgId, t.kind, t.title, t.reviewId ?? null, t.by, at, cursor, this.body({ kind: t.kind, title: t.title }), t.clientId ?? null]
+			`insert into fleet_topics (id, org_id, kind, title, state, review_id, created_by, created_at, last_cursor, last_at)
+			 values ($1, $2, $3, $4, 'open', $5, $6, $7, $8, $7)`,
+			[id, orgId, t.kind, t.title, t.reviewId ?? null, t.by, at, cursor]
+		);
+		await r.db.query(
+			`insert into fleet_comms (cursor, org_id, topic_id, kind, actor_user, actor_mate, body, at, client_id)
+			 values ($1, $2, $3, 'topic.opened', $4, false, $5::jsonb, $6, $7)`,
+			[cursor, orgId, id, t.by, this.body({ kind: t.kind, title: t.title }), at, t.clientId ?? null]
 		);
 		const event = (await this.event(cursor, r.db))!;
 		r.told.push(event);
@@ -382,12 +383,13 @@ export class CommsStore {
 		const cursor = await this.next(r.db);
 		const at = e.at ?? this.now();
 		await r.db.query(
-			`with ev as (
-				insert into fleet_comms (cursor, org_id, topic_id, kind, actor_user, actor_mate, body, at, client_id)
-				values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) returning cursor
-			)
-			update fleet_topics set last_cursor = greatest(last_cursor, (select cursor from ev)), last_at = greatest(last_at, $8), state = coalesce($10, state) where id = $3 and org_id = $2`,
-			[cursor, orgId, e.topicId, e.kind, e.actor, !!e.mate, body, at, e.clientId ?? null, e.state ?? null]
+			`insert into fleet_comms (cursor, org_id, topic_id, kind, actor_user, actor_mate, body, at, client_id)
+			 values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+			[cursor, orgId, e.topicId, e.kind, e.actor, !!e.mate, body, at, e.clientId ?? null]
+		);
+		await r.db.query(
+			`update fleet_topics set last_cursor = greatest(last_cursor, $1), last_at = greatest(last_at, $4), state = coalesce($5, state) where id = $3 and org_id = $2`,
+			[cursor, orgId, e.topicId, at, e.state ?? null]
 		);
 		const event = (await this.event(cursor, r.db))!;
 		r.told.push(event);
@@ -458,9 +460,10 @@ export class CommsStore {
 	/** The PR each review topic is about: its latest `review.requested`. */
 	async prs(orgId: string): Promise<Map<string, Record<string, unknown>>> {
 		const rows = await this.db.query<{ topic_id: string; body: Record<string, unknown> }>(
-			"select distinct on (topic_id) topic_id, body from fleet_comms where org_id = $1 and kind = 'review.requested' order by topic_id, cursor desc",
+			"select topic_id, body from fleet_comms where org_id = $1 and kind = 'review.requested' order by cursor",
 			[orgId]
 		);
+		// Oldest first, so each topic keeps its latest.
 		return new Map(rows.map((r) => [r.topic_id, r.body]));
 	}
 
@@ -507,14 +510,14 @@ export class CommsStore {
 			const days = await retentionDays(org_id);
 			if (days === null) continue;
 			const before = this.now() - days * 86_400_000;
-			const gone = await this.one<{ c: number | null }>(
-				`with gone as (
-					delete from fleet_comms c using fleet_topics t
-					where t.id = c.topic_id and c.org_id = $1 and c.at < $2 and (t.kind in ('crew_room', 'ships') or t.state <> 'open')
-					returning c.cursor
-				) select max(cursor)::bigint as c from gone`,
+			const dropped = await this.db.query<{ cursor: number }>(
+				`delete from fleet_comms
+				 where org_id = $1 and at < $2
+				   and topic_id in (select id from fleet_topics where kind in ('crew_room', 'ships') or state <> 'open')
+				 returning cursor`,
 				[org_id, before]
 			);
+			const gone = { c: dropped.length ? Math.max(...dropped.map((d) => Number(d.cursor))) : null };
 			if (gone?.c) {
 				await this.db.query(
 					`insert into fleet_comms_sweeps (org_id, swept_cursor) values ($1, $2)

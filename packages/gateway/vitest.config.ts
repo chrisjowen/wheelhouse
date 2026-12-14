@@ -8,6 +8,8 @@ export default defineConfig({
 	test: {
 		// Only this repo's suites: without it a local run also sweeps in nested checkouts.
 		include: ['test/**/*.test.ts', 'private/fleetyard/test/**/*.test.ts'],
+		// WHC_TEST_STORE picks the store the suite runs on: PGlite (unset), sqlite or postgres.
+		setupFiles: ['test/store-setup.ts'],
 		// Each test file boots real HTTP/WS servers, TLS certs and PGlite instances on real
 		// timers; running many concurrently starves the event loop and makes timing-sensitive
 		// assertions (idle sweeps, connector liveness) flaky. Local runs stay serial; the CI gate

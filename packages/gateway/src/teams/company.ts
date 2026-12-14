@@ -230,24 +230,26 @@ export class CompanyStore {
 	 * start-up, domains removed the old way included.
 	 */
 	async backfillOrgs(): Promise<void> {
-		await this.db.query(
-			`with made as (
-				insert into organizations (id, slug, name, kind, created_by, created_at)
-				select c.id, 'org_' || replace(c.id::text, '-', ''), c.name, 'company', c.created_by, c.created_at
-				from companies c where not exists (select 1 from organizations o where o.id = c.id)
-				on conflict do nothing returning id, created_by, created_at
-			)
-			insert into org_members (org_id, user_id, role, joined_at) select id, created_by, 'owner', created_at from made where created_by is not null
-			on conflict do nothing`
+		const made = await this.db.query<{ id: string; created_by: string | null; created_at: number }>(
+			`insert into organizations (id, slug, name, kind, created_by, created_at)
+			 select c.id, 'org_' || replace(c.id::text, '-', ''), c.name, 'company', c.created_by, c.created_at
+			 from companies c where not exists (select 1 from organizations o where o.id = c.id)
+			 on conflict do nothing returning id, created_by, created_at`
 		);
+		for (const o of made.filter((m) => m.created_by)) {
+			await this.db.query(
+				`insert into org_members (org_id, user_id, role, joined_at) values ($1, $2, 'owner', $3) on conflict do nothing`,
+				[o.id, o.created_by, o.created_at]
+			);
+		}
 		await this.db.query(
 			`update organizations o set name = c.name from companies c
 			 where c.id = o.id and o.kind = 'company' and o.name is distinct from c.name`
 		);
 		await this.db.query(
-			`delete from org_domains d using organizations o
-			 where o.id = d.org_id and o.kind = 'company'
-			   and not exists (select 1 from company_domains cd where cd.company_id = d.org_id and cd.domain = d.domain)`
+			`delete from org_domains
+			 where org_id in (select id from organizations where kind = 'company')
+			   and not exists (select 1 from company_domains cd where cd.company_id = org_domains.org_id and cd.domain = org_domains.domain)`
 		);
 		await this.db.query(
 			`insert into org_domains (domain, org_id)

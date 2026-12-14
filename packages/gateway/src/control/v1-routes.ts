@@ -339,7 +339,7 @@ export class V1Routes<C extends TeamCtx> {
 	private async makeDockets(by: string, ip: string, ownerId?: string): Promise<number> {
 		if (!this.teams) return 0;
 		const homes = await this.store.db.query<Team>(
-			`select t.* from organizations o join lateral (select * from teams t where t.org_id = o.id order by t.created_at, t.id limit 1) t on true
+			`select t.* from organizations o join teams t on t.id = (select h.id from teams h where h.org_id = o.id order by h.created_at, h.id limit 1)
 			 where o.kind = 'company' and t.docket_state in ('off', 'failed')
 			   and ($1::uuid is null or exists (select 1 from org_members m where m.org_id = o.id and m.user_id = $1::uuid and m.role = 'owner'))
 			 order by o.created_at, o.id`,

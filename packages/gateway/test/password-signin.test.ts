@@ -266,9 +266,9 @@ describe('email and password sign-in, open sign-up', () => {
 			const r = await t.person().browser.request(`${t.origin}/auth/password/forgot`, { form: { email: 'bob@example.net' } });
 			expect(r.status).toBe(200);
 			expect(r.text).toContain("If there&#39;s an account with this email address");
-			await new Promise((resolve) => setImmediate(resolve));
+			// The mail goes after the page, as soon as the store answers (a real Postgres takes a moment).
+			await vi.waitFor(() => expect(errors.some((a) => String(a[0]).includes('mail: reset link'))).toBe(true));
 			expect(t.outbox.count('bob@example.net')).toBe(before);
-			expect(errors.some((a) => String(a[0]).includes('mail: reset link'))).toBe(true);
 		} finally {
 			t.outbox.broken = false;
 			spy.mockRestore();
@@ -286,8 +286,8 @@ describe('email and password sign-in, open sign-up', () => {
 
 		const sent = await t.person().browser.request(`${t.origin}/auth/password/forgot`, { form: { email: 'ada@example.net' } });
 		expect(sent.text).toContain("If there&#39;s an account with this email address");
-		const { mail, link } = t.outbox.last('ada@example.net');
-		expect(mail!.subject).toBe(`Choose a new ${BRAND.name} password`);
+		await vi.waitFor(() => expect(t.outbox.last('ada@example.net').mail?.subject).toBe(`Choose a new ${BRAND.name} password`));
+		const { link } = t.outbox.last('ada@example.net');
 		const token = new URL(link!).searchParams.get('token')!;
 		const p = t.person();
 		expect((await p.browser.request(link!)).text).toContain('Choose a new <em>password</em>');

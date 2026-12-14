@@ -8,7 +8,7 @@ import type { TLSSocket } from 'node:tls';
 import type { Duplex } from 'node:stream';
 import { PairingApi, type ApiHooks } from '../api.js';
 import { classifyHost, controlOrigin, type Config } from '../config.js';
-import { openPglite, openPostgres, type Db } from '../db.js';
+import { openStore, type Db } from '../db.js';
 import { Hub } from '../relay/hub.js';
 import { Relay } from '../relay/relay.js';
 import { TlsRouter, type TlsRouterLimits } from '../relay/tls-router.js';
@@ -134,7 +134,7 @@ export async function createGatewayRuntime(config: Config, opts: GatewayRuntimeO
 		cert: await readFile(config.nativeMtls.serverCertificate),
 		ca: await mtlsAuthority.rootCertificate()
 	} : undefined;
-	const db = opts.db ?? (config.databaseUrl ? await openPostgres(config.databaseUrl) : await openPglite(config.pgliteDir));
+	const db = opts.db ?? (await openStore(config));
 	const store = new Store(db, Date.now, opts.usageMetrics ? () => opts.usageMetrics!.signup() : undefined);
 	const handlers = opts.handlers ?? {};
 	if (opts.localAuth && !opts.allowRemoteLocalAuth && !localOwnerIsLoopback(config)) {
