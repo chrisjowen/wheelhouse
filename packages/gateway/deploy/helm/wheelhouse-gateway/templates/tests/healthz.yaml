@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}-test
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: healthz
+      image: {{ include "wheelhouse-gateway.image" . }}
+      command:
+        - node
+        - --input-type=module
+        - -e
+        - |
+          // Retries briefly: right after an upgrade the Service can still be moving to the new pod.
+          const url = 'http://{{ include "wheelhouse-gateway.fullname" . }}:{{ .Values.service.port }}/healthz';
+          for (let attempt = 1; ; attempt++) {
+            try {
+              const res = await fetch(url);
+              console.log(res.status, await res.text());
+              if (res.ok) process.exit(0);
+            } catch (error) {
+              console.error(error.message);
+            }
+            if (attempt === 15) process.exit(1);
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+          }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]

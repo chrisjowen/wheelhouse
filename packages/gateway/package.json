@@ -1,0 +1,49 @@
+{
+  "name": "wheelhouse-cloud",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Hosted gateway to the Wheelhouse running on your own machines.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "whc-connector": "dist/connector/cli.js",
+    "wheelhouse-gateway": "dist/gateway/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "npm run build && WHC_DEPLOYMENT_MODE=self-hosted WHC_PUBLIC_URL=http://cloud.localhost:8787 PORT=8787 WHC_PGLITE_DIR=.data WHC_DEV_INVITE=1 WHC_PROVISIONER=local WHC_DOCKET=local node dist/main.js",
+    "connector": "node dist/connector/cli.js",
+    "gateway": "node dist/gateway/cli.js",
+    "gateway:dev": "npm run build && node dist/gateway/cli.js dev",
+    "test": "vitest run",
+    "test:live": "vitest run test/live.test.ts",
+    "test:browser": "WHC_BROWSER_TEST=1 vitest run test/browser.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ec2": "^3.1169.0",
+    "@aws-sdk/client-route-53": "^3.1179.0",
+    "@aws-sdk/credential-providers": "^3.1169.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.301.2",
+    "@opentelemetry/sdk-metrics": "^3.1.1",
+    "@simplewebauthn/server": "^14.1.0",
+    "nodemailer": "^10.6.1",
+    "pg": "^8.23.1",
+    "ws": "^8.22.2",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@types/node": "^22.19.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

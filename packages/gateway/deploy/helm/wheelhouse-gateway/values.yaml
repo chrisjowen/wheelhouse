@@ -1,0 +1,135 @@
+# Wheelhouse Gateway reads the same settings as the Compose install: a Secret made from the
+# gateway.env file (deploy/gateway.env.example). See docs/deploy.md, "Install with Helm".
+
+image:
+  repository: wheelhouse-gateway
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # sha256:… of the published image. Set, it is used in place of the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+gateway:
+  # Required: a Secret holding the gateway.env keys, for example
+  #   kubectl create secret generic wheelhouse-gateway-env --from-env-file=gateway.env
+  # With postgresql.enabled, the chart sets DATABASE_URL itself and ignores the Secret's value.
+  existingSecret: ""
+  # More environment variables, such as NODE_EXTRA_CA_CERTS for a mounted private CA bundle.
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  resources: {}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # One gateway process holds every connector and relay session, so the chart runs one replica.
+  terminationGracePeriodSeconds: 30
+
+serviceAccount:
+  create: true
+  # Annotations such as eks.amazonaws.com/role-arn give EC2 provisioning a workload identity.
+  annotations: {}
+  name: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  # Proxies need WebSocket upgrades, unbuffered streaming and long read timeouts. For ingress-nginx:
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  #   nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 45m
+  annotations: {}
+  # The host of WHC_PUBLIC_URL, such as gateway.example.net.
+  host: ""
+  # WHC_RELAY_DOMAIN when it is set; defaults to host. The ingress also routes *.relayDomain.
+  relayDomain: ""
+  tls:
+    # A certificate covering host and *.relayDomain.
+    secretName: ""
+
+postgresql:
+  # A PostgreSQL 17 StatefulSet for this release. Set false to use DATABASE_URL from the Secret.
+  enabled: true
+  image:
+    repository: postgres
+    tag: 17.12-alpine3.24
+    digest: sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    pullPolicy: IfNotPresent
+  auth:
+    database: gateway
+    username: gateway
+    # Required with postgresql.enabled: a Secret whose key holds a URL-safe password, such as
+    #   kubectl create secret generic wheelhouse-gateway-postgres \
+    #     --from-literal=postgres-password="$(cat "$install_dir/postgres-password")"
+    existingSecret: ""
+    passwordKey: postgres-password
+  persistence:
+    size: 8Gi
+    storageClass: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+networkPolicy:
+  # Lets only the gateway reach the bundled PostgreSQL.
+  enabled: true
+
+nativeMtls:
+  # The separate native mTLS listener (docs/protocol.md section 11.5). Off by default.
+  enabled: false
+  # A Secret with root.crt, intermediate.crt and intermediate.key from
+  # `wheelhouse-gateway start --init-ca`. Keep root.key offline: the chart refuses it.
+  caSecret: ""
+  # A kubernetes.io/tls Secret with the native listener's certificate chain and key.
+  serverTlsSecret: ""
+  port: 3443
+  # Native clients reach the gateway directly so it sees their certificates. Do not put a
+  # TLS-terminating proxy or ingress in front of this Service.
+  service:
+    type: LoadBalancer
+    port: 443
+    nodePort: null
+    annotations: {}
+    loadBalancerSourceRanges: []
+  # Issued-certificate and revocation records, kept across restarts.
+  persistence:
+    size: 1Gi
+    storageClass: ""
+
+sealedOrigin:
+  # Machines' own origins, <label>.m.<gateway host> (docs/protocol.md section 12): the gateway gets
+  # each machine's certificate over ACME DNS-01 and routes browsers' TLS to it without terminating
+  # it. Off by default. Put WHC_ACME_DIRECTORY and WHC_ROUTE53_ZONE_ID (and optionally
+  # WHC_ACME_CONTACT) in the gateway Secret, and give the service account Route 53 rights through
+  # workload identity (docs/deploy.md, "Machine origin certificates").
+  enabled: false
+  # Required with sealedOrigin.enabled: a Secret whose account.key is the ACME account key
+  # (ECDSA P-256, PEM). Keep it across upgrades: the CA knows the account by it.
+  acmeAccountKeySecret: ""
+  # The gateway's TLS listener for machine names, added to the gateway Service as port "origin".
+  port: 8443
+  # The passthrough in front sends a PROXY protocol header with the browser's address, which the
+  # per-IP limits and the machines' own sign-in limits count by. Without it every browser looks
+  # like the proxy.
+  proxyProtocol: true
+  ingressRouteTCP:
+    # A Traefik v3 IngressRouteTCP that passes machine names' TLS through unopened. Turn it off to
+    # route the origin port through a TCP passthrough of your own.
+    enabled: true
+    entryPoints: [websecure]
+    # The host of WHC_PUBLIC_URL; defaults to ingress.host.
+    host: ""

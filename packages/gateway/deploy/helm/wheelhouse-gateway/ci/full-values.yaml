@@ -1,0 +1,31 @@
+image:
+  repository: registry.example.net/wheelhouse-gateway
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+gateway:
+  existingSecret: wheelhouse-gateway-env
+  extraEnv:
+    - name: NODE_EXTRA_CA_CERTS
+      value: /etc/wheelhouse/ca/ca.crt
+  extraVolumes:
+    - name: private-ca
+      configMap:
+        name: private-ca
+  extraVolumeMounts:
+    - name: private-ca
+      mountPath: /etc/wheelhouse/ca
+      readOnly: true
+postgresql:
+  enabled: false
+ingress:
+  enabled: true
+  className: nginx
+  host: gateway.example.net
+  tls:
+    secretName: gateway-example-net-tls
+sealedOrigin:
+  enabled: true
+  acmeAccountKeySecret: wheelhouse-gateway-acme
+nativeMtls:
+  enabled: true
+  caSecret: wheelhouse-gateway-mtls-ca
+  serverTlsSecret: wheelhouse-gateway-native-tls

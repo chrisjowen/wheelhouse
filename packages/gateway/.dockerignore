@@ -1,0 +1,13 @@
+node_modules
+dist
+.data
+.env
+.env.*
+.git
+.claude
+.serena
+test
+private/*
+!private/fleetyard/
+private/fleetyard/*
+!private/fleetyard/assets/

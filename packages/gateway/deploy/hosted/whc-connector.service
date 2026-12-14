@@ -1,0 +1,27 @@
+# The Wheelhouse Cloud connector on a hosted machine. Off in the image: the machine's user data
+# writes its one-time provisioning token and enables it (docs/hosted.md). It pairs itself once,
+# then keeps the tunnel to the gateway up; nothing listens for inbound connections.
+[Unit]
+Description=Wheelhouse Cloud connector
+After=network-online.target wheelhouse.service
+Wants=network-online.target
+
+[Service]
+User=captain
+Environment=HOME=/home/captain WHC_CONNECTOR_DIR=/home/captain/.config/whc-connector
+# Dial in only once Wheelhouse answers, so a machine that shows as ready opens straight away (at
+# first boot, user data restarts Wheelhouse with the setup answers just before this starts).
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 120); do curl -s -o /dev/null http://127.0.0.1:4310/ && exit 0; sleep 1; done; exit 0'
+# Longer than that wait, so a Wheelhouse that never answers still lets the connector dial in.
+TimeoutStartSec=180
+ExecStart=/usr/bin/node /opt/whc-connector/dist/connector/cli.js run --provision-file /var/lib/whc-hosted/provision.json --report-activity --firstmate /home/captain/firstmate --ssh
+Restart=always
+RestartSec=5
+# The one-time AWS device fingerprint ceremony must be visible from the instance console.
+StandardOutput=journal+console
+StandardError=journal+console
+# 3: removed from Wheelhouse Cloud (key deleted). 4: never provisioned. Neither heals by restarting.
+RestartPreventExitStatus=3 4
+
+[Install]
+WantedBy=multi-user.target

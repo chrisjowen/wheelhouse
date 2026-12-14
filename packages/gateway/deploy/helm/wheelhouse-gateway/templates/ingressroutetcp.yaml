@@ -1,0 +1,26 @@
+{{- if and .Values.sealedOrigin.enabled .Values.sealedOrigin.ingressRouteTCP.enabled }}
+{{- $host := required "sealedOrigin.ingressRouteTCP.host or ingress.host is required with sealedOrigin.ingressRouteTCP.enabled: the host of WHC_PUBLIC_URL" (default .Values.ingress.host .Values.sealedOrigin.ingressRouteTCP.host) }}
+{{- $domain := printf "m.%s" $host | replace "." "\\." }}
+# Machines' app and preview names (docs/protocol.md section 12.1), routed by SNI with their TLS passed
+# through unopened: the gateway holds no certificate for them, and neither may the ingress.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}-origins
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+spec:
+  entryPoints:
+    {{- toYaml .Values.sealedOrigin.ingressRouteTCP.entryPoints | nindent 4 }}
+  routes:
+    - match: {{ printf "HostSNIRegexp(`^(p[1-9][0-9]{0,4}\\.)?[a-z2-7]{20}\\.%s$`)" $domain | quote }}
+      services:
+        - name: {{ include "wheelhouse-gateway.fullname" . }}
+          port: origin
+          {{- if .Values.sealedOrigin.proxyProtocol }}
+          proxyProtocol:
+            version: 2
+          {{- end }}
+  tls:
+    passthrough: true
+{{- end }}
