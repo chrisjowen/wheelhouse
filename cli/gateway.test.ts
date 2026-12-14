@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cloudDir, CloudSettings } from '../src/lib/server/cloud/settings';
 import { resolveLocalhostNames } from '../src/lib/server/localhost-names';
-import { gatewayCommand, gatewayFile, type GatewayCliDeps } from './gateway';
+import {
+	DEFAULT_CONFIG,
+	gatewayCommand,
+	gatewayFile,
+	parseGatewaySettings,
+	type GatewayCliDeps
+} from './gateway';
 
 /** `wheelhouse gateway` against a temporary directory, with a stand-in gateway answering /healthz. */
 
@@ -32,7 +38,13 @@ afterEach(async () => {
 	process.exitCode = undefined;
 });
 
-const settings = () => new CloudSettings(cloudDir(path.join(dir, 'config')));
+const configDir = () => path.join(dir, 'config');
+const settings = () => new CloudSettings(cloudDir(configDir()));
+/** gateway.yaml, as the captain would write it. */
+const configure = (text: string) => {
+	mkdirSync(configDir(), { recursive: true });
+	writeFileSync(path.join(configDir(), 'gateway.yaml'), text);
+};
 
 async function run(args: string[], over: Partial<GatewayCliDeps> = {}) {
 	const cmd = gatewayCommand({
@@ -52,12 +64,37 @@ async function run(args: string[], over: Partial<GatewayCliDeps> = {}) {
 	cmd
 		.exitOverride()
 		.configureOutput({ writeErr: (s) => out.push(s), writeOut: (s) => out.push(s) });
-	await cmd.parseAsync(args, { from: 'user' });
+	await cmd.parseAsync(['--config-dir', configDir(), ...args], { from: 'user' });
 }
+
+describe('gateway.yaml', () => {
+	it('the default written on first start is every setting at its default', () => {
+		expect(parseGatewaySettings(DEFAULT_CONFIG)).toEqual({
+			port: 8787,
+			store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' }
+		});
+		expect(parseGatewaySettings('')).toEqual(parseGatewaySettings(DEFAULT_CONFIG));
+	});
+
+	it('refuses what it cannot use, and a connection URL in the file', () => {
+		for (const [text, why] of [
+			['port: 0', 'port'],
+			['port: "8787"', 'port'],
+			['store: { kind: mysql }', 'store.kind'],
+			['store: { kind: postgres, url: "postgres://u:p@db/x" }', 'environment variable'],
+			['store: { kind: postgres, urlEnv: "not a name" }', 'store.urlEnv'],
+			['- a list', 'mapping']
+		])
+			expect(() => parseGatewaySettings(text), text).toThrow(why);
+	});
+});
 
 describe('gatewayFile', () => {
 	it('runs loopback only at cloud.localhost, one local owner, the store chosen', () => {
-		const f = gatewayFile({ port: 8787, store: 'sqlite', username: 'ada' });
+		const f = gatewayFile({
+			settings: { port: 8787, store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' } },
+			username: 'ada'
+		});
 		expect(f).toMatchObject({
 			version: 1,
 			publicUrl: 'http://cloud.localhost:8787',
@@ -67,16 +104,26 @@ describe('gatewayFile', () => {
 			modules: ['remote-access'],
 			auth: { provider: 'local', username: 'ada', passwordEnv: 'WHC_LOCAL_PASSWORD' }
 		});
-		expect(gatewayFile({ port: 1, store: 'postgres', username: 'a' }).storage).toEqual({
-			kind: 'postgres',
-			databaseUrlEnv: 'DATABASE_URL'
-		});
+		expect(
+			gatewayFile({
+				settings: { port: 1, store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' } },
+				username: 'a'
+			}).storage
+		).toEqual({ kind: 'postgres', databaseUrlEnv: 'GATEWAY_DB' });
 	});
 });
 
 describe('wheelhouse gateway start', () => {
+	it('writes gateway.yaml the first time, at its defaults', async () => {
+		// Its default port is 8787, where nothing need answer here: a stand-in says it is up.
+		await run(['start'], { fetch: async () => new Response('ok') });
+		expect(readFileSync(path.join(configDir(), 'gateway.yaml'), 'utf8')).toBe(DEFAULT_CONFIG);
+		expect(out.join('\n')).toContain('gateway.yaml');
+	});
+
 	it('writes the config without the password, passes it in the environment, and saves the gateway', async () => {
-		await run(['start', '--port', String(port), '--store', 'pglite']);
+		configure(`port: ${port}\nstore:\n  kind: pglite\n`);
+		await run(['start']);
 		expect(process.exitCode).toBeUndefined();
 		const gw = path.join(dir, 'gw');
 		const config = readFileSync(path.join(gw, 'gateway.json'), 'utf8');
@@ -102,18 +149,32 @@ describe('wheelhouse gateway start', () => {
 	});
 
 	it('--use switches this Wheelhouse to it', async () => {
-		await run(['start', '--port', String(port), '--store', 'pglite', '--use']);
+		configure(`port: ${port}\n`);
+		await run(['start', '--use']);
 		const { settings: s } = await settings().read();
 		expect(s.gateway).toBe(`http://cloud.localhost:${port}`);
 		expect(s.profileName).toBe('This computer');
 	});
 
-	it('refuses postgres without DATABASE_URL, and an unknown store', async () => {
-		await run(['start', '--store', 'postgres']);
+	it('refuses postgres without its URL in the environment, and settings it cannot use', async () => {
+		configure('store:\n  kind: postgres\n  urlEnv: GATEWAY_DB\n');
+		await run(['start']);
 		expect(process.exitCode).toBe(1);
-		expect(out.join('\n')).toContain('DATABASE_URL');
+		expect(out.join('\n')).toContain('$GATEWAY_DB');
+		configure('store:\n  kind: mysql\n');
+		await run(['start']);
+		expect(out.at(-1)).toContain('store.kind');
 		expect(launched).toHaveLength(0);
-		await expect(run(['start', '--store', 'mysql'])).rejects.toThrow();
+	});
+
+	it('passes postgres its URL through the environment only', async () => {
+		configure(`port: ${port}\nstore:\n  kind: postgres\n  urlEnv: GATEWAY_DB\n`);
+		const url = 'postgres://gw:secret@127.0.0.1:5432/gw';
+		await run(['start'], {
+			env: { WHEELHOUSE_GATEWAY_DIR: path.join(dir, 'gw'), GATEWAY_DB: url }
+		});
+		expect(launched[0]!.env.GATEWAY_DB).toBe(url);
+		expect(readFileSync(path.join(dir, 'gw', 'gateway.json'), 'utf8')).not.toContain('secret');
 	});
 
 	it('says why when the gateway is not built', async () => {
