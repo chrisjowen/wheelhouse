@@ -19,8 +19,13 @@
  * work. Labels are letter-spaced mono small caps (JetBrains Mono), titles a serif with an
  * italic turn (Instrument Serif: "On *deck*"), everything else DM Sans. Text the captain reads
  * at length (a brief, a document) stays in Newsreader. shadcn semantic tokens on top.
+ *
+ * A document sheet stays white paper at night too: it takes the day tokens, so everything
+ * inside it (text, links, code, tables) reads exactly as by day, while the desk around it
+ * and the rest of the app stay dark.
  */
-:root {
+:root,
+.dark .doc-sheet {
 	color-scheme: light;
 	--radius: 0.5rem;
 	--background: #f6f4ee;
@@ -152,6 +157,13 @@
 	--paper: #1a2029;
 	--ink: #dde3e8;
 	--desk: #0c1117;
+	--sheet-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.4),
+		0 24px 48px -16px rgb(0 0 0 / 0.6);
+}
+
+/* The white sheet on the night desk keeps the night shadow. */
+.dark .doc-sheet {
 	--sheet-shadow:
 		0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.4),
 		0 24px 48px -16px rgb(0 0 0 / 0.6);
