@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { postFeedback, postSummary } from '$lib/client/feedback';
+	import { changePlugin } from '$lib/client/plugins';
 	import { launchAndOpen, serviceStatus } from '$lib/client/services';
 	import {
 		mountElement,
@@ -17,7 +18,7 @@
 	 * nothing); a new provider value is handed to the same element. The element
 	 * gets `host`, which starts its own plugin's companion services and, with
 	 * the `feedback` capability, has the preview helper tidy a feedback list
-	 * and sends Firstmate one, with the
+	 * and sends Firstmate one, and saves the plugin's own settings, with the
 	 * page's session token, so the element need not handle it. A preview.action
 	 * element also gets `preview`, the preview it acts on (PreviewContext).
 	 */
@@ -60,6 +61,10 @@
 					launch: launchAndOpen,
 					feedback: postFeedback,
 					summarise: postSummary,
+					settings: async (plugin, answers, token) => {
+						const r = await changePlugin(plugin, { settings: answers }, token);
+						return r.ok ? { ok: true } : { ok: false, error: r.error };
+					},
 					token: () => (page.data.sessionToken as string) ?? ''
 				}
 			),

@@ -54,7 +54,7 @@ Summaries, responsibilities and names are short plain text: a reader cuts summar
 
 `foldCrew` (`src/lib/crewstructure.ts`) turns the events into what the lanes draw. It orders them by `at` (never by arrival), dedupes on `id`, and tolerates missing pairs: a finish with no start, or an agent that never joined, which then hangs under `main`. It keeps the newest 5,000 events of a task and says how many it left out, and an agent tree deeper than four levels folds the rest into its deepest lane.
 
-`GET /api/tasks/:id/crew-structure` returns the fold, each agent's activity, whether the worker is still at it, and the right edge of the lanes (now while it works, else its last event). The task page reads it again every few seconds while the worker is at it.
+`GET /api/tasks/:id/crew-structure` returns the fold (a plugin's provider reads the same through its context's `crewStructure`, as the bundled Skills plugin does), each agent's activity, whether the worker is still at it, and the right edge of the lanes (now while it works, else its last event). The task page reads it again every few seconds while the worker is at it.
 
 ## Versioning
 

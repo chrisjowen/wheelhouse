@@ -92,6 +92,7 @@ import { refuseUpgrade, TerminalServer, isTerminalUrl } from './sessions/termina
 import { CrewService } from './crew/service';
 import { spawnGeneration, WorkerFeeds } from './crew/feeds';
 import { CrewStructureReader } from './crewstructure/reader';
+import { taskCrew } from './crewstructure/task';
 import { DiscussionStore, discussionsFileFor } from './crew/store';
 import { ChatFeed, homeTranscripts, projectsDir } from './sessions/transcript';
 import { archiveDirFor, ChatArchive } from './chatarchive/archive';
@@ -412,6 +413,8 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 				const d = await evidence.diff(wt.path);
 				return d.available ? d.value.files.map((f) => f.path) : null;
 			},
+			// Read when a provider asks, after crewStructure below exists.
+			crewStructure: (id) => taskCrew(collector, crewStructure, id),
 			config: () => pluginsFile.current(),
 			configFile: pluginsFile.file,
 			loopbackAddresses: () => seen.list(),
@@ -1480,6 +1483,8 @@ export async function changePluginConfig(
 			error: 'Wheelhouse could not save that to its plugins file, so nothing changed.'
 		};
 	}
+	// Its providers read afresh with the new choice or settings, rather than after their ttl.
+	r.plugins.forget(id);
 	// Turning the review surface's plugin off (or on again) changes what the skill says.
 	await r.skill.sync();
 	return { ok: true, view: (await r.plugins.page(id))! };

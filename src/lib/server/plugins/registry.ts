@@ -21,6 +21,7 @@ import {
 	type SlotEntry,
 	type SlotView
 } from '../../plugins/types';
+import type { CrewReport } from '../../crewstructure';
 import type { Available, Project, TaskSummary } from '../../types';
 import { runBounded } from '../firstmate/exec';
 import { EMPTY_CONFIG, isEnabled, type PluginConfig } from './config';
@@ -83,6 +84,8 @@ export interface RegistryHost {
 	home?(): string | null;
 	/** Files a task changed against its base branch, or null when that cannot be read. */
 	changedFiles?(taskId: string): Promise<string[] | null>;
+	/** How a task's crew worked inside it (ProviderContext.crewStructure), or null for no such task. */
+	crewStructure?(taskId: string): Promise<Available<CrewReport> | null>;
 	/** The plugins file, as last read. */
 	config(): Promise<{ config: PluginConfig; error: string | null }>;
 	configFile?: string | null;
@@ -1141,6 +1144,7 @@ export class PluginRegistry {
 			readFile: (rel, o) => this.readFile(rel, o, scope),
 			listDir: (rel, o) => this.listDir(rel, o, scope),
 			changedFiles: (id) => this.changedFiles(id, scope),
+			crewStructure: (id) => this.crewStructure(id, scope),
 			loopbackAddresses: async () => (await this.host.loopbackAddresses?.()) ?? [],
 			reservedPorts: () => this.host.reservedPorts?.() ?? [],
 			hostedPreviews: () => this.host.hostedPreviews?.() ?? null
@@ -1249,6 +1253,19 @@ export class PluginRegistry {
 		try {
 			const files = await this.host.changedFiles(taskId);
 			return files ? [...files] : null;
+		} catch {
+			return null;
+		}
+	}
+
+	private async crewStructure(
+		taskId: string,
+		scope: Scope_
+	): Promise<Available<CrewReport> | null> {
+		if (!this.host.crewStructure || !scope.tasks.some((t) => t.id === taskId)) return null;
+		try {
+			const view = await this.host.crewStructure(taskId);
+			return view ? structuredClone(view) : null;
 		} catch {
 			return null;
 		}
