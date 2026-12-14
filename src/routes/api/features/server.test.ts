@@ -34,8 +34,6 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 describe('/api/features', () => {
 	const DEFAULTS = {
 		soundings: true,
-		allHands: false,
-		fleetPanels: false,
 		automaticProviderSwitching: true
 	};
 
@@ -52,8 +50,6 @@ describe('/api/features', () => {
 		const secondBody = await second.json();
 		expect(secondBody.saved).toEqual({
 			soundings: false,
-			allHands: false,
-			fleetPanels: false,
 			automaticProviderSwitching: false
 		});
 		expect(secondBody.restartRequired).toBe(false);

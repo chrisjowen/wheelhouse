@@ -101,7 +101,6 @@
 	import MenuButton from '$lib/components/wh/MenuButton.svelte';
 	import NotificationsBell from '$lib/components/wh/bell/NotificationsBell.svelte';
 	import Activity from './Activity.svelte';
-	import AllHandsCard from './AllHandsCard.svelte';
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
@@ -429,18 +428,14 @@
 		),
 		end: allPlaced.end.filter((d) => !linkedIds.has(d.id))
 	});
-	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, its All hands card, or its thread markers. */
+	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, a retired All hands block, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
 		parseMarkers(
 			fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words).words
 		)
 			.map((s) => s.text)
 			.join('\n\n');
-	// The All hands card shows only while All hands is on (Settings → Experimental); its block never shows as text.
-	const allHandsOn = $derived(
-		!!(page.data.features as { allHands?: boolean } | undefined)?.allHands
-	);
-	/** Firstmate's Markdown, without the secret requests and All hands card that show as cards under it. */
+	/** Firstmate's Markdown, without the secret requests that show as cards under it, or a retired All hands block. */
 	const md = (text: string) =>
 		markdown(fleetAlerts(vaultRequests(allHands(text).words).words).words, { docLinks: true });
 
@@ -2376,10 +2371,6 @@
 													>
 												</div>
 											{/each}
-											{#if allHandsOn && allHands(part.text).shown}<AllHandsCard
-													{tasks}
-													now={live.now}
-												/>{/if}
 											{#each matchBridgeCards(part.text, pluginEntries) as { entry, card } (`${entry.key}:${card.key}`)}
 												<div
 													class="max-w-[80ch] rounded-xl border bg-card p-4"

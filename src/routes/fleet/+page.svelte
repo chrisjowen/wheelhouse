@@ -20,11 +20,9 @@
 	import FleetFeatures from '$lib/components/wh/settings/FleetFeatures.svelte';
 	import FleetPanel from '$lib/components/wh/settings/FleetPanel.svelte';
 	import FleetBridge from '$lib/components/wh/fleet/bridge/FleetBridge.svelte';
-	import FleetOverviewPanels from '$lib/components/wh/fleet/panels/FleetOverviewPanels.svelte';
 	import FleetChoose from '$lib/components/wh/fleet/journey/FleetChoose.svelte';
 	import FleetHome from '$lib/components/wh/fleet/journey/FleetHome.svelte';
 	import FleetStart from '$lib/components/wh/fleet/journey/FleetStart.svelte';
-	import { fleetPanelsOn } from '$lib/fleetpanels';
 	import type {
 		FleetEntry,
 		FleetMachines,
@@ -81,7 +79,6 @@
 	const remotesOff = $derived(switchedOff(view, 'remotes'));
 	const remoteOn = $derived(!!remote && remote.enabled && remote.started && !!remote.device);
 	const knowledge = $derived(fleetKnowledgeCard(view));
-	const panels = $derived(fleetPanelsOn(page.data));
 	const snapshot = $derived(currentFleet());
 	const cloudMates = $derived((snapshot?.secondMates ?? []).filter((m) => m.link));
 	const cloudWork = $derived(cloudMates.reduce((n, m) => n + m.inFlight.length, 0));
@@ -180,20 +177,6 @@
 		onchange={(v) => (fresh = v)}
 	/>
 	{@render overviewNotes()}
-{:else if panels}
-	<FleetOverviewPanels
-		{view}
-		{remote}
-		{now}
-		{busy}
-		{gatewayName}
-		{remotesOff}
-		{knowledge}
-		onact={act}
-		onchange={(v) => (fresh = v)}
-		notes={overviewNotes}
-		{locked}
-	/>
 {:else}
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div class="min-w-0">

@@ -5,19 +5,15 @@ import { randomUUID } from 'node:crypto';
 import { defaultConfigDir } from './plugins/config';
 import { fleetPageFor } from '../fleet';
 
-export const FEATURE_FLAGS = ['soundings', 'allHands', 'fleetPanels'] as const;
+export const FEATURE_FLAGS = ['soundings'] as const;
 export const FEATURE_SETTINGS = [...FEATURE_FLAGS, 'automaticProviderSwitching'] as const;
 export type FeatureFlag = (typeof FEATURE_SETTINGS)[number];
 export type FeatureSettings = Record<FeatureFlag, boolean>;
 
-/** A machine's defaults: Soundings and automatic provider switching start on, All hands and Fleet panels off. */
+/** A machine's defaults: Soundings and automatic provider switching start on. */
 export const defaultFeatures = (): FeatureSettings => ({
 	// Soundings is Health's health check: on unless switched off on the Health page.
 	soundings: true,
-	// All hands: On deck as one list led by the crew, and its chat card. Off: On deck as it was.
-	allHands: false,
-	// Fleet panels: the Fleet pages as panels, maps and counts. Off: the Fleet pages as they were.
-	fleetPanels: false,
 	automaticProviderSwitching: true
 });
 
@@ -30,9 +26,6 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 		pathname !== '/api/soundings/monitor'
 	)
 		return 'soundings';
-	// A second mate's own page is Fleet panels' (the old Add address still goes to Fleet).
-	if (pathname.startsWith('/second-mates/') && pathname !== '/second-mates/add')
-		return 'fleetPanels';
 	return null;
 }
 
@@ -62,7 +55,10 @@ export function fleetMoved(url: URL): string | null {
 export const fleetApi = (pathname: string): boolean =>
 	pathname === '/api/fleet/knowledge' || pathname.startsWith('/api/fleet/knowledge/');
 
-/** Names an older launch may still pass: Fleet and what it gathered, and the rest now always on, mean nothing. */
+/**
+ * Names an older launch may still pass: Fleet and what it gathered, the rest now always on, and
+ * All hands and Fleet panels (retired) mean nothing.
+ */
 const RETIRED_FLAGS: Record<string, FeatureFlag | null> = {
 	fleet: null,
 	remotes: null,
@@ -70,7 +66,9 @@ const RETIRED_FLAGS: Record<string, FeatureFlag | null> = {
 	'hosted-second-mates': null,
 	discussion: null,
 	lanes: null,
-	livereview: null
+	livereview: null,
+	allHands: null,
+	fleetPanels: null
 };
 
 export function parseFeatureList(value: string): FeatureFlag[] {
@@ -102,8 +100,6 @@ export async function featureSettings(
 	}
 	return {
 		soundings: saved.soundings || forced.includes('soundings'),
-		allHands: saved.allHands || forced.includes('allHands'),
-		fleetPanels: saved.fleetPanels || forced.includes('fleetPanels'),
 		automaticProviderSwitching: saved.automaticProviderSwitching
 	};
 }
@@ -144,12 +140,10 @@ async function readSavedFile(configDir: string): Promise<FeatureSettings> {
 		const raw: unknown = JSON.parse(await readFile(path.join(configDir, 'features.json'), 'utf8'));
 		if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return defaults;
 		const record = raw as Record<string, unknown>;
-		// A `fleet` (or older `remotes`, `events`) value saved before Fleet was always on is ignored.
+		// A `fleet` (or older `remotes`, `events`) value saved before Fleet was always on is ignored,
+		// and so are the retired `allHands` and `fleetPanels`.
 		return {
 			soundings: typeof record.soundings === 'boolean' ? record.soundings : defaults.soundings,
-			allHands: typeof record.allHands === 'boolean' ? record.allHands : defaults.allHands,
-			fleetPanels:
-				typeof record.fleetPanels === 'boolean' ? record.fleetPanels : defaults.fleetPanels,
 			automaticProviderSwitching:
 				typeof record.automaticProviderSwitching === 'boolean'
 					? record.automaticProviderSwitching
