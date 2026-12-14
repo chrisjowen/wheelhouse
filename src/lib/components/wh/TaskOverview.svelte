@@ -13,6 +13,7 @@
 	import { awaitingReview, shotsText } from '$lib/review';
 	import { prState } from '$lib/taskpage';
 	import type { TaskDetail, TaskSummary } from '$lib/types';
+	import { crewModel, hasCrew, type CrewReport } from '$lib/crewstructure';
 	import { Button } from '$lib/components/ui/button';
 	import {
 		Compass,
@@ -21,7 +22,8 @@
 		ListTree,
 		MessageSquare,
 		MonitorPlay,
-		Timer
+		Timer,
+		Users
 	} from '@lucide/svelte';
 	import DocChip from './docs/DocChip.svelte';
 	import DocMentions from './DocMentions.svelte';
@@ -45,21 +47,27 @@
 	 * evidence) may still be on its way; until
 	 * then what needs it is left out. `onpreview` opens the live preview from
 	 * the button pressed; `ontime` makes the time left a button that shows the
-	 * task's time.
+	 * task's time. When the worker brought in helpers (`crew`), one line counts
+	 * them, and `oncrew` shows their lanes in the Timeline.
 	 */
 	let {
 		task,
 		detail,
 		onpreview,
 		ontime,
-		consoleSample = null
+		consoleSample = null,
+		crew = null,
+		oncrew
 	}: {
 		task: TaskSummary;
 		detail: TaskDetail | null;
 		onpreview?: (from: HTMLElement) => void;
 		ontime?: () => void;
 		consoleSample?: ConsoleSample | null;
+		crew?: CrewReport | null;
+		oncrew?: () => void;
 	} = $props();
+	const crewFold = $derived(hasCrew(crew?.fold) ? crew!.fold : null);
 
 	const now = $derived(nowLine(task, consoleSample, live.now));
 	const ev = $derived(detail?.evidence ?? null);
@@ -235,6 +243,22 @@
 			<Timer class="size-4 shrink-0" aria-hidden="true" />{l.text}
 		</p>
 	{/if}
+{/if}
+
+{#if crewFold}
+	{@const s = crewFold.stats}
+	<p class="mt-2 flex items-center gap-2 text-sm text-muted-foreground" data-overview-crew>
+		<Users class="size-4 shrink-0" aria-hidden="true" />
+		<span
+			>Crew: {s.agents} agents{s.working ? `, ${s.working} working` : ''}{crewModel(crewFold.crew)
+				? ` · ${crewModel(crewFold.crew)}`
+				: ''}{oncrew ? ' · ' : ''}{#if oncrew}<button
+					type="button"
+					class="touch-target text-sea hover:underline"
+					onclick={oncrew}>see the lanes</button
+				>{/if}</span
+		>
+	</p>
 {/if}
 
 <!-- On a phone the links and facts fold away under one row; the bar at the foot of the page

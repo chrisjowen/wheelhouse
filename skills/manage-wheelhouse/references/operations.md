@@ -1499,6 +1499,7 @@ Options:
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |
+| `/api/tasks/[id]/crew-structure` | GET | read |
 | `/api/tasks/[id]/diff` | GET | read |
 | `/api/tasks/[id]/livereview` | POST | page only |
 | `/api/tasks/[id]/output` | GET | read |

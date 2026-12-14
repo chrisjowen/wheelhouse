@@ -30,7 +30,9 @@ export type TimelineItem =
 	| { kind: 'shots'; at: string; shots: Shot[] }
 	/** A later run, started by changes asked after the pull request was ready. */
 	| { kind: 'run'; at: string; run: TaskRun }
-	| { kind: 'validation'; at: string; run: ValidationRun; latest: boolean };
+	| { kind: 'validation'; at: string; run: ValidationRun; latest: boolean }
+	/** The crew the worker brought in, drawn as lanes; it sits where the first helper joined. */
+	| { kind: 'crew'; at: string };
 
 export interface TimelineSection {
 	step: PassageStep;
@@ -57,6 +59,8 @@ export interface TimelineInput {
 	runs: TaskRun[];
 	/** The preview the worker reported last, and when, when there is one. */
 	preview: { url: string; at: string | null } | null;
+	/** When the worker's first helper joined, when it brought any in (lib/crewstructure.ts). */
+	crewAt?: string | null;
 }
 
 /** Screenshots saved within this long of each other show as one entry. */
@@ -74,12 +78,14 @@ const prOf = (text: string) => {
 };
 
 /** One kind of entry, for the timeline's filter. */
-export type Strand = 'talk' | 'updates' | 'checks';
+export type Strand = 'talk' | 'updates' | 'checks' | 'crew';
 
 export function strandOf(i: TimelineItem): Strand {
 	switch (i.kind) {
 		case 'talk':
 			return 'talk';
+		case 'crew':
+			return 'crew';
 		case 'validation':
 		case 'run':
 			return 'checks';
@@ -162,6 +168,7 @@ export function timelineItems(i: TimelineInput): TimelineItem[] {
 	runs.forEach((run, n) =>
 		out.push({ kind: 'validation', at: run.startedAt!, run, latest: n === runs.length - 1 })
 	);
+	if (i.crewAt) out.push({ kind: 'crew', at: i.crewAt });
 	if (i.preview && !out.some((x) => x.kind === 'preview' && x.url === i.preview!.url)) {
 		out.push({ kind: 'preview', at: i.preview.at, url: i.preview.url });
 	}
