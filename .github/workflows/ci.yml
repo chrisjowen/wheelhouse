@@ -89,6 +89,8 @@ jobs:
           npm install -g --prefix "$tmp/prefix" "$tmp"/*.tgz
           "$tmp/prefix/bin/wheelhouse" --help
           "$tmp/prefix/bin/wheelhouse" --version
+          "$tmp/prefix/bin/wheelhouse" gateway --help
+          test -f "$tmp/prefix/lib/node_modules/@chrisjowen/wheelhouse/packages/gateway/dist/main.js"
           "$tmp/prefix/bin/wh-vault" --help
           "$tmp/prefix/bin/wh-vault" --version
 
@@ -97,3 +99,30 @@ jobs:
 
       - name: Smoke tests
         run: npx vitest run --project smoke
+
+  gateway:
+    # The gateway (packages/gateway) type-checks and runs its own suite, files one at a time as its
+    # vitest config sets, plus its passkey test in a real Chrome. GitHub-hosted only: a public
+    # repository's pull requests, forks' included, must never reach a self-hosted runner.
+    name: Gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: npm run check -w packages/gateway
+
+      - name: Tests
+        run: npm test -w packages/gateway
+
+      - name: Passkeys in Chrome
+        run: npm run test:browser -w packages/gateway
