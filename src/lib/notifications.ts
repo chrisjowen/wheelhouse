@@ -924,6 +924,8 @@ export function ruleWords(
 export interface PendingSend {
 	id: string;
 	fleet: string;
+	/** The fleet's name, when it was known. */
+	fleetName?: string;
 	at: number;
 	event: { id: string; kind: string };
 	draft: OutgoingNotification;
@@ -937,6 +939,8 @@ export interface PendingSend {
 export interface SentRecord {
 	id: string | null;
 	fleet: string;
+	/** The fleet's name, when it was known. */
+	fleetName?: string;
 	at: number;
 	kind: NotifyKind;
 	title: string;

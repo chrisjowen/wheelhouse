@@ -460,18 +460,8 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 	// is on, and only what the captain shares.
 	watchShipEvents(collector, env, async (wanted) => {
 		if (!(await plugins.capable(FLEET_PLUGIN, 'cloud'))) return { ok: false, why: 'Fleet is off.' };
-		if (!(await cloudSettings(env).read()).settings.device)
-			return { ok: false, why: 'This Mac is not connected to a gateway.' };
-		const fleets = await currentFleets(wanted);
-		if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
-		const f = fleets.current;
-		if (!f || f.kind !== 'company' || !f.thisShip) return { ok: true, fleets: [] };
-		// The fleet document says whether its chat is on, for the fleet this Mac is connected to.
-		const doc = (await localFleet().read())?.document ?? null;
-		const chat =
-			doc && (doc.org.slug === f.slug || doc.org.id === f.id) ? doc.features.fleet_chat : null;
-		if (chat && !chat.on) return { ok: false, why: `Fleet chat is off for ${f.name}.` };
-		return { ok: true, fleets: [f.slug] };
+		const got = await fleetToTell(env, wanted);
+		return got.ok ? { ok: true, fleets: got.fleets.map((f) => f.slug) } : got;
 	});
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
@@ -752,6 +742,29 @@ function watchFleetReviews(tasks: () => Promise<TaskSummary[] | null>): void {
 }
 
 const SHIP_EVENTS = Symbol.for('wheelhouse.ship-events');
+/**
+ * The fleet this ship's events and Fleet alerts go to: the captain's current one (`wanted`,
+ * the slug they last picked), when this Mac is in it, none otherwise, or why nothing goes
+ * out (not connected, or that fleet's Fleet chat is off).
+ */
+async function fleetToTell(
+	env: NodeJS.ProcessEnv,
+	wanted: string | null
+): Promise<{ ok: true; fleets: { slug: string; name: string }[] } | { ok: false; why: string }> {
+	if (!(await cloudSettings(env).read()).settings.device)
+		return { ok: false, why: 'This Mac is not connected to a gateway.' };
+	const fleets = await currentFleets(wanted);
+	if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
+	const f = fleets.current;
+	if (!f || f.kind !== 'company' || !f.thisShip) return { ok: true, fleets: [] };
+	// The fleet document says whether its chat is on, for the fleet this Mac is connected to.
+	const doc = (await localFleet().read())?.document ?? null;
+	const chat =
+		doc && (doc.org.slug === f.slug || doc.org.id === f.id) ? doc.features.fleet_chat : null;
+	if (chat && !chat.on) return { ok: false, why: `Fleet chat is off for ${f.name}.` };
+	return { ok: true, fleets: [{ slug: f.slug, name: f.name }] };
+}
+
 const gse = globalThis as unknown as Record<
 	symbol,
 	{ events: ShipEvents; unsubscribe: () => void } | undefined
@@ -839,7 +852,7 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 	gn[NOTIFY]?.notify.stop();
 	const hub = previewFile ? new PreviewHub(path.resolve(previewFile)) : null;
 	const fleets = localCloudFleets(env);
-	const companyFleets = async (sending: boolean) => {
+	const companyFleets = async () => {
 		if (hub) return hub.fleets();
 		const got = await currentFleets();
 		if (!got.paired)
@@ -849,13 +862,13 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 		return {
 			ok: true as const,
 			fleets: got.list.fleets
-				.filter((f) => f.kind === 'company' && (!sending || f.thisShip))
+				.filter((f) => f.kind === 'company')
 				.map((f) => ({ slug: f.slug, name: f.name }))
 		};
 	};
 	const notify = new FleetNotify(path.join(dir, 'notifications.json'), {
 		call: hub ? hub.call : (method, p, body) => fleets.ask(method, p, body),
-		fleets: () => companyFleets(false),
+		fleets: companyFleets,
 		asks: () => rules.asks(),
 		ring: (n) =>
 			void getRuntime().then((r) => {
@@ -865,9 +878,12 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 	});
 	const rules: NotifyRules = new NotifyRules(path.join(dir, 'notify-rules.json'), {
 		send: (fleet, out) => notify.send(fleet, out),
+		// Only to the current fleet, as ship events go, and only through a gateway that takes them.
 		fleets: async () => {
-			const got = await companyFleets(true);
-			return got.ok ? got.fleets.map((f) => f.slug) : [];
+			if (hub) return hub.fleets();
+			if ((await cloudSettings(env).readStatus())?.notifies === false)
+				return { ok: false, why: 'This gateway doesn’t take fleet notifications yet.' };
+			return fleetToTell(env, (await gse[SHIP_EVENTS]?.events.fleet()) ?? null);
 		},
 		changed: () => void notify.changed().catch(() => {})
 	});

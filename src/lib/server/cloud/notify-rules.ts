@@ -38,7 +38,11 @@ import type { NotifyResult } from './notifications';
  *   raised, a task blocked and a preview ready ask first; nothing else is sent.
  * - **Ask me first** keeps the send waiting as a card in the Fleet thread (Send, Not this
  *   time, Always, Never) until the captain answers, for a day.
- * - **Sent lately** keeps the last 50 sends from here, with how each was made.
+ * - **Sent lately** keeps the last 50 sends from here, with how each was made and to
+ *   which fleet.
+ * - Sends go only to the captain's current fleet (the one ship events go to), and none go
+ *   while it can't take them (its Fleet chat off, a gateway without notifications): the
+ *   page says why once, rather than a failed send per event.
  *
  * Kept in `<config>/cloud/notify-rules.json`.
  */
@@ -176,8 +180,13 @@ export interface NotifyRulesDeps {
 		fleet: string,
 		out: OutgoingNotification
 	) => Promise<NotifyResult<{ id: string | null; recipients: number | null }>>;
-	/** The fleets a rule's sends go to now, or none while they can't go out. */
-	fleets: () => Promise<string[]>;
+	/**
+	 * The fleet a rule's sends go to now (the captain's current one), none, or why none
+	 * can go out.
+	 */
+	fleets: () => Promise<
+		{ ok: true; fleets: { slug: string; name: string }[] } | { ok: false; why: string }
+	>;
 	/** A pending ask or a change to the rules: pages hear it. */
 	changed?: () => void;
 	now?: () => number;
@@ -186,6 +195,8 @@ export interface NotifyRulesDeps {
 export class NotifyRules {
 	private kept: Kept | null = null;
 	private writing: Promise<void> = Promise.resolve();
+	/** Why the last events were not sent at all, or null while they go out. */
+	private held: string | null = null;
 	private now: () => number;
 
 	constructor(
@@ -229,7 +240,8 @@ export class NotifyRules {
 			defaults: Object.fromEntries(
 				(Object.keys(DEFAULTS) as RuleEvent[]).map((e) => [e, k.defaults[e] ?? DEFAULTS[e]])
 			) as Record<RuleEvent, KindDefault>,
-			sent: [...k.sent].reverse()
+			sent: [...k.sent].reverse(),
+			held: this.held
 		};
 	}
 
@@ -290,8 +302,8 @@ export class NotifyRules {
 	}
 
 	/**
-	 * What the ship's events do (see the top): each decided, then sent at once to every
-	 * fleet, or kept as an ask. `steps` names each task's passage step that tells the fleet,
+	 * What the ship's events do (see the top): each decided, then sent at once to the
+	 * current fleet, or kept as an ask. `steps` names each task's passage step that tells the fleet,
 	 * by `<task id>/<step label>`.
 	 */
 	async take(
@@ -300,9 +312,17 @@ export class NotifyRules {
 	): Promise<void> {
 		if (!events.length) return;
 		const k = await this.load();
-		const fleets = await this.deps.fleets().catch(() => []);
-		if (!fleets.length) return;
-		let changed = false;
+		const got = await this.deps
+			.fleets()
+			.catch((e: unknown) => ({ ok: false as const, why: (e as Error)?.message ?? String(e) }));
+		const held = got.ok ? null : got.why;
+		let changed = held !== this.held;
+		this.held = held;
+		const fleets = got.ok ? got.fleets : [];
+		if (!fleets.length) {
+			if (changed) this.deps.changed?.();
+			return;
+		}
 		for (const e of events) {
 			const input = ruleInput(e);
 			if (!input) continue;
@@ -324,10 +344,11 @@ export class NotifyRules {
 			}
 			for (const fleet of fleets) {
 				if (d.send === 'ask') {
-					if (k.asks.some((a) => a.event.id === e.id && a.fleet === fleet)) continue;
+					if (k.asks.some((a) => a.event.id === e.id && a.fleet === fleet.slug)) continue;
 					k.asks.push({
 						id: `a_${randomBytes(6).toString('hex')}`,
-						fleet,
+						fleet: fleet.slug,
+						fleetName: fleet.name,
 						at: this.now(),
 						event: { id: e.id, kind: e.kind },
 						draft: out,
@@ -337,7 +358,7 @@ export class NotifyRules {
 					});
 					k.asks = k.asks.slice(-MAX_ASKS);
 					changed = true;
-				} else await this.deliver(fleet, out);
+				} else await this.deliver(fleet.slug, out, fleet.name);
 			}
 		}
 		if (changed) {
@@ -349,13 +370,15 @@ export class NotifyRules {
 	/** Sends one, and notes it in Sent lately. */
 	async deliver(
 		fleet: string,
-		out: OutgoingNotification
+		out: OutgoingNotification,
+		fleetName?: string
 	): Promise<NotifyResult<{ id: string | null; recipients: number | null }>> {
 		const got = await this.deps.send(fleet, out);
 		const k = await this.load();
 		k.sent.push({
 			id: got.ok ? got.value.id : null,
 			fleet,
+			...(fleetName ? { fleetName } : {}),
 			at: this.now(),
 			kind: out.kind,
 			title: out.title,
@@ -393,7 +416,7 @@ export class NotifyRules {
 		}
 		await this.save();
 		if (choice === 'send' || choice === 'always') {
-			const got = await this.deliver(ask.fleet, ask.draft);
+			const got = await this.deliver(ask.fleet, ask.draft, ask.fleetName);
 			if (!got.ok) return got;
 		}
 		this.deps.changed?.();

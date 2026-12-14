@@ -142,6 +142,11 @@ export function connectUrl(gateway: string): string {
 
 export class Connector {
 	state: ConnectorState = 'connecting';
+	/**
+	 * Whether the gateway takes this ship's fleet notifications (its `notify` feature, asked
+	 * for beside `comms`), as its last `ready` said; null until one did.
+	 */
+	notifies: boolean | null = null;
 	private ws: WebSocket | null = null;
 	private relay: Relay | null = null;
 	private attempt = 0;
@@ -432,7 +437,7 @@ export class Connector {
 						features: [
 							...(this.opts.events.fleetChanged ? ['fleet'] : []),
 							...(this.opts.events.knowledge ? ['knowledge'] : []),
-							...(this.opts.events.comms ? ['comms'] : []),
+							...(this.opts.events.comms ? ['comms', 'notify'] : []),
 							...(this.sealed ? ['sealed-origin'] : [])
 						],
 						pins: this.guard.credentials
@@ -456,6 +461,8 @@ export class Connector {
 						!!this.opts.events.comms &&
 						Array.isArray(msg.features) &&
 						msg.features.includes('comms');
+					if (this.opts.events.comms)
+						this.notifies = comms && (msg.features as unknown[]).includes('notify');
 					alive(heartbeatMs * 3);
 					// No silent downgrade (§1): such a gateway can't have sessions signed, so each is refused.
 					downgraded =

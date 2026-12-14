@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FleetNotify, PreviewHub } from './notifications';
-import { NotifyRules } from './notify-rules';
+import { NotifyRules, type NotifyRulesDeps } from './notify-rules';
 import type { OutgoingShipEvent } from '../../shipevents';
 
 let dir: string;
@@ -17,7 +17,12 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
 });
 
-function setup() {
+function setup(
+	fleets: Awaited<ReturnType<NotifyRulesDeps['fleets']>> = {
+		ok: true,
+		fleets: [{ slug: 'preview-fleet', name: 'Preview fleet' }]
+	}
+) {
 	const hub = new PreviewHub(path.join(dir, 'hub.json'), () => NOW);
 	const notify = new FleetNotify(path.join(dir, 'notifications.json'), {
 		call: hub.call,
@@ -27,7 +32,7 @@ function setup() {
 	});
 	const rules: NotifyRules = new NotifyRules(path.join(dir, 'rules.json'), {
 		send: (fleet, out) => notify.send(fleet, out),
-		fleets: async () => ['preview-fleet'],
+		fleets: async () => fleets,
 		now: () => NOW
 	});
 	return { hub, notify, rules };
@@ -107,7 +112,13 @@ describe('NotifyRules', () => {
 		expect((await rules.answer(ask.id, 'send')).ok).toBe(true);
 		expect(await rules.asks()).toEqual([]);
 		const sent = (await rules.view()).sent;
-		expect(sent[0]).toMatchObject({ via: 'default', kind: 'review', error: null });
+		expect(sent[0]).toMatchObject({
+			via: 'default',
+			kind: 'review',
+			fleet: 'preview-fleet',
+			fleetName: 'Preview fleet',
+			error: null
+		});
 		expect(
 			(
 				(await hub.call('GET', '/v1/fleets/preview-fleet/notifications/sent')) as {
@@ -158,5 +169,34 @@ describe('NotifyRules', () => {
 			kind: 'fyi',
 			title: 'Share links reached Landed'
 		});
+	});
+
+	it('sends once, to the one fleet it is given', async () => {
+		const { rules } = setup();
+		await rules.put({ on: 'ship.pr.raised', to: 'fleet', as: 'fyi', send: 'auto' });
+		await rules.take([raised]);
+		const v = await rules.view();
+		expect(v.sent).toHaveLength(1);
+		expect(v.sent[0]).toMatchObject({ fleet: 'preview-fleet', fleetName: 'Preview fleet' });
+		expect(v.held).toBeNull();
+	});
+
+	it('sends nothing and records no failure while the fleet can’t take them, and says why once', async () => {
+		const why = 'This gateway doesn’t take fleet notifications yet.';
+		const { rules } = setup({ ok: false, why });
+		await rules.put({ on: 'ship.pr.raised', to: 'fleet', as: 'fyi', send: 'auto' });
+		await rules.take([raised]);
+		await rules.take([{ ...raised, id: 'wh_raised_2' }]);
+		const v = await rules.view();
+		expect(v.sent).toEqual([]);
+		expect(await rules.asks()).toEqual([]);
+		expect(v.held).toBe(why);
+	});
+
+	it('neither sends nor asks when there is no current fleet', async () => {
+		const { rules } = setup({ ok: true, fleets: [] });
+		await rules.take([raised]);
+		expect(await rules.asks()).toEqual([]);
+		expect((await rules.view()).sent).toEqual([]);
 	});
 });
