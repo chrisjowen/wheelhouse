@@ -1,0 +1,51 @@
+services:
+  gateway:
+    image: ${WHC_GATEWAY_IMAGE:-wheelhouse-gateway:local}
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - path: ${WHC_GATEWAY_ENV_FILE:?Set WHC_GATEWAY_ENV_FILE to the gateway environment file}
+        format: raw
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      WHC_DEPLOYMENT_MODE: self-hosted
+      WHC_MANAGED_SITE: "0"
+      WHC_DEV_INVITE: "0"
+      WHC_DEMO: "0"
+    ports:
+      - "127.0.0.1:${WHC_GATEWAY_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  postgres:
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gateway
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gateway", "-d", "gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+secrets:
+  postgres_password:
+    file: ${WHC_POSTGRES_PASSWORD_FILE:?Set WHC_POSTGRES_PASSWORD_FILE to the database password file}
+
+volumes:
+  postgres_data:

@@ -1,0 +1,245 @@
+{{- $envSecret := include "wheelhouse-gateway.envSecret" . }}
+{{- if .Values.nativeMtls.enabled }}
+{{- $_ := required "nativeMtls.caSecret is required with nativeMtls.enabled" .Values.nativeMtls.caSecret }}
+{{- $_ := required "nativeMtls.serverTlsSecret is required with nativeMtls.enabled" .Values.nativeMtls.serverTlsSecret }}
+{{- end }}
+{{- if .Values.sealedOrigin.enabled }}
+{{- $_ := required "sealedOrigin.acmeAccountKeySecret is required with sealedOrigin.enabled" .Values.sealedOrigin.acmeAccountKeySecret }}
+{{- if and .Values.nativeMtls.enabled (eq (int .Values.sealedOrigin.port) (int .Values.nativeMtls.port)) }}
+{{- fail "sealedOrigin.port must differ from nativeMtls.port" }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  # One process holds every connector and relay session: never run two gateways at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "wheelhouse-gateway.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- with .Values.gateway.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "wheelhouse-gateway.selectorLabels" . | nindent 8 }}
+        {{- with .Values.gateway.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "wheelhouse-gateway.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.gateway.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if .Values.nativeMtls.enabled }}
+      initContainers:
+        # Copies the CA from its Secret into the writable CA directory, where the gateway also
+        # records the certificates it issues and revokes. The Secret stays the CA's source.
+        - name: mtls-ca
+          image: {{ include "wheelhouse-gateway.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              umask 077
+              secret=/run/wheelhouse/mtls-ca
+              ca=/var/lib/wheelhouse-gateway/mtls-ca
+              if [ -e "$secret/root.key" ]; then
+                echo "nativeMtls.caSecret must not contain root.key: keep the root key offline" >&2
+                exit 1
+              fi
+              mkdir -p "$ca"
+              chmod 700 "$ca"
+              for name in root.crt intermediate.crt intermediate.key; do
+                cp "$secret/$name" "$ca/.$name.tmp"
+                mv "$ca/.$name.tmp" "$ca/$name"
+              done
+              chmod 600 "$ca/intermediate.key"
+              chmod 644 "$ca/root.crt" "$ca/intermediate.crt"
+              [ -e "$ca/revoked.json" ] || echo '{}' > "$ca/revoked.json"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: mtls-ca-secret
+              mountPath: /run/wheelhouse/mtls-ca
+              readOnly: true
+            - name: mtls-state
+              mountPath: /var/lib/wheelhouse-gateway
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ include "wheelhouse-gateway.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - secretRef:
+                name: {{ $envSecret }}
+            {{- with .Values.gateway.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          # These match compose.yaml and take precedence over the same keys in the Secret.
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3000"
+            - name: WHC_DEPLOYMENT_MODE
+              value: self-hosted
+            - name: WHC_MANAGED_SITE
+              value: "0"
+            - name: WHC_DEV_INVITE
+              value: "0"
+            - name: WHC_DEMO
+              value: "0"
+            {{- if .Values.postgresql.enabled }}
+            - name: WHC_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wheelhouse-gateway.postgresqlSecret" . }}
+                  key: {{ .Values.postgresql.auth.passwordKey }}
+            - name: DATABASE_URL
+              value: {{ printf "postgresql://%s:$(WHC_POSTGRES_PASSWORD)@%s:5432/%s" .Values.postgresql.auth.username (include "wheelhouse-gateway.postgresqlName" .) .Values.postgresql.auth.database | quote }}
+            {{- end }}
+            {{- if .Values.nativeMtls.enabled }}
+            - name: WHC_NATIVE_MTLS_CA_DIR
+              value: /var/lib/wheelhouse-gateway/mtls-ca
+            - name: WHC_NATIVE_MTLS_CERT_FILE
+              value: /run/wheelhouse/native-tls/tls.crt
+            - name: WHC_NATIVE_MTLS_KEY_FILE
+              value: /run/wheelhouse/native-tls/tls.key
+            - name: WHC_NATIVE_MTLS_PORT
+              value: {{ .Values.nativeMtls.port | quote }}
+            {{- end }}
+            {{- if .Values.sealedOrigin.enabled }}
+            - name: WHC_ACME_ACCOUNT_KEY_FILE
+              value: /run/wheelhouse/acme/account.key
+            - name: WHC_SEALED_ORIGIN_PORT
+              value: {{ .Values.sealedOrigin.port | quote }}
+            - name: WHC_SEALED_ORIGIN_PROXY_PROTOCOL
+              value: {{ ternary "1" "0" .Values.sealedOrigin.proxyProtocol | quote }}
+            {{- end }}
+            {{- with .Values.gateway.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+            {{- if .Values.nativeMtls.enabled }}
+            - name: native
+              containerPort: {{ .Values.nativeMtls.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.sealedOrigin.enabled }}
+            - name: origin
+              containerPort: {{ .Values.sealedOrigin.port }}
+              protocol: TCP
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.gateway.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.nativeMtls.enabled }}
+            - name: mtls-state
+              mountPath: /var/lib/wheelhouse-gateway
+            - name: native-tls
+              mountPath: /run/wheelhouse/native-tls
+              readOnly: true
+            {{- end }}
+            {{- if .Values.sealedOrigin.enabled }}
+            - name: acme-account
+              mountPath: /run/wheelhouse/acme
+              readOnly: true
+            {{- end }}
+            {{- with .Values.gateway.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.nativeMtls.enabled }}
+        - name: mtls-ca-secret
+          secret:
+            secretName: {{ .Values.nativeMtls.caSecret }}
+            defaultMode: 0440
+        - name: native-tls
+          secret:
+            secretName: {{ .Values.nativeMtls.serverTlsSecret }}
+            defaultMode: 0440
+        - name: mtls-state
+          persistentVolumeClaim:
+            claimName: {{ include "wheelhouse-gateway.fullname" . }}-mtls
+        {{- end }}
+        {{- if .Values.sealedOrigin.enabled }}
+        - name: acme-account
+          secret:
+            secretName: {{ .Values.sealedOrigin.acmeAccountKeySecret }}
+            defaultMode: 0440
+            items:
+              - key: account.key
+                path: account.key
+        {{- end }}
+        {{- with .Values.gateway.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.gateway.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -19,3 +19,7 @@ skills/manage-wheelhouse/references/operations.md
 # Fleetyard's <fleet-comms> element, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
 plugins/fleet/wheelhouse/ui/fleet-comms.js
 plugins/fleet/wheelhouse/ui/fleet-comms.css
+
+# The gateway (packages/gateway) keeps the formatting it was imported with from wheelhouse-cloud
+# (wider lines), so its diffs against the copy Fleetyard still builds from stay small.
+packages/gateway/

@@ -1,0 +1,21 @@
+# Machines' own origins (docs/protocol.md section 12) for the Compose install:
+#   docker compose -f compose.yaml -f compose.sealed.yaml up -d --wait
+# Put WHC_ACME_DIRECTORY and WHC_ROUTE53_ZONE_ID, and AWS credentials scoped to the challenge records,
+# in gateway.env. WHC_ACME_KEY_FILE is the ACME account key (ECDSA P-256, PEM), readable by
+# uid 1000. The TCP passthrough on 443 in front sends machine names' TLS here unopened, after a PROXY
+# protocol header (docs/deploy.md, "Machine origins").
+services:
+  gateway:
+    environment:
+      WHC_ACME_ACCOUNT_KEY_FILE: /run/secrets/acme_account_key
+      WHC_SEALED_ORIGIN_PORT: "8443"
+      WHC_SEALED_ORIGIN_PROXY_PROTOCOL: "1"
+    ports:
+      # Only the passthrough connects here: it holds no certificate for these names and terminates nothing.
+      - "127.0.0.1:${WHC_SEALED_ORIGIN_PUBLISH:-8443}:8443"
+    secrets:
+      - acme_account_key
+
+secrets:
+  acme_account_key:
+    file: ${WHC_ACME_KEY_FILE:?Set WHC_ACME_KEY_FILE to the ACME account key file}

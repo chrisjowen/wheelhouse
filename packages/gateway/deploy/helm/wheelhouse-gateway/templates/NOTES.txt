@@ -1,0 +1,33 @@
+Wheelhouse Gateway {{ .Chart.AppVersion }} is installing as {{ include "wheelhouse-gateway.fullname" . }}.
+
+Wait for it:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "wheelhouse-gateway.fullname" . }}
+
+Create the first administrator's single-use invite and share it privately:
+  kubectl -n {{ .Release.Namespace }} exec deployment/{{ include "wheelhouse-gateway.fullname" . }} -- \
+    node dist/cli.js invite --admin --github-login YOUR_GITHUB_LOGIN
+
+{{- if .Values.ingress.enabled }}
+
+The ingress routes {{ .Values.ingress.host }} and *.{{ default .Values.ingress.host .Values.ingress.relayDomain }}. Check
+that both match WHC_PUBLIC_URL and WHC_RELAY_DOMAIN in {{ .Values.gateway.existingSecret }}.
+{{- else }}
+
+No ingress was created. Route your HTTPS proxy's gateway host and its wildcard to
+service/{{ include "wheelhouse-gateway.fullname" . }} port {{ .Values.service.port }}, preserving the Host header.
+{{- end }}
+{{- if .Values.sealedOrigin.enabled }}
+
+Machines' own origins are on: browsers' TLS for *.m.{{ default .Values.ingress.host .Values.sealedOrigin.ingressRouteTCP.host }} goes to
+service/{{ include "wheelhouse-gateway.fullname" . }} port {{ .Values.sealedOrigin.port }} unopened
+{{- if .Values.sealedOrigin.ingressRouteTCP.enabled }} through the IngressRouteTCP {{ include "wheelhouse-gateway.fullname" . }}-origins{{ else }}; route it through your own TCP passthrough{{ end }}.
+Point a wildcard DNS record for *.m.{{ default .Values.ingress.host .Values.sealedOrigin.ingressRouteTCP.host }} at the ingress, and never give the
+ingress a certificate covering those names.
+{{- end }}
+{{- if .Values.nativeMtls.enabled }}
+
+Native mTLS clients connect to service/{{ include "wheelhouse-gateway.fullname" . }}-native port {{ .Values.nativeMtls.service.port }}.
+{{- end }}
+
+After changing {{ .Values.gateway.existingSecret }}, restart the gateway to apply it:
+  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "wheelhouse-gateway.fullname" . }}

@@ -61,7 +61,7 @@ npm run preview:fleet:stop   # stops it and deletes its directory
 
 `scripts/preview-fleet.mjs` (with its Wheelhouse half in `tests/helpers/preview-fleet.ts`):
 
-1. Clones the open-source gateway, [chrisjowen/wheelhouse-cloud](https://github.com/chrisjowen/wheelhouse-cloud), into `~/.cache/wheelhouse-preview/` (or fetches it again there) and builds it once per commit.
+1. Builds the gateway in [`packages/gateway`](../packages/gateway) (`npm run build -w packages/gateway`).
 2. Starts it on `http://localhost:8811` with its demo (`WHC_DEMO`): Larkspur Market, a made-up company, with a Payments squad and a Data platform team whose Knowledge is already filed, reviews between their ships, remotes and cloud second mates on the gateway's local provisioner, which stands machines in on this computer. Its database is new each start. It listens on this computer only, since its demo signs anyone in with one click.
 3. Makes a demo Firstmate home (the tests' fake Firstmate, its session lock held, so no session starts), and pairs that home's Wheelhouse with the gateway as the demo's Dev Kapoor, approving the pairing with a passkey the preview made for him, as you would on the gateway's pages.
 4. Serves that Wheelhouse with `vite dev` on `127.0.0.1:4390`, and runs the connector `wheelhouse open` would, so the ship shows online. The gateway gives it Dev Kapoor's teams' knowledge (Payments squad, Data platform), which Fleet → Knowledge shows; the connector registers each team with the real `claude` in the preview's own `CLAUDE_CONFIG_DIR` (never yours), as the helper's own `knowledge-mcp` command, so `CLAUDE_CONFIG_DIR=<preview>/claude claude mcp list` there shows them connected.
@@ -76,8 +76,7 @@ The gateway asks for a passkey on its own pages, for example to approve opening 
 | `WHEELHOUSE_PREVIEW_GATEWAY_PORT`    | `8811`                                    | The gateway's port                                                                                                                 |
 | `WHEELHOUSE_PREVIEW_FLEET_DIR`       | `$TMPDIR/wheelhouse-preview-fleet-<port>` | Where the preview lives                                                                                                            |
 | `WHEELHOUSE_PREVIEW_FLEET_AS`        | `dev-kapoor`                              | The demo person the ship is paired as, such as `marcus-bell`, or `sam-rivera` (in no fleet yet)                                    |
-| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`     | none                                      | A wheelhouse-cloud checkout to run as it is, for a gateway change in progress                                                      |
-| `WHEELHOUSE_PREVIEW_GATEWAY_CACHE`   | `~/.cache/wheelhouse-preview`             | Where the gateway's clone is kept                                                                                                  |
+| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`     | none                                      | Another gateway checkout to run as it is, built once, instead of `packages/gateway`                                                |
 | `WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE` | none                                      | The gateway's console (`WHC_CONSOLE`): `v1` for Fleetyard v1, as dev.fleetyard.io runs, with the hand-off pages Fleet's crew opens |
 
 Two previews can run side by side with different ports. `node scripts/preview-fleet.mjs status` says what is running.

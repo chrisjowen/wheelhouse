@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "wheelhouse-gateway.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+    {{- if .Values.sealedOrigin.enabled }}
+    # Browsers' TLS for machine names, passed through unopened (docs/protocol.md section 12.3).
+    - name: origin
+      port: {{ .Values.sealedOrigin.port }}
+      targetPort: origin
+      protocol: TCP
+    {{- end }}
+{{- if .Values.nativeMtls.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}-native
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  {{- with .Values.nativeMtls.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.nativeMtls.service.type }}
+  {{- with .Values.nativeMtls.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    {{- include "wheelhouse-gateway.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: native
+      port: {{ .Values.nativeMtls.service.port }}
+      targetPort: native
+      protocol: TCP
+      {{- if and .Values.nativeMtls.service.nodePort (ne .Values.nativeMtls.service.type "ClusterIP") }}
+      nodePort: {{ .Values.nativeMtls.service.nodePort }}
+      {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "wheelhouse-gateway.fullname" . }}-mtls
+  labels:
+    {{- include "wheelhouse-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.nativeMtls.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.nativeMtls.persistence.size }}
+{{- end }}

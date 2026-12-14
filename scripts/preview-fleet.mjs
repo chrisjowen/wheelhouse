@@ -1,5 +1,5 @@
-// A Fleet preview against a gateway of its own: `npm run preview:fleet` starts the open-source
-// gateway (chrisjowen/wheelhouse-cloud) on this computer with its demo (WHC_DEMO: the Larkspur
+// A Fleet preview against a gateway of its own: `npm run preview:fleet` starts the gateway
+// (packages/gateway, built here) on this computer with its demo (WHC_DEMO: the Larkspur
 // Market teams, their Knowledge, reviews and remotes), pairs a demo Wheelhouse home with it as
 // one of the demo's people (Dev Kapoor unless WHEELHOUSE_PREVIEW_FLEET_AS names another), and
 // serves that Wheelhouse with Fleet on, ready to click through.
@@ -31,16 +31,12 @@ const gatewayPort = Number(env.WHEELHOUSE_PREVIEW_GATEWAY_PORT || 8811);
 const dir = path.resolve(
 	env.WHEELHOUSE_PREVIEW_FLEET_DIR || path.join(tmpdir(), `wheelhouse-preview-fleet-${port}`)
 );
-const cache = path.resolve(
-	env.WHEELHOUSE_PREVIEW_GATEWAY_CACHE || path.join(homedir(), '.cache', 'wheelhouse-preview')
-);
-/** An existing wheelhouse-cloud checkout to run as it is, instead of the cached clone of main. */
+/** Another gateway checkout to run as it is, instead of this repository's packages/gateway. */
 const ownSource = env.WHEELHOUSE_PREVIEW_GATEWAY_SRC;
-const gatewaySource = path.resolve(ownSource || path.join(cache, 'wheelhouse-cloud'));
-const GATEWAY_REPO = 'https://github.com/chrisjowen/wheelhouse-cloud';
+const gatewaySource = path.resolve(ownSource || path.join(root, 'packages', 'gateway'));
 const MARKER = '.wheelhouse-preview-fleet';
 /**
- * The demo's people (wheelhouse-cloud src/teams/demo.ts), in its order: the demo gives the n-th
+ * The demo's people (packages/gateway/src/teams/demo.ts), in its order: the demo gives the n-th
  * the GitHub id 970000000 + n. Dev Kapoor owns the Payments squad and is on both teams.
  */
 const PEOPLE = [
@@ -142,33 +138,23 @@ async function waitFor(name, url, ok = (r) => r.status === 200, seconds = 120) {
 	fail(`${name} did not come up at ${url}. Its log ends:\n${tail}`);
 }
 
-/** The gateway's source: the cached clone kept at main (built once per commit), or the one named. */
+/**
+ * The gateway's source: this repository's packages/gateway, built each start (its packages are this
+ * repository's), or the checkout named, built once.
+ */
 function gatewayCheckout() {
-	if (ownSource) {
-		if (!existsSync(path.join(gatewaySource, 'package.json')))
-			fail(`WHEELHOUSE_PREVIEW_GATEWAY_SRC=${ownSource} is not a wheelhouse-cloud checkout`);
-	} else if (!existsSync(path.join(gatewaySource, '.git'))) {
-		mkdirSync(cache, { recursive: true });
-		say(`cloning ${GATEWAY_REPO} into ${gatewaySource}`);
-		run('git', ['clone', '-q', GATEWAY_REPO, gatewaySource]);
-	} else {
-		const fetched = spawnSync('git', ['-C', gatewaySource, 'fetch', '-q', 'origin'], {
-			stdio: 'inherit'
-		});
-		if (fetched.status === 0)
-			run('git', ['-C', gatewaySource, 'checkout', '-q', '--detach', 'origin/HEAD']);
-		else say('could not fetch the gateway; using the copy already here');
-	}
+	if (ownSource && !existsSync(path.join(gatewaySource, 'package.json')))
+		fail(`WHEELHOUSE_PREVIEW_GATEWAY_SRC=${ownSource} is not a gateway checkout`);
 	const head = spawnSync('git', ['-C', gatewaySource, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
 	const commit = head.stdout?.trim() || 'unknown';
-	const built = path.join(ownSource ? gatewaySource : cache, '.built');
 	const main = path.join(gatewaySource, 'dist', 'main.js');
-	const current = existsSync(built) && readFileSync(built, 'utf8').trim() === commit;
-	if (!existsSync(main) || (!ownSource && !current)) {
+	if (!ownSource) {
+		say('building the gateway (packages/gateway)');
+		run('npm', ['run', 'build', '-w', 'packages/gateway'], { cwd: root });
+	} else if (!existsSync(main)) {
 		say(`building the gateway at ${commit.slice(0, 7)}`);
 		run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: gatewaySource });
 		run('npm', ['run', 'build'], { cwd: gatewaySource });
-		if (!ownSource) writeFileSync(built, `${commit}\n`);
 	}
 	return { main, commit };
 }
@@ -443,7 +429,7 @@ async function start() {
 		runHelper(['home', at('firstmate')]);
 		await seedOwner(gatewaySource, runHelper);
 
-		say(`starting the gateway (wheelhouse-cloud ${commit.slice(0, 7)}) on ${gateway}`);
+		say(`starting the gateway (${commit.slice(0, 7)}) on ${gateway}`);
 		writeFileSync(at('loopback.mjs'), LOOPBACK);
 		background(
 			'gateway',
@@ -465,7 +451,7 @@ async function start() {
 					...(env.WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE
 						? { WHC_CONSOLE: env.WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE }
 						: {}),
-					// A capture host, so the demo fleet has events (wheelhouse-cloud docs/events.md). The seal
+					// A capture host, so the demo fleet has events (packages/gateway/docs/events.md). The seal
 					// key guards only this throwaway database's demo sources.
 					WHC_HOOKS_HOST: 'hooks.localhost',
 					WHC_HOOKS_SEAL_KEY: 'wheelhouse-preview-fleet-demo-hooks-seal-key',

@@ -140,6 +140,7 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 - [Guide](docs/guide.md): every page in detail, the Firstmate session, options and security. It also documents the retired Discord messaging integration and where its untouched configuration remains.
 - [Passage files](docs/passages.md): add steps such as **Deployed**, **Released** or a local deploy.
 - [The vault](docs/vault.md): `wh-vault`, secrets by name for the crew, and what it does not protect.
+- [A gateway on this computer](docs/gateway.md): `wheelhouse gateway start` runs the gateway Fleetyard runs (sign-in, pairing, the relay, fleets) here, with no account anywhere; its settings are in `gateway.yaml`.
 - [Plugins](docs/plugins.md): the built-in and bundled plugins, how to write one, and how to install and update one from its own repository (`wheelhouse plugin install org/repo`, **Install plugin** on the Plugins page, or from a result in **Plugins** in the menu, after a review of what it is).
 - [Plugin registries](docs/plugin-registry.md): the registry manifest the **Plugins** search reads, and how to run a registry of your own.
 - [How Wheelhouse reads Firstmate](docs/architecture.md): its data sources, messaging and HTTP API.
@@ -148,4 +149,6 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 
 ## License
 
-MIT
+Wheelhouse is source-available under the [Functional Source License 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You may use, modify and self-host it for any purpose except offering it, or something substantially like it, as a competing commercial product or service. Each version also becomes MIT-licensed two years after it is released. Versions up to 0.58.0 were released under MIT and stay MIT.
+
+The [plugin SDK](packages/plugin-sdk) and the bundled plugins stay MIT, so plugins you build on them carry no such restriction. [NOTICE](NOTICE) has the details.

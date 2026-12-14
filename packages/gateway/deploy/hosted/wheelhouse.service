@@ -1,0 +1,22 @@
+# Wheelhouse on a hosted machine: serves 127.0.0.1:4310 only and starts Firstmate's tmux session.
+[Unit]
+Description=Wheelhouse
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=captain
+WorkingDirectory=/home/captain
+Environment=HOME=/home/captain
+# The tools install.sh put in captain's own folders come first, as in its shells. Wheelhouse itself
+# is captain's copy, so an `npm i -g` upgrade as captain is what starts next.
+Environment=PATH=/home/captain/.local/bin:/home/captain/.npm-global/bin:/home/captain/.no-mistakes/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Upgrade from the configured gateway before starting the UI; failures are bounded and logged, not fatal.
+ExecStartPre=/usr/bin/sudo -n /usr/bin/node /opt/whc-connector/dist/hosted/upgrade.js --machine
+TimeoutStartSec=240
+ExecStart=/home/captain/.npm-global/bin/wheelhouse open --firstmate /home/captain/firstmate --no-browser --port 4310
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
