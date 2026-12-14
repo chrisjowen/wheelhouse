@@ -14,7 +14,8 @@
 	 * Firstmate chat about it first (where a call waiting on the captain is
 	 * answered, marked while one waits), then the task's own (Overview,
 	 * Timeline, Crew, Live preview, Changes, Docs, Screenshots and each
-	 * plugin's), as TaskView reports them.
+	 * plugin's), as TaskView reports them. `split` (a wide screen, where the
+	 * logbook column beside the chat holds the task's views) draws the line alone.
 	 */
 	import { ArrowLeft, Check, Megaphone } from '@lucide/svelte';
 	import type { LineState } from '$lib/ondeck';
@@ -35,6 +36,7 @@
 		active,
 		callWaiting = false,
 		fresh = [],
+		split = false,
 		onTab,
 		onBack,
 		onTellFleet
@@ -54,6 +56,8 @@
 		callWaiting?: boolean;
 		/** Switches with something new since the captain last opened them (a preview, a pull request): marked. */
 		fresh?: string[];
+		/** The task's views are beside the chat, not switches under this line. */
+		split?: boolean;
 		onTab: (tab: string) => void;
 		onBack: () => void;
 		/** Tell the fleet about it (while Fleet's notifications are on). */
@@ -116,7 +120,7 @@
 
 <section class="@container border-b bg-panel" aria-label="Focused task" data-task-focus={id}>
 	<!-- Only the title gives way as the row narrows: everything else keeps its width, so nothing overlaps. -->
-	<div class="flex min-w-0 items-center gap-3 px-4 pt-2.5 sm:px-6 lg:px-10">
+	<div class="flex min-w-0 items-center gap-3 px-4 pt-2.5 sm:px-6 lg:px-10 {split ? 'pb-2.5' : ''}">
 		{#if sign}<StateIcon state={sign} class="size-5 shrink-0" />{/if}
 		{#if project}<span
 				class="hidden shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground @xl:inline-flex"
@@ -193,45 +197,47 @@
 		>
 	</div>
 
-	<div class="flex min-w-0 items-center">
-		<div
-			class="no-scrollbar flex h-10 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 sm:px-3.5 lg:px-7.5"
-			role="tablist"
-			aria-label="Task"
-		>
-			{#each switches as tab, i (tab.id)}
-				<button
-					type="button"
-					role="tab"
-					id="tab-{tab.id}"
-					aria-selected={active === tab.id}
-					aria-controls={tab.id === FIRSTMATE_TAB ? undefined : `panel-${tab.id}`}
-					tabindex={active === tab.id ? 0 : -1}
-					class="-mb-px inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-[0.95rem] font-semibold tracking-[0.1em] whitespace-nowrap transition-colors outline-none [font-variant-caps:all-small-caps] focus-visible:bg-muted/70 focus-visible:text-foreground {active ===
-					tab.id
-						? 'border-brass text-foreground'
-						: 'border-transparent text-muted-foreground hover:text-foreground'}"
-					onclick={() => onTab(tab.id)}
-					onkeydown={(e) => onKey(e, i)}
-					data-switch={tab.id}
-				>
-					{tab.label}{#if tab.id === FIRSTMATE_TAB && callWaiting}<span
-							class="size-1.5 rounded-full bg-gold"
-							role="img"
-							aria-label="a call waits on you"
-						></span>{/if}{#if fresh.includes(tab.id) && active !== tab.id}<span
-							class="size-1.5 rounded-full bg-sea"
-							role="img"
-							aria-label="something new"
-							data-fresh
-						></span>{/if}{#if tab.count}<span
-							class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
-							>{tab.count}</span
-						>{/if}
-				</button>
-			{/each}
+	{#if !split}
+		<div class="flex min-w-0 items-center">
+			<div
+				class="no-scrollbar flex h-10 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 sm:px-3.5 lg:px-7.5"
+				role="tablist"
+				aria-label="Task"
+			>
+				{#each switches as tab, i (tab.id)}
+					<button
+						type="button"
+						role="tab"
+						id="tab-{tab.id}"
+						aria-selected={active === tab.id}
+						aria-controls={tab.id === FIRSTMATE_TAB ? undefined : `panel-${tab.id}`}
+						tabindex={active === tab.id ? 0 : -1}
+						class="-mb-px inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-[0.95rem] font-semibold tracking-[0.1em] whitespace-nowrap transition-colors outline-none [font-variant-caps:all-small-caps] focus-visible:bg-muted/70 focus-visible:text-foreground {active ===
+						tab.id
+							? 'border-brass text-foreground'
+							: 'border-transparent text-muted-foreground hover:text-foreground'}"
+						onclick={() => onTab(tab.id)}
+						onkeydown={(e) => onKey(e, i)}
+						data-switch={tab.id}
+					>
+						{tab.label}{#if tab.id === FIRSTMATE_TAB && callWaiting}<span
+								class="size-1.5 rounded-full bg-gold"
+								role="img"
+								aria-label="a call waits on you"
+							></span>{/if}{#if fresh.includes(tab.id) && active !== tab.id}<span
+								class="size-1.5 rounded-full bg-sea"
+								role="img"
+								aria-label="something new"
+								data-fresh
+							></span>{/if}{#if tab.count}<span
+								class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
+								>{tab.count}</span
+							>{/if}
+					</button>
+				{/each}
+			</div>
 		</div>
-	</div>
+	{/if}
 	<!-- Every step, on asking: picking it opens the Timeline. -->
 	{#if passageOpen}
 		<button

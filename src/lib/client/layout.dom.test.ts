@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { homeLayout, parseRailSide, RAIL_SIDE_KEY } from './layout.svelte';
+import {
+	FOCUS_RAIL_KEY,
+	homeLayout,
+	LOGBOOK_FOLDED_KEY,
+	parseFocusRail,
+	parseRailSide,
+	RAIL_SIDE_KEY
+} from './layout.svelte';
 
 describe('the On deck rail side', () => {
 	beforeEach(() => localStorage.clear());
@@ -19,5 +26,31 @@ describe('the On deck rail side', () => {
 		homeLayout.side = 'left';
 		homeLayout.load();
 		expect(homeLayout.side).toBe('right');
+	});
+});
+
+describe('the task rail and logbook while a task is focused', () => {
+	beforeEach(() => localStorage.clear());
+
+	it('defaults to the icon strip, and reads only a known choice', () => {
+		expect(parseFocusRail(null)).toBe('strip');
+		expect(parseFocusRail('wide')).toBe('strip');
+		expect(parseFocusRail('slide')).toBe('slide');
+		expect(parseFocusRail('full')).toBe('full');
+	});
+
+	it('remembers the rail and the folded logbook in this browser', () => {
+		homeLayout.load();
+		expect(homeLayout.focusRail).toBe('strip');
+		expect(homeLayout.logbookFolded).toBe(false);
+		homeLayout.setFocusRail('full');
+		homeLayout.foldLogbook(true);
+		expect(localStorage.getItem(FOCUS_RAIL_KEY)).toBe('full');
+		expect(localStorage.getItem(LOGBOOK_FOLDED_KEY)).toBe('1');
+		homeLayout.focusRail = 'strip';
+		homeLayout.logbookFolded = false;
+		homeLayout.load();
+		expect(homeLayout.focusRail).toBe('full');
+		expect(homeLayout.logbookFolded).toBe(true);
 	});
 });
