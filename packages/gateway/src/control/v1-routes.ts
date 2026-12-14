@@ -54,6 +54,8 @@ export interface V1Kit<C> extends PageKit<C> {
 	stepupMode(c: C): string;
 	/** A fresh passkey, or the form's own; otherwise renders a page that asks for it and re-posts (Control.stepup). */
 	stepup(c: C, body: Record<string, unknown>, what: string, opts?: { formAction?: string }): Promise<boolean>;
+	/** Where passkeys are optional (WHC_PASSKEYS=optional), what that weakens; empty otherwise (Control.passkeysOptionalNote). */
+	passkeysNote(): Html | '';
 }
 
 /** What a hand-off link from Wheelhouse asks Fleetyard to do in a fleet (protocol.md §6.14, "Hand-off links"). */
@@ -275,7 +277,8 @@ export class V1Routes<C extends TeamCtx> {
 			passkeys: await this.store.listPasskeys(user.id),
 			saved: this.saved.take(c.url.searchParams.get('saved'), c.auth!.session.id),
 			error,
-			stepup: this.kit.stepupMode(c)
+			stepup: this.kit.stepupMode(c),
+			passkeysNote: this.kit.passkeysNote()
 		});
 		this.kit.page(c, 'Account', body, { active: 'account', status, crumbs: [{ label: 'Account' }] });
 	}

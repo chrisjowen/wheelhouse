@@ -668,7 +668,10 @@ single-use entry ticket and preview grant below, and none is kept in local stora
 
 **Step-up before opening a machine.** Creating a relay session or approving a pairing needs a
 passkey confirmation from the last 15 minutes. Signing in with GitHub is not one, so the first
-machine action after it asks for the passkey. A stolen control cookie alone can't open a machine. Previews inside an open
+machine action after it asks for the passkey. A stolen control cookie alone can't open a machine.
+A gateway may make passkeys optional (`WHC_PASSKEYS=optional`, [deploy.md](deploy.md), "Passkeys"):
+then signing in within the last 15 minutes counts as the confirmation too, and a stolen control
+cookie that fresh can open a machine; past that, the gateway asks for a new sign-in. Previews inside an open
 session need no new step-up (below). A machine that checks sessions itself asks for more: every
 session to it is signed with the passkey, and so is the approval that pairs it ("Encryption",
 Phase 2).

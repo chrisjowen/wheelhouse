@@ -151,6 +151,25 @@ signs them out, then signs the email in or makes its account as any sign-in woul
 their passkey, and is offered only while no account has the email and theirs has none. Nothing is
 used up until they choose, and the choice is audited.
 
+### Passkeys
+
+`WHC_PASSKEYS` says whether what confirms a machine action needs a passkey. `required`, the default
+(also when it is unset), keeps it as [design.md](design.md) describes: approving a pairing, opening a
+machine, making a pairing key, launching a machine, a fleet hand-off and the rest each need a passkey
+from the last 15 minutes, and every account makes one.
+
+`optional` lets signing in within the last 15 minutes, with any way of signing in, confirm them too,
+and lets an account be made from an invite or the sign-up rules without a passkey. Past that, the
+gateway asks the person to sign in again (which signs them out first, then returns them to the
+page). A person with a passkey still uses it, and pairing with one still pins it, so that machine
+checks every session itself. A machine paired by someone without one pins nothing and checks no
+sessions itself (protocol version 1's behaviour). A hosted machine and a second mate's launch still
+need a passkey, since the machine checks its owner's passkey itself.
+
+It is weaker: a stolen sign-in session can then approve computers and open remote access. The gateway
+logs a startup warning saying so, and **Account** and **Admin** show it. Keep it `required` on a
+gateway other people reach; Fleetyard runs with it `required`.
+
 ## Install with Docker Compose
 
 Use Docker Compose 2.30 or later. From the checkout, create a directory outside the source for the

@@ -44,6 +44,7 @@ import { CHALLENGE_WAIT_MS, VERIFY_WAIT_MS, pinList, type DeviceLink, type Hub }
 import {
 	CONTROL_ABSOLUTE,
 	PAIRING_KEY_TTL,
+	STEPUP_FRESH,
 	type AccessRequest,
 	type Device,
 	type GithubSignin,
@@ -259,6 +260,7 @@ export class Control {
 					message: (c, status, title, text) => this.message(c, status, title, text),
 					signIn: (c, user, next, via) => this.passwordSignIn(c, user, next, via),
 					hold: (c, identity, next) => this.holdPassword(c, identity, next),
+					passkeysOptional: this.config.passkeys === 'optional',
 					endSessions: async (userId, ip) => {
 						await this.store.endAllSessions(userId);
 						await this.relay.endSessions({ userId }, 'password_reset', ip);
@@ -335,7 +337,8 @@ export class Control {
 					message: (c, status, title, text) => this.message(c, status, title, text),
 					openForm: (c, device, link) => this.openForm(c, device, link),
 					stepupMode: (c) => this.stepupMode(c),
-					stepup: (c, body, what, opts) => this.stepup(c, body, what, opts)
+					stepup: (c, body, what, opts) => this.stepup(c, body, what, opts),
+					passkeysNote: () => this.passkeysOptionalNote()
 				},
 				controlOrigin(config),
 				config.rpName,
@@ -792,18 +795,20 @@ export class Control {
 		if (c.auth || c.pending) {
 			if (method === 'POST' && p === '/auth/options') return this.authOptions(c, body);
 			if (method === 'POST' && p === '/auth/verify') return this.authVerify(c, body);
-			const m = /^\/invite\/([A-Za-z0-9_-]{20,64})(\/options|\/verify)?$/.exec(p);
+			const m = /^\/invite\/([A-Za-z0-9_-]{20,64})(\/options|\/verify|\/without-passkey)?$/.exec(p);
 			if (m) {
 				if (method === 'GET' && !m[2]) return this.invitePage(c, m[1]!);
 				if (method === 'POST' && m[2] === '/options') return this.inviteOptions(c, m[1]!, body);
 				if (method === 'POST' && m[2] === '/verify') return this.inviteVerify(c, m[1]!, body);
+				if (method === 'POST' && m[2] === '/without-passkey' && this.passkeysOptional) return this.inviteWithoutPasskey(c, m[1]!, body);
 			}
 		}
 		if (c.pending && !c.auth) {
 			if (method === 'GET' && p === '/signup') return this.signupPage(c);
 			if (method === 'POST' && p === '/signup/options') return this.signupOptions(c, body);
 			if (method === 'POST' && p === '/signup/verify') return this.signupVerify(c, body);
-			if (this.demo && method === 'POST' && p === '/signup/demo') return this.signupDemo(c, body);
+			if (this.demo && method === 'POST' && p === '/signup/demo') return this.signupWithoutPasskey(c, body, 'demo');
+			if (this.passkeysOptional && method === 'POST' && p === '/signup/without-passkey') return this.signupWithoutPasskey(c, body, 'optional');
 			if (method === 'POST' && p === '/signout') return this.cancelSignup(c);
 		}
 
@@ -918,7 +923,7 @@ export class Control {
 		if (m && method === 'GET') return this.mateKeyPage(c, m[1]!, url.searchParams.get('machine') ?? undefined);
 		m = /^\/account\/mate-keys\/([0-9a-f-]{36})\/machines\/([0-9a-f-]{36})\/(approve|remove)\/(options|verify)$/.exec(p);
 		if (m && method === 'POST') return this.mateKeySign(c, m[1]!, m[2]!, m[3] as 'approve' | 'remove', m[4] as 'options' | 'verify', body);
-		if (method === 'POST' && p === '/signout') return this.signOut(c, false);
+		if (method === 'POST' && p === '/signout') return this.signOut(c, false, body.next);
 		if (method === 'POST' && p === '/signout-all') return this.signOut(c, true);
 
 		if (p.startsWith('/admin')) {
@@ -1038,7 +1043,7 @@ export class Control {
 			'Sign in',
 			html`<section class="card hero">
 				<h1>Your machines, <em>from anywhere</em></h1>
-				<p class="lede">${this.config.rpName} connects you to ${BRAND.app} on your machines. Sign in with ${ways ?? 'GitHub'} and use your passkey to approve access.</p>
+				<p class="lede">${this.config.rpName} connects you to ${BRAND.app} on your machines. Sign in with ${ways ?? 'GitHub'} and ${this.passkeysOptional ? 'confirm access with your passkey or a recent sign-in' : 'use your passkey to approve access'}.</p>
 				${buttons.length ? html`<div class="signin-ways" data-signin-ways>${buttons}</div>` : ''}
 				${this.passwords || this.emailLinks ? html`${buttons.length ? html`<p class="section-label">Or with your email</p>` : ''}${this.emailForms(next, !buttons.length)}` : ''}
 				${!ways
@@ -1165,7 +1170,7 @@ export class Control {
 			this.redirectWith(c, 'GitHub not linked', text, 409);
 		};
 		if (user.github_id) return refuse(`You sign in with another GitHub account (${user.github_login}). Sign in to GitHub as that one, then try again.`);
-		if (!this.store.stepupFresh(session)) return refuse('Linking a GitHub account to yours needs your passkey first. Do again what asked for GitHub: it asks for your passkey, then for GitHub.');
+		if (!this.fresh(session)) return refuse('Linking a GitHub account to yours needs your passkey first. Do again what asked for GitHub: it asks for your passkey, then for GitHub.');
 		if (!(await this.useGithubToken(user, who, sealed, scopes))) return refuse(GITHUB_TAKEN);
 		await this.store.audit('account.github_linked', { userId: user.id, ip: c.ip, detail: { login: who.login } });
 		this.redirect(c, next, this.clearGithubCookie());
@@ -1478,11 +1483,12 @@ export class Control {
 					? html`<p>${this.config.rpName} is invite-only for now. Open the invite link an admin sent you to make your account with this ${account}${this.managedSite ? html`, or <a href="/request-access">request access</a>` : ''}.</p>`
 					: refused
 						? html`<p class="error" data-signup-refused>${refused.error}${settings && refused.status === 403 ? html` <a href="${settings}" target="_blank" rel="noopener">Your GitHub email settings</a>.` : ''}</p>`
-						: html`<p>New here? Choose a display name, then create a passkey on this device. Your passkey confirms what you do to a machine${g.kind === 'password' ? '' : "; there's no password"}. Already have an account from before? Use <strong>Confirm with passkey</strong> below instead.</p>
+						: html`<p>New here? Choose a display name, then create a passkey on this device. Your passkey confirms what you do to a machine${g.kind === 'password' ? '' : "; there's no password"}.${this.passkeysOptional ? ' On this gateway a passkey is optional: without one, a recent sign-in confirms it.' : ''} Already have an account from before? Use <strong>Confirm with passkey</strong> below instead.</p>
 							<form data-invite="/signup">
 								<label>Display name <input name="name" required maxlength="60" autocomplete="name" value="${this.pendingName(g)}"></label>
 								<label>Name for this passkey <input name="passkeyName" maxlength="60" placeholder="e.g. MacBook Touch ID"></label>
 								<button class="primary" type="submit">Create passkey</button>
+								${this.withoutPasskeyButton('/signup/without-passkey')}
 							</form>
 							${this.demo
 								? html`<form method="post" action="/signup/demo" class="inline" data-signup-demo>
@@ -1530,12 +1536,27 @@ export class Control {
 		this.json(c, 200, { ok: true, next: '/' }, await this.passkeySignIn(c, user));
 	}
 
+	/** Where passkeys are optional: the button in a sign-up or invite form that makes the account without one. */
+	private withoutPasskeyButton(action: string): Html | '' {
+		return this.passkeysOptional ? html`<button type="submit" formmethod="post" formaction="${action}" data-no-passkey>Continue without a passkey</button>` : '';
+	}
+
+	/** Signs in a user just made without a passkey, from the held sign-in. Returns the cookies to set. */
+	private async signInWithoutPasskey(c: Ctx, user: User, via: string): Promise<string[]> {
+		const g = c.pending!;
+		await this.endPending(g);
+		const { token } = await this.store.createSession(user.id, c.ip, String(c.req.headers['user-agent'] ?? ''), { passkey: false });
+		await this.store.audit('account.signin', { userId: user.id, ip: c.ip, detail: { with: via } });
+		return [this.sessionCookie(token), this.clearPendingCookie(g)];
+	}
+
 	/**
-	 * A local preview's sign-up (WHC_DEMO, loopback only: config.ts) without a passkey, which a
-	 * loopback IP address can't have, as its demo people have none: the same checks, then the account
-	 * and a session. A refusal shows the sign-up page again, which says why.
+	 * Sign-up without a passkey: a local preview's (WHC_DEMO, loopback only: config.ts), which a
+	 * loopback IP address can't have, as its demo people have none; or anyone's where passkeys are
+	 * optional (WHC_PASSKEYS=optional). The same checks, then the account and a session. A refusal
+	 * shows the sign-up page again, which says why.
 	 */
-	private async signupDemo(c: Ctx, body: Record<string, unknown>) {
+	private async signupWithoutPasskey(c: Ctx, body: Record<string, unknown>, why: 'demo' | 'optional') {
 		const g = c.pending!;
 		const by = await this.signupBy(g);
 		if (!by || (by === 'open' && (await this.openSignupRefusal(c)))) return this.redirect(c, '/signup');
@@ -1547,11 +1568,8 @@ export class Control {
 			return this.message(c, 409, 'Already made', this.pendingTaken(g));
 		}
 		if (by === 'open') this.signups.note(c.ip);
-		await this.store.audit('account.created', { userId: user.id, ip: c.ip, detail: { ...this.pendingDetail(g), by, demo: true } });
-		await this.endPending(g);
-		const { token } = await this.store.createSession(user.id, c.ip, String(c.req.headers['user-agent'] ?? ''), { passkey: false });
-		await this.store.audit('account.signin', { userId: user.id, ip: c.ip, detail: { with: 'demo' } });
-		this.redirect(c, '/', [this.sessionCookie(token), this.clearPendingCookie(g)]);
+		await this.store.audit('account.created', { userId: user.id, ip: c.ip, detail: { ...this.pendingDetail(g), by, ...(why === 'demo' ? { demo: true } : { passkey: false }) } });
+		this.redirect(c, '/', await this.signInWithoutPasskey(c, user, why === 'demo' ? 'demo' : g.kind));
 	}
 
 	/** Not this account after all: forget it here (GitHub or the provider keeps its own sign-in). */
@@ -1646,13 +1664,39 @@ export class Control {
 		return this.json(c, 200, { revoked: true, serial: record.serial, at: record.revokedAt });
 	}
 
+	/** Passkeys are optional on this gateway (WHC_PASSKEYS=optional): a recent sign-in confirms what a passkey would. */
+	private get passkeysOptional(): boolean {
+		return this.config.passkeys === 'optional';
+	}
+
 	/**
-	 * A passkey sign-in from the last 15 minutes, or one carried in the form's `stepup` field.
-	 * Otherwise renders a page that confirms with the passkey and re-posts the same form.
+	 * Whether a session's step-up is fresh: a passkey in the last 15 minutes or, where passkeys are
+	 * optional, signing in in the last 15 minutes. A session's created_at is when it signed in:
+	 * rotating its token keeps it.
+	 */
+	private fresh(s: Session): boolean {
+		return this.store.stepupFresh(s) || (this.passkeysOptional && this.store.now() - s.created_at < STEPUP_FRESH);
+	}
+
+	/** The control-plane page this request came from (its Referer, same origin only), to come back to after signing in again. */
+	private cameFrom(c: Ctx): string {
+		try {
+			const ref = new URL(String(c.req.headers.referer ?? ''));
+			if (ref.origin === controlOrigin(this.config)) return safeNext(ref.pathname + ref.search);
+		} catch {
+			// no usable Referer
+		}
+		return '/';
+	}
+
+	/**
+	 * A passkey sign-in from the last 15 minutes, or one carried in the form's `stepup` field; where
+	 * passkeys are optional, signing in in the last 15 minutes too. Otherwise renders a page that
+	 * confirms with the passkey and re-posts the same form or, where passkeys are optional, signs in again.
 	 */
 	private async stepup(c: Ctx, body: Record<string, unknown>, what: string, opts: { formAction?: string } = {}): Promise<boolean> {
 		const auth = c.auth!;
-		if (this.store.stepupFresh(auth.session)) return true;
+		if (this.fresh(auth.session)) return true;
 		if (typeof body.stepup === 'string' && body.stepup) {
 			try {
 				const s = JSON.parse(body.stepup);
@@ -1668,17 +1712,29 @@ export class Control {
 		const fields = Object.entries(body)
 			.filter(([k]) => k !== 'stepup')
 			.map(([k, v]) => html`<input type="hidden" name="${k}" value="${String(v)}">`);
+		const passkeyForm = html`<form method="post" action="${c.url.pathname}" data-stepup-form="now">
+					${fields}
+					<input type="hidden" name="stepup" value="">
+					<button class="primary" type="submit">Confirm with passkey</button>
+				</form>`;
+		// Where passkeys are optional, signing in again confirms it too, and is the only way without a passkey.
+		const hasPasskey = this.passkeysOptional && (await this.store.listPasskeys(auth.user.id)).length > 0;
+		const again = html`<form method="post" action="/signout" data-signin-again>
+					<input type="hidden" name="next" value="${this.cameFrom(c)}">
+					<button class="${hasPasskey ? '' : 'primary'}" type="submit">Sign in again</button>
+				</form>`;
 		this.page(
 			c,
 			'Confirm it is you',
 			html`<section class="card">
 				<h1>Confirm it is you</h1>
-				<p>To ${what}, confirm with your passkey. You won't be asked again for 15 minutes.</p>
-				<form method="post" action="${c.url.pathname}" data-stepup-form="now">
-					${fields}
-					<input type="hidden" name="stepup" value="">
-					<button class="primary" type="submit">Confirm with passkey</button>
-				</form>
+				${this.passkeysOptional
+					? html`<p>To ${what}, ${hasPasskey ? 'confirm with your passkey, or sign in again' : 'sign in again'}: you signed in more than 15 minutes ago. You won't be asked again for 15 minutes.</p>
+						${hasPasskey ? passkeyForm : ''}
+						${again}
+						<p class="small muted">Signing in again signs you out here first, then brings you back to do it again.</p>`
+					: html`<p>To ${what}, confirm with your passkey. You won't be asked again for 15 minutes.</p>
+						${passkeyForm}`}
 				<p class="error" data-error hidden></p>
 				<p><a href="/machines">Cancel</a></p>
 			</section>`,
@@ -1687,12 +1743,23 @@ export class Control {
 		return false;
 	}
 
-	/** 'now' when a form must confirm with the passkey before it is sent. */
+	/**
+	 * 'now' when a form must confirm with the passkey before it is sent. Where passkeys are optional it
+	 * never is: the form is sent, and stepup() asks for a passkey or a new sign-in when it needs one.
+	 */
 	private stepupMode(c: Ctx): string {
-		return c.auth && this.store.stepupFresh(c.auth.session) ? '' : 'now';
+		return (c.auth && this.fresh(c.auth.session)) || this.passkeysOptional ? '' : 'now';
 	}
 
-	private async signOut(c: Ctx, everywhere: boolean) {
+	/** Where passkeys are optional, what that means and what it weakens: shown on Account and Admin. */
+	private passkeysOptionalNote(): Html | '' {
+		return this.passkeysOptional
+			? html`<div class="warning" data-passkeys-optional><p><strong>Passkeys are optional on this gateway.</strong> Signing in within the last 15 minutes, with any way of signing in, confirms what a passkey would: approving a computer, opening remote access and the rest. That is weaker: a stolen sign-in session can approve computers and remote access too.</p></div>`
+			: '';
+	}
+
+	/** Signs out; `next`, from a step-up page's Sign in again, is where signing in again comes back to. */
+	private async signOut(c: Ctx, everywhere: boolean, next?: unknown) {
 		const { session, user } = c.auth!;
 		if (everywhere) {
 			await this.store.endAllSessions(user.id);
@@ -1702,7 +1769,7 @@ export class Control {
 			await this.relay.endSessions({ controlSessionId: session.id }, 'signed_out', c.ip);
 		}
 		await this.store.audit(everywhere ? 'account.signout_everywhere' : 'account.signout', { userId: user.id, ip: c.ip });
-		this.redirect(c, '/', [this.clearCookie(), this.clearGithubCookie(), this.clearOidcCookie(), this.clearPasswordCookie()]);
+		this.redirect(c, typeof next === 'string' && next ? `/?next=${encodeURIComponent(safeNext(next))}` : '/', [this.clearCookie(), this.clearGithubCookie(), this.clearOidcCookie(), this.clearPasswordCookie()]);
 	}
 
 	// ---- invites ----
@@ -1742,10 +1809,12 @@ export class Control {
 				<h1>${recoveryUser ? `Add a passkey for ${recoveryUser.name}` : 'Make your account'}</h1>
 				<p>${recoveryUser ? 'This recovery invite lets you add a new passkey to your account.' : `You've been invited to ${this.config.rpName}. Choose a display name, then create a passkey on this device: it confirms what you do to a machine.${c.pending?.kind === 'password' ? '' : " There's no password."}`}</p>
 				${who ? html`<p class="small muted">You sign in with ${who.provider} as <strong>${who.as}</strong>.</p>` : ''}
+				${recoveryUser || !this.passkeysOptional ? '' : html`<p class="small muted">On this gateway a passkey is optional: without one, a recent sign-in confirms what you do to a machine.</p>`}
 				<form data-invite="/invite/${token}">
 					${recoveryUser ? '' : html`<label>Display name <input name="name" required maxlength="60" autocomplete="name" value="${c.pending ? this.pendingName(c.pending) : ''}"></label>`}
 					<label>Name for this passkey <input name="passkeyName" maxlength="60" placeholder="e.g. MacBook Touch ID"></label>
 					<button class="primary" type="submit">Create passkey</button>
+					${recoveryUser ? '' : this.withoutPasskeyButton(`/invite/${token}/without-passkey`)}
 				</form>
 				<p class="error" data-error hidden></p>
 			</section>`,
@@ -1798,6 +1867,33 @@ export class Control {
 		await this.store.audit('account.passkey_added', { userId: user.id, ip: c.ip });
 		if (c.auth) return this.json(c, 200, { ok: true, next: '/account' });
 		this.json(c, 200, { ok: true, next: '/' }, await this.passkeySignIn(c, user));
+	}
+
+	/**
+	 * A signup invite used without a passkey, where passkeys are optional (WHC_PASSKEYS=optional): the
+	 * account for the sign-in held for this browser, as inviteVerify makes it, then a session. A
+	 * recovery invite is for adding a passkey, so it always makes one.
+	 */
+	private async inviteWithoutPasskey(c: Ctx, token: string, body: Record<string, unknown>) {
+		const found = await this.usableInvite(c, token);
+		if (typeof found === 'string') return this.message(c, 410, 'Invite not valid', found);
+		const { invite } = found;
+		const g = c.pending;
+		if (found.user || !g) return this.message(c, 400, 'A passkey is needed', 'A recovery invite adds a passkey to your account: use Create passkey.');
+		const name = String(body.name ?? '').trim().slice(0, 60) || this.pendingName(g);
+		if (await this.pendingOwner(g)) return this.message(c, 409, 'Already made', this.pendingTaken(g));
+		const user = await this.store.createUser(name, invite.is_admin);
+		if (!(await this.linkPending(c, user))) {
+			await this.store.db.query('delete from users where id = $1', [user.id]);
+			return this.message(c, 409, 'Already made', this.pendingTaken(g));
+		}
+		if (!(await this.store.consumeInvite(invite.id, user.id))) {
+			await this.store.db.query('delete from users where id = $1', [user.id]);
+			return this.message(c, 410, 'Invite not valid', 'This invite was just used.');
+		}
+		await this.store.audit('account.created', { userId: user.id, ip: c.ip, detail: { ...this.pendingDetail(g), by: 'invite', passkey: false } });
+		await this.store.audit('invite.used', { userId: user.id, ip: c.ip, detail: { invite: invite.id, kind: invite.kind } });
+		this.redirect(c, '/', await this.signInWithoutPasskey(c, user, g.kind));
 	}
 
 	// ---- machines ----
@@ -2782,13 +2878,18 @@ export class Control {
 		const choices = pairing.choices ? pairing.choices.split(',') : [pairing.fingerprint];
 		// Protocol 2: approving signs the machine's challenge, and the machine pins these (§3.2).
 		const pins = pairing.pin_challenge ? pinnables(await this.store.listPasskeys(c.auth!.user.id)) : [];
+		const signs = this.signsPins(pairing, pins);
+		// Where passkeys are optional, someone with none approves by having signed in recently, and the machine pins nothing.
+		const unpinned = pairing.pin_challenge && !signs
+			? html`<p class="small" data-unpinned>You have no passkey, so this machine won't check sessions itself: anyone signed in as you can open it. Add a passkey on Account, then pair it again, for it to check every session.</p>`
+			: '';
 		if (this.v1) {
-			const pinList = pairing.pin_challenge
+			const pinList = signs
 				? html`<div class="pins card"><p class="small">This computer checks every session itself. Connecting with your passkey makes it trust only these passkeys of yours; Wheelhouse shows the same fingerprints:</p>
 						<ul class="list">${pins.map((p) => html`<li><strong>${p.name}</strong> <span class="mono">${passkeyFingerprint(p.publicKey)}</span></li>`)}</ul></div>`
-				: '';
-			const attrs = pairing.pin_challenge ? html`data-sign-pairing` : html`data-stepup-form="${this.stepupMode(c)}"`;
-			const body = connectPage({ pairing: { ...pairing, choices }, warning, pins: pinList, form: { attrs, hidden: pairing.pin_challenge ? 'pin' : 'stepup', stepup: this.stepupMode(c) } });
+				: unpinned;
+			const attrs = signs ? html`data-sign-pairing` : html`data-stepup-form="${this.stepupMode(c)}"`;
+			const body = connectPage({ pairing: { ...pairing, choices }, warning, pins: pinList, form: { attrs, hidden: signs ? 'pin' : 'stepup', stepup: this.stepupMode(c) } });
 			return this.page(c, 'Connect this computer?', body, { active: 'account', narrow: true });
 		}
 		this.page(
@@ -2804,13 +2905,14 @@ export class Control {
 					<div><dt>From</dt><dd class="mono">${pairing.ip || '—'}</dd></div>
 				</dl>
 				<p>Approving lets anyone signed in as you use this machine's terminals and files through the gateway.</p>
-				${pairing.pin_challenge
+				${unpinned}
+				${signs
 					? html`<div class="pins">
 						<p>This machine checks every session itself. Approving with your passkey makes it trust only these passkeys of yours; it shows the same fingerprints:</p>
 						<ul class="list">${pins.map((p) => html`<li><strong>${p.name}</strong> <span class="mono">${passkeyFingerprint(p.publicKey)}</span></li>`)}</ul>
 					</div>`
 					: ''}
-				<form method="post" action="/pair/${pairing.id}/approve" ${pairing.pin_challenge ? html`data-sign-pairing` : html`data-stepup-form="${this.stepupMode(c)}"`} data-fingerprint-pick>
+				<form method="post" action="/pair/${pairing.id}/approve" ${signs ? html`data-sign-pairing` : html`data-stepup-form="${this.stepupMode(c)}"`} data-fingerprint-pick>
 					<label>Machine name <input name="name" value="${pairing.name}" maxlength="60" required></label>
 					${fleets ? connectToFleets(fleets, ticked) : ''}
 					<fieldset class="picks">
@@ -2818,13 +2920,22 @@ export class Control {
 						<p class="small muted">The connector prints its key fingerprint next to the code. Pick the one that matches. A wrong pick denies this pairing.</p>
 						${choices.map((fp) => html`<label class="pick"><input type="radio" name="fingerprint" value="${fp}" required> <span class="mono">${fp}</span></label>`)}
 					</fieldset>
-					<input type="hidden" name="${pairing.pin_challenge ? 'pin' : 'stepup'}" value="">
-					<div class="actions"><button class="primary" data-approve disabled>Approve with passkey</button></div>
+					<input type="hidden" name="${signs ? 'pin' : 'stepup'}" value="">
+					<div class="actions"><button class="primary" data-approve disabled>${this.passkeysOptional && !signs ? 'Approve' : 'Approve with passkey'}</button></div>
 				</form>
 				<form method="post" action="/pair/${pairing.id}/deny" data-stepup-form="${this.stepupMode(c)}"><input type="hidden" name="stepup" value=""><button class="danger">Deny</button></form>
 			</section>`,
 			{ active: 'pair', narrow: true }
 		);
+	}
+
+	/**
+	 * Whether approving this pairing signs its pin challenge (protocol.md §3.2), so the machine pins
+	 * `pins`: always when it asks for one, unless passkeys are optional and the approver has none it
+	 * can pin, who then approves with a fresh sign-in and leaves it unpinned (version 1).
+	 */
+	private signsPins(pairing: Pairing, pins: PinnedPasskey[]): boolean {
+		return !!pairing.pin_challenge && (pins.length > 0 || !this.passkeysOptional);
 	}
 
 	/** Options for signing a pairing's pin challenge (protocol.md §3.2), as the approval's step-up. */
@@ -2846,7 +2957,7 @@ export class Control {
 		if (!pairing) return;
 		// A pairing that pins passkeys is approved by signing its challenge, which is also the step-up.
 		let pinned: { passkeys: PinnedPasskey[]; assertion: unknown } | null = null;
-		if (pairing.pin_challenge) {
+		if (this.signsPins(pairing, pinnables(await this.store.listPasskeys(user.id)))) {
 			let signed: { ceremonyId?: unknown; response?: unknown } = {};
 			try {
 				signed = JSON.parse(String(body.pin ?? ''));
@@ -2934,6 +3045,11 @@ export class Control {
 		const passkeys = await this.store.listPasskeys(user.id);
 		const ids = new Set(pinnables(passkeys).map((p) => p.id));
 		const allow = passkeys.filter((p) => ids.has(p.id));
+		// Where passkeys are optional, someone with none makes the key with a fresh sign-in, and the computer pins nothing.
+		if (this.passkeysOptional && !allow.length) {
+			if (!this.fresh(session)) return this.json(c, 401, { error: 'You signed in more than 15 minutes ago. Sign out, sign in again, then make the key.' });
+			return this.json(c, 200, await this.makePairingKey(c, key, null, false));
+		}
 		const { ceremonyId, options } = await this.passkeys.authenticationOptions(`pairkey:${session.id}`, allow, pairingKeyChallenge(key));
 		this.pairingKeySignings.set(ceremonyId, { sessionId: session.id, key });
 		while (this.pairingKeySignings.size > 200) this.pairingKeySignings.delete(this.pairingKeySignings.keys().next().value!);
@@ -2951,9 +3067,18 @@ export class Control {
 		await this.store.markStepup(session.id);
 		// What the computer redeeming it pins: the account's passkeys, and this signature over the key's challenge.
 		const pins = pinnables(await this.store.listPasskeys(user.id));
-		const made = await this.store.createPairingKey(user.id, pairingKeyHash(pending.key), pins.length ? JSON.stringify({ passkeys: pins, assertion: body.response }) : null, c.ip);
-		await this.store.audit('pairing_key.made', { userId: user.id, ip: c.ip, detail: { key: made.id } });
-		this.json(c, 200, { id: made.id, key: pending.key, expiresIn: Math.round((made.expires_at - made.created_at) / 1000) });
+		this.json(c, 200, await this.makePairingKey(c, pending.key, pins.length ? JSON.stringify({ passkeys: pins, assertion: body.response }) : null, true));
+	}
+
+	/**
+	 * Keeps a pairing key (its hash) and what the computer redeeming it pins, if anything; returns the
+	 * key to show once. `passkey`: a passkey confirmed it, not only a recent sign-in.
+	 */
+	private async makePairingKey(c: Ctx, key: string, pins: string | null, passkey: boolean) {
+		const { user } = c.auth!;
+		const made = await this.store.createPairingKey(user.id, pairingKeyHash(key), pins, c.ip);
+		await this.store.audit('pairing_key.made', { userId: user.id, ip: c.ip, detail: { key: made.id, ...(passkey ? {} : { passkey: false }) } });
+		return { id: made.id, key, expiresIn: Math.round((made.expires_at - made.created_at) / 1000) };
 	}
 
 	/** Whether a key of yours is still waiting, and once used, the computer it connected. */
@@ -3071,6 +3196,7 @@ export class Control {
 				: ''}
 			<section class="card">
 				<h2>Passkeys</h2>
+				${this.passkeysOptionalNote()}
 				<p class="small muted">Machines that check sessions themselves trust the passkeys you had when you paired them. After adding or removing one, update them from My machines. A machine shows the fingerprints it trusts.</p>
 				<ul class="list">${passkeys.map((p) => html`<li>
 					<div><strong>${p.name}</strong><span class="small muted"> · added ${ago(p.created_at)} · last used ${ago(p.last_used_at)}</span>${fingerprintOf(p)}</div>
@@ -3334,6 +3460,7 @@ export class Control {
 				? html`<section class="card notice"><h2>Invite created</h2><p>Send this link to ${created.note || 'the person'} privately. It is shown only once and works once, for 72 hours.</p>
 					<p><input class="mono copy" readonly value="${created.link}" data-select></p></section>`
 				: ''}
+			${this.passkeysOptional ? html`<section class="card">${this.passkeysOptionalNote()}</section>` : ''}
 			${await this.gatewayLimits()}
 			${this.requestsSection(requests, names)}
 			<section class="card">

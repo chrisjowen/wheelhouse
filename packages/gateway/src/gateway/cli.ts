@@ -233,6 +233,7 @@ export function buildRuntimeConfig(file: GatewayConfigFile, baseDirectory: strin
 			github: undefined,
 			passwordSignin: false,
 			signup: 'invite',
+			passkeys: 'required',
 			demo: false,
 			comingSoon: new Set()
 		},

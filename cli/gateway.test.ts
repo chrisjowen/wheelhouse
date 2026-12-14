@@ -81,7 +81,8 @@ describe('gateway.yaml', () => {
 	it('the default written on first start is every setting at its default', () => {
 		expect(parseGatewaySettings(DEFAULT_CONFIG)).toEqual({
 			port: 8787,
-			store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' }
+			store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' },
+			auth: { passkeys: 'required' }
 		});
 		expect(parseGatewaySettings('')).toEqual(parseGatewaySettings(DEFAULT_CONFIG));
 	});
@@ -93,9 +94,18 @@ describe('gateway.yaml', () => {
 			['store: { kind: mysql }', 'store.kind'],
 			['store: { kind: postgres, url: "postgres://u:p@db/x" }', 'environment variable'],
 			['store: { kind: postgres, urlEnv: "not a name" }', 'store.urlEnv'],
+			['auth: { passkeys: never }', 'auth.passkeys'],
+			['auth: optional', 'auth must be a mapping'],
 			['- a list', 'mapping']
 		])
 			expect(() => parseGatewaySettings(text), text).toThrow(why);
+	});
+
+	it('makes passkeys optional only when auth.passkeys says so', () => {
+		expect(parseGatewaySettings('auth: { passkeys: optional }').auth).toEqual({
+			passkeys: 'optional'
+		});
+		expect(parseGatewaySettings('auth: {}').auth).toEqual({ passkeys: 'required' });
 	});
 });
 
@@ -104,7 +114,15 @@ describe('gatewayEnv', () => {
 
 	it('runs self-hosted on loopback at cloud.localhost, email sign-in by invite, mail kept local', () => {
 		expect(
-			gatewayEnv({ port: 8787, store: { kind: 'pglite', urlEnv: 'DATABASE_URL' } }, '/gw', env)
+			gatewayEnv(
+				{
+					port: 8787,
+					store: { kind: 'pglite', urlEnv: 'DATABASE_URL' },
+					auth: { passkeys: 'required' }
+				},
+				'/gw',
+				env
+			)
 		).toEqual({
 			WHC_DEPLOYMENT_MODE: 'self-hosted',
 			WHC_PUBLIC_URL: 'http://cloud.localhost:8787',
@@ -115,6 +133,7 @@ describe('gatewayEnv', () => {
 			WHC_MAIL: 'log',
 			WHC_SIGNUP: 'invite',
 			WHC_DEV_INVITE: '1',
+			WHC_PASSKEYS: 'required',
 			// The captain's own DATABASE_URL never picks the store.
 			DATABASE_URL: undefined,
 			WHC_PGLITE_DIR: '/gw/data/pglite',
@@ -131,12 +150,22 @@ describe('gatewayEnv', () => {
 
 	it('gives postgres the URL from the variable gateway.yaml names', () => {
 		const e = gatewayEnv(
-			{ port: 1, store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' } },
+			{
+				port: 1,
+				store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' },
+				auth: { passkeys: 'required' }
+			},
 			'/gw',
 			env
 		);
 		expect(e.DATABASE_URL).toBe('postgres://gw@db/gw');
 		expect(e.WHC_PGLITE_DIR).toBeUndefined();
+	});
+
+	it('passes auth.passkeys on as WHC_PASSKEYS', () => {
+		expect(
+			gatewayEnv(parseGatewaySettings('auth: { passkeys: optional }'), '/gw', env).WHC_PASSKEYS
+		).toBe('optional');
 	});
 });
 
