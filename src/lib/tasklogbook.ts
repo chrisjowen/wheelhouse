@@ -1,5 +1,6 @@
 import { PARTY_LABEL } from './buildlog';
 import { plainStatus } from './plain';
+import type { TaskTab } from './taskpage';
 import type { TimelineItem } from './tasktimeline';
 
 /**
@@ -8,8 +9,33 @@ import type { TimelineItem } from './tasktimeline';
  * stage (the full Timeline opens on asking). Pure, so it is unit-tested.
  */
 
-/** The logbook's own switch on a narrow screen, where it is a tab beside the task's views. */
+/**
+ * The logbook's own switch: on a narrow screen a tab beside the task's views,
+ * on a wide one the focused task's panel's first tab (the Logbook).
+ */
 export const PASSAGE_TAB = 'passage';
+
+/** The views the work shows first, in the panel's order; the rest keep theirs after them. */
+const PANEL_FIRST = ['preview', 'changes', 'chat', 'docs', 'screenshots', 'timeline', 'overview'];
+
+/**
+ * The focused task's panel's tabs, down its strip: the Logbook, then what the
+ * work shows (Live preview, Changes, Crew, Docs, Screenshots), the Timeline and
+ * Overview, and each plugin's.
+ */
+export function panelTabs(views: TaskTab[]): TaskTab[] {
+	const rank = (id: string) => {
+		const i = PANEL_FIRST.indexOf(id);
+		return i < 0 ? PANEL_FIRST.length : i;
+	};
+	return [
+		{ id: PASSAGE_TAB, label: 'Logbook' },
+		...views
+			.map((t, i) => ({ t, i }))
+			.sort((a, b) => rank(a.t.id) - rank(b.t.id) || a.i - b.i)
+			.map((x) => x.t)
+	];
+}
 
 /** One entry of the logbook: when, what, and the task view it opens, when one shows it better. */
 export interface LogLine {
@@ -56,7 +82,7 @@ export function logLine(i: TimelineItem): LogLine {
 			return {
 				at: i.at,
 				text: `${PARTY_LABEL[i.entry.from]}: ${i.entry.title}`,
-				open: i.entry.kind === 'review' ? 'timeline' : 'crew'
+				open: i.entry.kind === 'review' ? 'timeline' : 'chat'
 			};
 		case 'shots':
 			return {
