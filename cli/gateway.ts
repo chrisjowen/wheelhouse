@@ -55,7 +55,7 @@ port: ${DEFAULT_PORT}
 
 # Where it keeps accounts, passkeys, pairings and fleets.
 store:
-  # sqlite:   a file in its directory (~/.wheelhouse/gateway); built into Node 22.13 and later.
+  # sqlite:   a file in its directory (~/.wheelhouse/gateway); built into Node 22.16 and later.
   # postgres: an existing database. Its connection URL is read from the environment variable
   #           named by urlEnv, never from this file. To keep it in the vault instead:
   #             wh-vault run --only DATABASE_URL -- wheelhouse gateway start
@@ -105,9 +105,13 @@ export function gatewayEnv(
 ): Record<string, string | undefined> {
 	const store: Record<string, string | undefined> =
 		s.store.kind === 'postgres'
-			? { DATABASE_URL: env[s.store.urlEnv], WHC_PGLITE_DIR: undefined }
+			? { DATABASE_URL: env[s.store.urlEnv], WHC_PGLITE_DIR: undefined, WHC_SQLITE_FILE: undefined }
 			: s.store.kind === 'pglite'
-				? { DATABASE_URL: undefined, WHC_PGLITE_DIR: path.join(dir, 'data', 'pglite') }
+				? {
+						DATABASE_URL: undefined,
+						WHC_PGLITE_DIR: path.join(dir, 'data', 'pglite'),
+						WHC_SQLITE_FILE: undefined
+					}
 				: {
 						DATABASE_URL: undefined,
 						WHC_PGLITE_DIR: undefined,
@@ -311,12 +315,6 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 			const settings = await readSettings(c, true);
 			if (!settings) return;
 			const store = settings.store.kind;
-			if (store === 'sqlite') {
-				fail(
-					`the SQLite store is not in this version yet. In ${path.join(configDir(c), CONFIG_FILE)}, set store.kind to postgres (an existing database) or pglite (once you install @electric-sql/pglite).`
-				);
-				return;
-			}
 			if (store === 'postgres' && !deps.env[settings.store.urlEnv]) {
 				fail(
 					`the store is postgres, which reads its connection URL from $${settings.store.urlEnv}; it is not set.`

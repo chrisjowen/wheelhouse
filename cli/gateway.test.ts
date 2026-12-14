@@ -117,8 +117,16 @@ describe('gatewayEnv', () => {
 			WHC_DEV_INVITE: '1',
 			// The captain's own DATABASE_URL never picks the store.
 			DATABASE_URL: undefined,
-			WHC_PGLITE_DIR: '/gw/data/pglite'
+			WHC_PGLITE_DIR: '/gw/data/pglite',
+			WHC_SQLITE_FILE: undefined
 		});
+	});
+
+	it('keeps SQLite in a file in its directory, by default', () => {
+		const e = gatewayEnv(parseGatewaySettings(''), '/gw', env);
+		expect(e.WHC_SQLITE_FILE).toBe('/gw/data/gateway.sqlite');
+		expect(e.DATABASE_URL).toBeUndefined();
+		expect(e.WHC_PGLITE_DIR).toBeUndefined();
 	});
 
 	it('gives postgres the URL from the variable gateway.yaml names', () => {
@@ -134,7 +142,8 @@ describe('gatewayEnv', () => {
 
 describe('wheelhouse gateway start', () => {
 	it('writes gateway.yaml the first time, at its defaults', async () => {
-		await run(['start']);
+		// Its default port is 8787, where nothing need answer here: a stand-in says it is up.
+		await run(['start'], { fetch: async () => new Response('ok') });
 		expect(readFileSync(path.join(configDir(), 'gateway.yaml'), 'utf8')).toBe(DEFAULT_CONFIG);
 		expect(out.join('\n')).toContain('gateway.yaml');
 	});
