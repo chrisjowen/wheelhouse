@@ -455,20 +455,23 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			? collector.getFleet().tasks
 			: null
 	);
-	// This ship's work told to its fleets (cloud/ship-events.ts): only while this Mac is
-	// connected and Fleet is on, and only what the captain shares.
-	watchShipEvents(collector, env, async () => {
+	// This ship's work told to its fleet (cloud/ship-events.ts): only while this Mac is
+	// connected and Fleet is on, only to the captain's current fleet while its Fleet chat
+	// is on, and only what the captain shares.
+	watchShipEvents(collector, env, async (wanted) => {
 		if (!(await plugins.capable(FLEET_PLUGIN, 'cloud'))) return { ok: false, why: 'Fleet is off.' };
 		if (!(await cloudSettings(env).read()).settings.device)
 			return { ok: false, why: 'This Mac is not connected to a gateway.' };
-		const fleets = await currentFleets();
+		const fleets = await currentFleets(wanted);
 		if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
-		return {
-			ok: true,
-			fleets: fleets.list.fleets
-				.filter((f) => f.kind === 'company' && f.thisShip)
-				.map((f) => f.slug)
-		};
+		const f = fleets.current;
+		if (!f || f.kind !== 'company' || !f.thisShip) return { ok: true, fleets: [] };
+		// The fleet document says whether its chat is on, for the fleet this Mac is connected to.
+		const doc = (await localFleet().read())?.document ?? null;
+		const chat =
+			doc && (doc.org.slug === f.slug || doc.org.id === f.id) ? doc.features.fleet_chat : null;
+		if (chat && !chat.on) return { ok: false, why: `Fleet chat is off for ${f.name}.` };
+		return { ok: true, fleets: [f.slug] };
 	});
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
@@ -758,7 +761,7 @@ const gse = globalThis as unknown as Record<
 function watchShipEvents(
 	collector: Collector,
 	env: NodeJS.ProcessEnv,
-	ready: () => Promise<Readiness>
+	ready: (current: string | null) => Promise<Readiness>
 ): void {
 	gse[SHIP_EVENTS]?.unsubscribe();
 	gse[SHIP_EVENTS]?.events.stop();
@@ -1412,12 +1415,11 @@ export async function currentFleets(wanted: string | null = null): Promise<Fleet
 	if (!list)
 		return { ...paired, error: 'Fleetyard’s answer is not one this Wheelhouse understands.' };
 	const doc = (await localFleet().read())?.document ?? null;
-	return {
-		paired: true,
-		list,
-		error: null,
-		current: chooseFleet(list.fleets, wanted, doc?.org.slug)
-	};
+	const current = chooseFleet(list.fleets, wanted, doc?.org.slug);
+	// The fleet the captain picked is the one this ship's events go to (cloud/ship-events.ts).
+	if (wanted && current?.slug === wanted)
+		void gse[SHIP_EVENTS]?.events.lookAt(wanted).catch(() => {});
+	return { paired: true, list, error: null, current };
 }
 
 /** Forget the fleets kept, after the captain changed them, so the next look asks again. */

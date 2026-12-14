@@ -25,13 +25,17 @@ import { githubPull } from '../firstmate/evidence';
  *   are its own ship's to tell.
  * - **Sent.** `ShipEvents` sends them, only while this Mac is connected to a gateway with
  *   Fleet on and the captain shares that kind (Fleet → Membership, "Share with your
- *   fleets"), to each team fleet the ship is in, up to 25 at a time, a few seconds after
- *   they happen. When the gateway can't be reached it keeps them for a while and tries
- *   again, backing off; it never holds up anything else. A screenshot, a document or a
+ *   fleets"), to the captain's current fleet only (the one the header's fleet chip shows,
+ *   remembered here as the captain picks it), while it is a team fleet this ship is in
+ *   and its Fleet chat is on, up to 25 at a time, a few seconds after they happen. When
+ *   the gateway can't be reached it keeps them for a while and tries again, backing off;
+ *   it never holds up anything else. A fleet that refuses them (403: its chat is off, or
+ *   this ship may not post there) is told once in the log and skipped, its events dropped
+ *   rather than retried, until a quiet try a while later finds it taking them again. A screenshot, a document or a
  *   preview goes as its name, type and link, never the file: a link to this computer
  *   opens only here, and Fleetyard marks it so.
  *
- * The switches are kept in `<config>/cloud/ship-events.json`.
+ * The switches and the current fleet are kept in `<config>/cloud/ship-events.json`.
  */
 
 export const SHIP_EVENTS_SCHEMA = 'wheelhouse-ship-events.v1';
@@ -46,6 +50,8 @@ const MAX_AGE_MS = 60 * 60_000;
 const GATHER_MS = 3_000;
 /** The longest wait between tries while the gateway can't be reached. */
 const MAX_BACKOFF_MS = 5 * 60_000;
+/** How long a fleet that refused events is skipped before a quiet try. */
+const MUTE_MS = 10 * 60_000;
 /** Task ids remembered, at most. */
 const MAX_TASKS = 2000;
 
@@ -192,12 +198,15 @@ export class ShipEventWatch {
 	}
 }
 
-/** Why events don't go out now, or null when they do. */
+/** Whether events go out now, and to which fleet (none, or the captain's current one). */
 export type Readiness = { ok: true; fleets: string[] } | { ok: false; why: string };
 
 export interface ShipEventsDeps {
-	/** Whether events can go out now (connected, Fleet on), and to which team fleets. */
-	ready: () => Promise<Readiness>;
+	/**
+	 * Whether events can go out now (connected, Fleet on, Fleet chat on), and to which
+	 * fleet: the captain's current one, given the slug they last picked (null: not yet).
+	 */
+	ready: (current: string | null) => Promise<Readiness>;
 	/** One `POST /v1/fleets/<slug>/comms/ships`. */
 	send: (slug: string, events: OutgoingShipEvent[]) => Promise<FleetsResult<unknown>>;
 	/** A PR's title from GitHub, for a PR raised; null when it can't be read. */
@@ -220,6 +229,10 @@ const final = (status: number) => status >= 400 && status < 500 && status !== 40
 export class ShipEvents {
 	private queue: Queued[] = [];
 	private kept: ShareSettings | null = null;
+	private current: string | null = null;
+	/** Fleets that refused events, skipped until then, and those already told in the log. */
+	private muted = new Map<string, number>();
+	private told = new Set<string>();
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private sending = false;
 	private backoff = 0;
@@ -244,21 +257,50 @@ export class ShipEvents {
 			raw = null;
 		}
 		this.kept = parseShare((raw as { settings?: unknown } | null)?.settings);
+		const fleet = (raw as { fleet?: unknown } | null)?.fleet;
+		this.current = typeof fleet === 'string' && fleet ? fleet.slice(0, 64) : null;
 		return this.kept;
 	}
 
-	async save(next: unknown): Promise<ShareSettings> {
-		const settings = parseShare(next);
+	/** The captain is looking at this fleet: events go there from now on. */
+	async lookAt(slug: string): Promise<void> {
+		const settings = await this.settings();
+		if (!slug || slug === this.current) return;
+		this.current = slug.slice(0, 64);
+		await this.write(settings);
+	}
+
+	private async write(settings: ShareSettings): Promise<void> {
 		await mkdir(path.dirname(this.file), { recursive: true });
 		const tmp = `${this.file}.${process.pid}.tmp`;
 		await writeFile(
 			tmp,
-			JSON.stringify({ schema: SHIP_EVENTS_SCHEMA, settings }, null, '\t') + '\n',
-			{
-				mode: 0o600
-			}
+			JSON.stringify(
+				{
+					schema: SHIP_EVENTS_SCHEMA,
+					settings,
+					...(this.current ? { fleet: this.current } : {})
+				},
+				null,
+				'\t'
+			) + '\n',
+			{ mode: 0o600 }
 		);
 		await rename(tmp, this.file);
+	}
+
+	private ask(): Promise<Readiness | null> {
+		return this.deps.ready(this.current).catch(() => null);
+	}
+
+	private isMuted(slug: string): boolean {
+		return (this.muted.get(slug) ?? 0) > this.now();
+	}
+
+	async save(next: unknown): Promise<ShareSettings> {
+		const settings = parseShare(next);
+		await this.settings();
+		await this.write(settings);
 		this.kept = settings;
 		// Switched off, a kind waiting to go no longer goes.
 		this.queue = this.queue.filter((q) => shares(settings, q.event.kind));
@@ -268,7 +310,7 @@ export class ShipEvents {
 	/** What Membership shows. */
 	async view(): Promise<ShareView> {
 		const settings = await this.settings();
-		const ready = await this.deps.ready().catch(() => ({ ok: false, why: null }) as const);
+		const ready = (await this.ask()) ?? ({ ok: false, why: null } as const);
 		return {
 			settings,
 			sending: ready.ok && settings.on,
@@ -285,14 +327,15 @@ export class ShipEvents {
 		const settings = await this.settings();
 		const wanted = events.filter((e) => shares(settings, e.kind));
 		if (!wanted.length) return;
-		const ready = await this.deps.ready().catch(() => null);
+		const ready = await this.ask();
 		if (!ready?.ok) {
 			this.lastWhy = ready?.why ?? null;
 			return;
 		}
-		if (!ready.fleets.length) return;
+		const to = ready.fleets.filter((slug) => !this.isMuted(slug));
+		if (!to.length) return;
 		const at = this.now();
-		for (const event of wanted) this.queue.push({ event, to: new Set(ready.fleets), queuedAt: at });
+		for (const event of wanted) this.queue.push({ event, to: new Set(to), queuedAt: at });
 		if (this.queue.length > MAX_QUEUED) this.queue.splice(0, this.queue.length - MAX_QUEUED);
 		this.schedule(GATHER_MS);
 	}
@@ -314,7 +357,7 @@ export class ShipEvents {
 			const cutoff = this.now() - MAX_AGE_MS;
 			this.queue = this.queue.filter((q) => q.queuedAt >= cutoff && q.to.size);
 			if (!this.queue.length) return;
-			const ready = await this.deps.ready().catch(() => null);
+			const ready = await this.ask();
 			if (!ready?.ok) {
 				// Disconnected or Fleet switched off: nothing waiting goes any more.
 				this.lastWhy = ready?.why ?? null;
@@ -325,7 +368,7 @@ export class ShipEvents {
 			let failed = false;
 			const slugs = new Set(this.queue.flatMap((q) => [...q.to]));
 			for (const slug of slugs) {
-				if (!ready.fleets.includes(slug)) {
+				if (!ready.fleets.includes(slug) || this.isMuted(slug)) {
 					for (const q of this.queue) q.to.delete(slug);
 					continue;
 				}
@@ -349,6 +392,21 @@ export class ShipEvents {
 						if (r.ok) {
 							this.lastSentAt = new Date(this.now()).toISOString();
 							this.lastError = null;
+							this.muted.delete(slug);
+							this.told.delete(slug);
+						} else if (r.status === 403) {
+							// Its chat is off (or this ship may not post there): skip it a while,
+							// dropping what waits for it, and say so once.
+							this.lastError = r.message;
+							this.muted.set(slug, this.now() + MUTE_MS);
+							for (const q of this.queue) q.to.delete(slug);
+							if (!this.told.has(slug)) {
+								this.told.add(slug);
+								this.deps.log?.(
+									`ship events: not sending to ${slug} while it refuses them: ${r.message}`
+								);
+							}
+							break;
 						} else {
 							this.lastError = r.message;
 							this.deps.log?.(`ship events: ${slug} refused ${batch.length}: ${r.message}`);
