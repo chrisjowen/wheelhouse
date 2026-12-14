@@ -6,6 +6,16 @@ import { reducedMotion } from '$lib/motion';
  */
 export const theme = $state({ dark: false });
 
+/** The phone's status and navigation bar colours, as app.html's theme-color tags give them. */
+export const BAR = { dark: '#0a1016', light: '#fbfaf6' } as const;
+
+/** Paints the browser's bars (and its own controls) in the chosen theme, whatever the OS says. */
+export function paintBars(dark: boolean) {
+	document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+	for (const m of document.querySelectorAll('meta[name="theme-color"]'))
+		m.setAttribute('content', dark ? BAR.dark : BAR.light);
+}
+
 /** Reads the theme app.html applied; called once the page runs. */
 export function readTheme() {
 	theme.dark = document.documentElement.classList.contains('dark');
@@ -16,6 +26,7 @@ export function toggleTheme(e?: MouseEvent) {
 	const apply = () => {
 		theme.dark = next;
 		document.documentElement.classList.toggle('dark', next);
+		paintBars(next);
 	};
 	// The new theme opens as a circle from the switch.
 	if (!document.startViewTransition || reducedMotion() || !e) apply();
