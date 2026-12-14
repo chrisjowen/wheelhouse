@@ -1,0 +1,8 @@
+{
+	"agentType": "general-purpose",
+	"description": "Research SG/Berlin/Newcastle local sources",
+	"toolUseId": "toolu_01H3HSJW8SgEEXJozvzfKdDE",
+	"spawnDepth": 1,
+	"requestShape": "background",
+	"requestNonInteractive": true
+}

@@ -1,0 +1,8 @@
+{
+	"agentType": "general-purpose",
+	"description": "Research community/music/listings sources",
+	"toolUseId": "toolu_01CA1RG5BiCkY4yTfHM41SDt",
+	"spawnDepth": 1,
+	"requestShape": "background",
+	"requestNonInteractive": true
+}

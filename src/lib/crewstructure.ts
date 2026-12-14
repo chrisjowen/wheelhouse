@@ -475,6 +475,22 @@ export function foldCrew(events: CrewEvent[]): CrewFold {
 export const hasCrew = (f: CrewFold | null | undefined): f is CrewFold =>
 	!!f && f.agents.some((a) => a.id !== 'main');
 
+/**
+ * What the Timeline says when it has no lanes to draw, so a worker that worked
+ * alone is not taken for a fault: that it brought in no helpers (it was read,
+ * and only the worker is there), or why its crew cannot be read. Null when
+ * there are lanes, or nothing is known yet.
+ */
+export function crewNote(report: CrewReport | null, reason: string | null): string | null {
+	if (report) {
+		if (!report.fold.agents.length || hasCrew(report.fold)) return null;
+		return report.live
+			? 'No helpers so far: the worker is working alone.'
+			: 'No helpers: the worker worked alone.';
+	}
+	return reason ? `No crew shown: ${reason}` : null;
+}
+
 /** When the first helper joined: where the crew sits in the Timeline. */
 export function crewAt(f: CrewFold): number | null {
 	const helpers = f.agents.filter((a) => a.id !== 'main');

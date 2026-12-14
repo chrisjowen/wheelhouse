@@ -19,6 +19,7 @@
 		ShieldCheck,
 		Sparkles,
 		User,
+		Users,
 		X
 	} from '@lucide/svelte';
 	import { live } from '$lib/client/live.svelte';
@@ -36,7 +37,7 @@
 		type TimelineItem
 	} from '$lib/tasktimeline';
 	import { PARTY_LABEL, type TalkEntry } from '$lib/buildlog';
-	import { crewAt, hasCrew, type CrewReport } from '$lib/crewstructure';
+	import { crewAt, crewNote, hasCrew, type CrewReport } from '$lib/crewstructure';
 	import type { PassageStep, TaskDetail, TaskSummary } from '$lib/types';
 	import ChangeRequests from '../ChangeRequests.svelte';
 	import LinkedText from '../LinkedText.svelte';
@@ -58,7 +59,8 @@
 	 * the current stage turns and says how long it has been working. Stages
 	 * fold; the filter shows one strand of the story. When the worker brought in
 	 * helpers (`crew`), the stage where the first joined holds the crew's lanes,
-	 * and the filter gains a Crew strand.
+	 * and the filter gains a Crew strand; when it brought in none, or its crew
+	 * cannot be read (`crewReason`), one line says so.
 	 */
 	let {
 		task,
@@ -70,6 +72,7 @@
 		onshot,
 		onpreview,
 		crew = null,
+		crewReason = null,
 		widened = false,
 		onwiden
 	}: {
@@ -83,6 +86,8 @@
 		onpreview: () => void;
 		/** How the worker's crew worked (lib/crewstructure.ts), once read. */
 		crew?: CrewReport | null;
+		/** Why the crew cannot be read, when it cannot. */
+		crewReason?: string | null;
 		/** The panel the Timeline is in is widened, and how to widen it (the home page's task panel). */
 		widened?: boolean;
 		onwiden?: () => void;
@@ -91,6 +96,7 @@
 	const talk = $derived(detail.build.conversation);
 	const crewShown = $derived(hasCrew(crew?.fold) ? crew : null);
 	const crewStart = $derived(crewShown ? crewAt(crewShown.fold) : null);
+	const crewLine = $derived(crewNote(crew, crewReason));
 	const tl = $derived(
 		taskTimeline({
 			steps: task.passage.steps,
@@ -508,6 +514,11 @@
 		{#if !detail.timeline.available}
 			<p class="mb-3 text-sm text-muted-foreground">
 				Its history is not available: {detail.timeline.reason}
+			</p>
+		{/if}
+		{#if crewLine}
+			<p class="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground" data-crew-note>
+				<Users class="size-3.5 shrink-0" aria-hidden="true" />{crewLine}
 			</p>
 		{/if}
 

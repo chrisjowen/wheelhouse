@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CREW_SCHEMA,
 	crewAt,
 	crewGist,
+	crewNote,
 	crewWords,
 	foldCrew,
 	hasCrew,
 	MAX_DEPTH,
 	parseCrewEvent,
-	type CrewEvent
+	type CrewEvent,
+	type CrewReport
 } from './crewstructure';
 
 const T = 1_797_266_300_000;
@@ -126,5 +129,28 @@ describe('foldCrew', () => {
 		const f = foldCrew([ev(0, 'main', 'agent.joined', {})]);
 		expect(hasCrew(f)).toBe(false);
 		expect(hasCrew(foldCrew([]))).toBe(false);
+	});
+
+	it('says plainly when the worker worked alone, or why its crew cannot be read', () => {
+		const report = (events: CrewEvent[], live: boolean): CrewReport => ({
+			schema: CREW_SCHEMA,
+			fold: foldCrew(events),
+			activity: {},
+			live,
+			until: T
+		});
+		const alone = [ev(0, 'main', 'agent.joined', {})];
+		expect(crewNote(report(alone, true), null)).toBe(
+			'No helpers so far: the worker is working alone.'
+		);
+		expect(crewNote(report(alone, false), null)).toBe('No helpers: the worker worked alone.');
+		const crew = [...alone, ev(1, 'helper', 'agent.joined', { parent: 'main' })];
+		expect(crewNote(report(crew, true), null)).toBeNull();
+		// Nothing of the worker's read yet: nothing to say.
+		expect(crewNote(report([], true), null)).toBeNull();
+		expect(crewNote(null, 'this worker runs codex.')).toBe(
+			'No crew shown: this worker runs codex.'
+		);
+		expect(crewNote(null, null)).toBeNull();
 	});
 });
