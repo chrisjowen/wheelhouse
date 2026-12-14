@@ -288,6 +288,35 @@ describe('the host API an element gets', () => {
 		).toEqual({ ok: false, error: 'This page cannot summarise feedback.' });
 	});
 
+	it('saves its own plugin’s settings only on the captain’s click, as text answers', async () => {
+		const settings = vi.fn(async () => ({ ok: true as const }));
+		let clicked = false;
+		const deps = {
+			status: vi.fn(),
+			launch: vi.fn(),
+			feedback: vi.fn(),
+			settings,
+			clicked: () => clicked,
+			token: () => 'tok'
+		};
+		const host = pluginHost(entry(), deps);
+		expect(await host.saveSettings({ notShip: 'tdd, research' })).toEqual({
+			ok: false,
+			error: 'Settings are saved only when the captain clicks to.'
+		});
+		clicked = true;
+		expect(await host.saveSettings({ notShip: 'tdd, research' })).toEqual({ ok: true });
+		expect(await host.saveSettings({ notShip: ['tdd'] } as never)).toEqual({
+			ok: false,
+			error: 'Give notShip as text.'
+		});
+		expect(await host.saveSettings({})).toEqual({ ok: false, error: 'Name a setting to save.' });
+		expect(settings.mock.calls).toEqual([['acme', { notShip: 'tdd, research' }, 'tok']]);
+		expect(
+			await pluginHost(entry(), { ...deps, settings: undefined }).saveSettings({ off: '' })
+		).toEqual({ ok: false, error: 'This page cannot save settings.' });
+	});
+
 	it('posts a list to its own plugin’s summary address, and says why when there are no points', async () => {
 		const { postSummary } = await import('$lib/client/feedback');
 		const calls: [string, RequestInit][] = [];

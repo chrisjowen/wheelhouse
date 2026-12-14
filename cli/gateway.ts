@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -26,16 +27,21 @@ import { defaultConfigDir } from '../src/lib/server/plugins/config';
  * Its settings are the captain's, in gateway.yaml in the Wheelhouse config
  * directory (CONFIG_FILE; `start` writes a commented default the first time):
  * its port, its store (SQLite by default, an existing Postgres whose URL
- * comes from the environment, never the file, or PGlite), and whether passkeys
- * are required (the default) or optional. What it keeps lives
+ * comes from the environment, never the file, or PGlite), whether passkeys
+ * are required (the default) or optional, and how its fleets run: Fleetyard
+ * v1's console, where a fleet's notification rules are, and a capture host for
+ * the fleets' event sources (both on by default). What it keeps lives
  * in one directory (~/.wheelhouse/gateway, or $WHEELHOUSE_GATEWAY_DIR):
- * gateway.pid, gateway.log and the store's data.
+ * gateway.pid, gateway.log, the store's data, and the key it seals event
+ * sources' secrets with (hooks-seal.key).
  */
 
 export const STORES = ['sqlite', 'postgres', 'pglite'] as const;
 export type Store = (typeof STORES)[number];
 export const PASSKEYS = ['required', 'optional'] as const;
 export type Passkeys = (typeof PASSKEYS)[number];
+export const CONSOLES = ['v1', 'classic'] as const;
+export type Console = (typeof CONSOLES)[number];
 
 export const DEFAULT_PORT = 8787;
 export const CONFIG_FILE = 'gateway.yaml';
@@ -48,7 +54,13 @@ export interface GatewaySettings {
 	port: number;
 	store: { kind: Store; urlEnv: string };
 	auth: { passkeys: Passkeys };
+	fleets: { console: Console; events: boolean };
 }
+
+/** The capture host a fleet's event sources post to, beside the gateway's own host. */
+export const HOOKS_HOST = 'hooks.cloud.localhost';
+/** The file in the gateway's directory holding the key it seals event sources' secrets with. */
+export const SEAL_KEY_FILE = 'hooks-seal.key';
 
 /** The gateway.yaml `start` writes the first time: every setting, at its default, with what it does. */
 export const DEFAULT_CONFIG = `# The gateway \`wheelhouse gateway start\` runs on this computer (docs/gateway.md).
@@ -76,6 +88,18 @@ auth:
   #           sign-in session can approve computers and remote access. Passkeys still work when
   #           someone has one, and a machine paired with one still checks every session itself.
   passkeys: required
+
+# How its fleets run.
+fleets:
+  # v1:      Fleetyard v1's console (Account, Fleets and Admin), where a fleet's notification
+  #          rules and event sources are set.
+  # classic: the console as it was, without them.
+  console: v1
+  # on:  a capture host, http://hooks.cloud.localhost:<port>, that a fleet's event sources
+  #      (GitHub, Custom) post their events to. Their secrets are sealed with a key the
+  #      gateway makes once and keeps in its directory (hooks-seal.key).
+  # off: no events come in.
+  events: on
 `;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -105,7 +129,21 @@ export function parseGatewaySettings(text: string): GatewaySettings {
 	const passkeys = auth.passkeys ?? 'required';
 	if (typeof passkeys !== 'string' || !(PASSKEYS as readonly string[]).includes(passkeys))
 		throw new Error(`auth.passkeys must be one of ${PASSKEYS.join(', ')}`);
-	return { port, store: { kind: kind as Store, urlEnv }, auth: { passkeys: passkeys as Passkeys } };
+	const fleets = doc.fleets ?? {};
+	if (!isRecord(fleets)) throw new Error('fleets must be a mapping, with console and events');
+	const consoleMode = fleets.console ?? 'v1';
+	if (typeof consoleMode !== 'string' || !(CONSOLES as readonly string[]).includes(consoleMode))
+		throw new Error(`fleets.console must be one of ${CONSOLES.join(', ')}`);
+	const events = fleets.events ?? true;
+	const on =
+		events === true || events === 'on' ? true : events === false || events === 'off' ? false : null;
+	if (on === null) throw new Error('fleets.events must be on or off');
+	return {
+		port,
+		store: { kind: kind as Store, urlEnv },
+		auth: { passkeys: passkeys as Passkeys },
+		fleets: { console: consoleMode as Console, events: on }
+	};
 }
 
 export const originFor = (port: number) => `http://cloud.localhost:${port}`;
@@ -114,13 +152,16 @@ export const originFor = (port: number) => `http://cloud.localhost:${port}`;
  * The gateway's environment (packages/gateway/src/config.ts) for these settings:
  * self-hosted on loopback, email sign-in with its mail on the outbox page,
  * accounts by invite only, a first admin invite while it has no one, the
- * store, and whether passkeys are required. Undefined values are removed from the environment it inherits, so a
+ * store, whether passkeys are required, its console, and its capture host
+ * with the key `sealKey` that seals sources' secrets (when events are on).
+ * Undefined values are removed from the environment it inherits, so a
  * DATABASE_URL of the captain's own never picks its store.
  */
 export function gatewayEnv(
 	s: GatewaySettings,
 	dir: string,
-	env: NodeJS.ProcessEnv
+	env: NodeJS.ProcessEnv,
+	sealKey?: string
 ): Record<string, string | undefined> {
 	const store: Record<string, string | undefined> =
 		s.store.kind === 'postgres'
@@ -147,8 +188,21 @@ export function gatewayEnv(
 		WHC_SIGNUP: 'invite',
 		WHC_DEV_INVITE: '1',
 		WHC_PASSKEYS: s.auth.passkeys,
+		WHC_CONSOLE: s.fleets.console,
+		WHC_HOOKS_HOST: s.fleets.events && sealKey ? HOOKS_HOST : undefined,
+		WHC_HOOKS_SEAL_KEY: s.fleets.events && sealKey ? sealKey : undefined,
 		...store
 	};
+}
+
+/** The key the gateway seals event sources' secrets with: made once, kept 0600 in its directory. */
+export async function sealKey(dir: string): Promise<string> {
+	const file = path.join(dir, SEAL_KEY_FILE);
+	const kept = (await readFile(file, 'utf8').catch(() => '')).trim();
+	if (kept.length >= 32) return kept;
+	const key = randomBytes(36).toString('base64url');
+	await writeFile(file, `${key}\n`, { mode: 0o600 });
+	return key;
 }
 
 interface PidRecord {
@@ -344,7 +398,8 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 			await mkdir(dir(), { recursive: true, mode: 0o700 });
 			await chmod(dir(), 0o700);
 			const env: NodeJS.ProcessEnv = { ...deps.env };
-			for (const [k, v] of Object.entries(gatewayEnv(settings, dir(), deps.env))) {
+			const seal = settings.fleets.events ? await sealKey(dir()) : undefined;
+			for (const [k, v] of Object.entries(gatewayEnv(settings, dir(), deps.env, seal))) {
 				if (v === undefined) delete env[k];
 				else env[k] = v;
 			}

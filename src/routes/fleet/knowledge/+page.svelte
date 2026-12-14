@@ -1,9 +1,6 @@
 <script lang="ts">
-	import { BookMarked, BookOpen, Laptop, Lock } from '@lucide/svelte';
+	import { BookOpen, Lock } from '@lucide/svelte';
 	import { invalidate } from '$app/navigation';
-	import { page } from '$app/state';
-	import { fleetPanelsOn } from '$lib/fleetpanels';
-	import PanelMap from '$lib/components/wh/fleet/panels/PanelMap.svelte';
 	import { poll } from '$lib/console';
 	import type { FleetFeatureView } from '$lib/fleet';
 	import type { KnowledgeSetupView } from '$lib/knowledge';
@@ -35,8 +32,6 @@
 			portalTeams.find((t) => t.docket === 'ready') ??
 			null
 	);
-	// Fleet panels (experimental): the teams this ship reads, as a map above the setup.
-	const panels = $derived(fleetPanelsOn(page.data));
 
 	// Twice a minute while the page is shown: a team given or taken away, or a crew's search, shows by itself.
 	$effect(() =>
@@ -131,34 +126,6 @@
 
 	<div class="mt-6 grid items-start gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
 		<div class="min-w-0">
-			{#if panels && portalTeams.length}
-				<div class="mb-6">
-					<PanelMap
-						label="The teams’ knowledge this ship reads"
-						chain={[
-							{ label: 'This ship', sub: 'Your crews read it', icon: Laptop },
-							{ label: 'Knowledge', sub: 'Through the gateway', icon: BookMarked }
-						]}
-						branches={portalTeams.slice(0, 5).map((t) => ({
-							label: t.name,
-							sub:
-								setup.team?.slug === t.slug
-									? 'Works for'
-									: t.docket === 'ready'
-										? 'Dev portal'
-										: 'No dev portal yet',
-							tone:
-								setup.team?.slug === t.slug
-									? ('need' as const)
-									: t.docket === 'ready'
-										? ('ok' as const)
-										: ('idle' as const),
-							href: t.docket === 'ready' ? portalHref(t.slug) : undefined
-						}))}
-						testid="portal-teams-map"
-					/>
-				</div>
-			{/if}
 			<div class="mb-3 flex items-baseline justify-between gap-3">
 				<h2 class="text-base font-medium">
 					{setup.team

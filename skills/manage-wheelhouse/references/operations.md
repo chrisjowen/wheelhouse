@@ -14,35 +14,39 @@ Usage: wheelhouse [options] [command]
 A local companion to Firstmate: watch the crew at work from a web UI.
 
 Options:
-  -V, --version        output the version number
-  -h, --help           display help for command
+  -V, --version           output the version number
+  -h, --help              display help for command
 
 Commands:
-  open [options]       Start Wheelhouse, start (or show) the Firstmate session, and open it in the
-                       browser; with no Firstmate yet, open the setup wizard.
-  plugin [options]     Install and manage plugins from GitHub repositories.
-  upgrade [options]    Upgrade Wheelhouse from its update source (the npm package, or a clone from
-                       GitHub) and restart it.
-  remote [options]     Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
-                       until you start it in Fleet → Remote control, or `remote run`).
-  gateway [options]    Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and
-                       fleets, as Fleetyard runs them), with no account anywhere.
-  skills [options]     The agent skills Wheelhouse installs for Firstmate and its crew: what is
-                       installed, what changed, and settling local edits.
-  knowledge [options]  This ship’s access to its teams’ knowledge (Docket) through its fleet: what
-                       Firstmate and its crews may use.
-  status [options]     Show the running Wheelhouse: version, Firstmate, installed agent skills and
-                       updates.
-  doctor [options]     Check the running Wheelhouse for problems, each with what to do about it.
-  restart [options]    Restart the running Wheelhouse (Firstmate and its crew keep running); says
-                       first what a restart would stop.
-  service              A plugin's companion service: whether it is up, and starting it.
-  passage              A project's passage (the steps its tasks walk) and its passage files.
-  preview              Previews the captain sees embedded in Wheelhouse.
-  inbox [options]      List what waits on the captain in Wheelhouse's inbox (read-only: the captain
-                       answers there).
-  fleet                The captain's fleets, as their first mate.
-  help [command]       display help for command
+  open [options]          Start Wheelhouse, start (or show) the Firstmate session, and open it in
+                          the browser; with no Firstmate yet, open the setup wizard.
+  plugin [options]        Install and manage plugins from GitHub repositories.
+  upgrade [options]       Upgrade Wheelhouse from its update source (the npm package, or a clone
+                          from GitHub) and restart it.
+  remote [options]        Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway
+                          (off until you start it in Fleet → Remote control, or `remote run`).
+  gateway [options]       Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and
+                          fleets, as Fleetyard runs them), with no account anywhere.
+  fleet-bridge [options]  The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship
+                          of its own, shares what Infinitary’s first mate does, and brings the
+                          fleet’s feed, people, notifications and reviews to the Infinitary Fleet
+                          panel (docs/infinitary.md).
+  skills [options]        The agent skills Wheelhouse installs for Firstmate and its crew: what is
+                          installed, what changed, and settling local edits.
+  knowledge [options]     This ship’s access to its teams’ knowledge (Docket) through its fleet:
+                          what Firstmate and its crews may use.
+  status [options]        Show the running Wheelhouse: version, Firstmate, installed agent skills
+                          and updates.
+  doctor [options]        Check the running Wheelhouse for problems, each with what to do about it.
+  restart [options]       Restart the running Wheelhouse (Firstmate and its crew keep running); says
+                          first what a restart would stop.
+  service                 A plugin's companion service: whether it is up, and starting it.
+  passage                 A project's passage (the steps its tasks walk) and its passage files.
+  preview                 Previews the captain sees embedded in Wheelhouse.
+  inbox [options]         List what waits on the captain in Wheelhouse's inbox (read-only: the
+                          captain answers there).
+  fleet                   The captain's fleets, as their first mate.
+  help [command]          display help for command
 ```
 
 ### wheelhouse open
@@ -96,8 +100,8 @@ Options:
                             $WHEELHOUSE_PREVIEW_URL, else /_p/{port} with the preview proxy on, else
                             Gitpod's or Codespaces' own, detected)
   --no-browser              do not open the browser
-  --enable <features>       turn features on for this launch: soundings, allHands, fleetPanels
-                            (Soundings is on unless switched off)
+  --enable <features>       turn features on for this launch: soundings (Soundings is on unless
+                            switched off)
   --gateway <url>           register this Wheelhouse with a Gateway (default: the saved profile,
                             else https://fleetyard.io; requires Fleet enabled)
   --harness <name>          Firstmate tool: claude, codex, opencode, pi, grok (default: environment,
@@ -525,6 +529,191 @@ The end of the gateway's log.
 Options:
   -n, --lines <n>  how many lines (default: 50)
   -h, --help       display help for command
+```
+
+### wheelhouse fleet-bridge
+
+```text
+Usage: wheelhouse fleet-bridge [options] [command]
+
+The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship of its own, shares what
+Infinitary’s first mate does, and brings the fleet’s feed, people, notifications and reviews to the
+Infinitary Fleet panel (docs/infinitary.md).
+
+Options:
+  --dir <dir>            the bridge's directory (default: $WHEELHOUSE_FLEET_BRIDGE_DIR, else
+                         ~/.wheelhouse/fleet-bridge)
+  -h, --help             display help for command
+
+Commands:
+  start                  Start the bridge in the background, from your own terminal, and wait until
+                         it answers.
+  run                    Run the bridge in the foreground until Ctrl-C.
+  stop                   Stop the bridge that start ran.
+  status                 Where the bridge stands: its pairing, its fleet, Infinitary, and any
+                         problem.
+  pair [options]         Pair the bridge with a gateway as a ship of its own: Fleetyard by default,
+                         or --gateway <address>, or at once with a one-time --key whpk_…
+  fleets                 The fleets you are in, and whether the bridge is in each.
+  use [options] [fleet]  Pick the fleet, and what goes each way.
+  infinitary [options]   Where Infinitary’s command is, when the bridge does not find it, and its
+                         data folder for a copy that is not the release’s own.
+  sync                   Read the fleet again now.
+  unpair                 Forget the pairing here, and ask the gateway to forget the bridge too.
+  mcp                    The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet
+                         bridge" connection.
+  panel [options]        Where the Infinitary Fleet panel’s folder is, to add it in Infinitary;
+                         --copy puts a copy somewhere.
+  help [command]         display help for command
+```
+
+### wheelhouse fleet-bridge start
+
+```text
+Usage: wheelhouse fleet-bridge start [options]
+
+Start the bridge in the background, from your own terminal, and wait until it answers.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge run
+
+```text
+Usage: wheelhouse fleet-bridge run [options]
+
+Run the bridge in the foreground until Ctrl-C.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge stop
+
+```text
+Usage: wheelhouse fleet-bridge stop [options]
+
+Stop the bridge that start ran.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge status
+
+```text
+Usage: wheelhouse fleet-bridge status [options]
+
+Where the bridge stands: its pairing, its fleet, Infinitary, and any problem.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge pair
+
+```text
+Usage: wheelhouse fleet-bridge pair [options]
+
+Pair the bridge with a gateway as a ship of its own: Fleetyard by default, or --gateway <address>,
+or at once with a one-time --key whpk_…
+
+Options:
+  --gateway <address>  the gateway: fleetyard, or your team’s https address
+  --key <whpk>         a one-time pairing key made on the gateway’s /pair page
+  -h, --help           display help for command
+```
+
+### wheelhouse fleet-bridge fleets
+
+```text
+Usage: wheelhouse fleet-bridge fleets [options]
+
+The fleets you are in, and whether the bridge is in each.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge use
+
+```text
+Usage: wheelhouse fleet-bridge use [options] [fleet]
+
+Pick the fleet, and what goes each way.
+
+Arguments:
+  fleet            the fleet, by its slug
+
+Options:
+  --invite <link>  join a fleet with an invite link
+  --share          share what Infinitary’s first mate does, as ship events (the default)
+  --no-share       share nothing
+  --inbound        bring fleet notifications to Infinitary (the default)
+  --no-inbound     bring none
+  --auto-hand      hand each new notification that asks something to the first mate
+  --no-auto-hand   hand one only when you click (the default)
+  -h, --help       display help for command
+```
+
+### wheelhouse fleet-bridge infinitary
+
+```text
+Usage: wheelhouse fleet-bridge infinitary [options]
+
+Where Infinitary’s command is, when the bridge does not find it, and its data folder for a copy that
+is not the release’s own.
+
+Options:
+  --axi <path>  the infinitary-axi command ("" to look for it again)
+  --data <dir>  Infinitary’s data folder ("" for the release’s own)
+  -h, --help    display help for command
+```
+
+### wheelhouse fleet-bridge sync
+
+```text
+Usage: wheelhouse fleet-bridge sync [options]
+
+Read the fleet again now.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge unpair
+
+```text
+Usage: wheelhouse fleet-bridge unpair [options]
+
+Forget the pairing here, and ask the gateway to forget the bridge too.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge mcp
+
+```text
+Usage: wheelhouse fleet-bridge mcp [options]
+
+The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet bridge" connection.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse fleet-bridge panel
+
+```text
+Usage: wheelhouse fleet-bridge panel [options]
+
+Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere.
+
+Options:
+  --copy <dir>  copy the panel folder here
+  -h, --help    display help for command
 ```
 
 ### wheelhouse skills
@@ -1310,6 +1499,7 @@ Options:
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |
+| `/api/tasks/[id]/crew-structure` | GET | read |
 | `/api/tasks/[id]/diff` | GET | read |
 | `/api/tasks/[id]/livereview` | POST | page only |
 | `/api/tasks/[id]/output` | GET | read |

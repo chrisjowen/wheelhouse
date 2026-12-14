@@ -287,7 +287,7 @@ describe('the device socket', () => {
 	it('hears its fleets’ comms once the gateway takes the feature, and keeps them in each fleet’s log', async () => {
 		gw.comms = true;
 		const sock = await connected({ comms: {} });
-		expect(gw.connects[0].features).toEqual(['fleet', 'comms']);
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify']);
 		const since = (n: number) => sock.controls.filter((m) => m.t === 'comms.since')[n];
 		sock.send({
 			t: 'comms.fleets',
@@ -356,9 +356,22 @@ describe('the device socket', () => {
 		expect((await lines()).at(-1)).toEqual({ t: 'status', state: 'retry' });
 	});
 
+	it('notes whether the gateway takes fleet notifications', async () => {
+		gw.comms = true;
+		gw.notify = true;
+		await connected({ comms: {} });
+		await until(async () => (await settings.readStatus())?.notifies === true);
+	});
+
+	it('notes a gateway with comms but without fleet notifications', async () => {
+		gw.comms = true;
+		await connected({ comms: {} });
+		await until(async () => (await settings.readStatus())?.notifies === false);
+	});
+
 	it('never asks for comms from a gateway that did not take the feature', async () => {
 		const sock = await connected({ comms: {} });
-		expect(gw.connects[0].features).toEqual(['fleet', 'comms']);
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify']);
 		sock.send({ t: 'comms.fleets', v: 1, fleets: [{ slug: 'larkspur' }] });
 		sock.ping();
 		await until(() => sock.pongs === 1);

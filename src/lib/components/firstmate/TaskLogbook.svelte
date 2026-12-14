@@ -12,6 +12,8 @@
 	 */
 	import { Check, Compass, ExternalLink, LoaderCircle, MonitorPlay } from '@lucide/svelte';
 	import { live } from '$lib/client/live.svelte';
+	import { crewReads } from '$lib/client/crewstructure.svelte';
+	import { crewModel, hasCrew } from '$lib/crewstructure';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { pullRequests } from '$lib/client/pullrequests';
 	import { nowLine } from '$lib/card';
@@ -67,6 +69,12 @@
 	const pr = $derived(detail?.evidence.pr.available ? detail.evidence.pr.value : null);
 	const checks = $derived(showsChecks(task) ? task.pipeline : null);
 	const eta = $derived(task.eta && !task.eta.openEnded ? etaLine(task.eta) : null);
+	// The helpers the worker brought in, when it did: one line, and the way to their lanes.
+	$effect(() => crewReads.watch(task.id));
+	const crew = $derived.by(() => {
+		const r = crewReads.reports[task.id];
+		return hasCrew(r?.fold) ? r!.fold : null;
+	});
 	/** What waits on someone, as the overview says it; a decision of the captain's is answered in the chat. */
 	const waits = $derived.by(() => {
 		const a = task.attention;
@@ -279,6 +287,16 @@
 							/>{/if}<span class="truncate {running && task.busy ? 'wh-shimmer' : ''}"
 							>{checksLine(checks, live.now)}</span
 						></button
+					>
+				</dd>
+			{/if}
+			{#if crew}
+				<dt class="text-muted-foreground">Crew</dt>
+				<dd class="min-w-0 truncate" data-overview-crew>
+					{`${crew.stats.agents} agents${crew.stats.working ? `, ${crew.stats.working} working` : ''}${crewModel(crew.crew) ? ` · ${crewModel(crew.crew)}` : ''} · `}<button
+						type="button"
+						class="cursor-pointer text-sea hover:underline"
+						onclick={() => onTab('timeline')}>see the lanes</button
 					>
 				</dd>
 			{/if}

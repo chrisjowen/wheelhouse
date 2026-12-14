@@ -91,6 +91,8 @@ import { resolveSessionBackend } from './sessions/choice';
 import { refuseUpgrade, TerminalServer, isTerminalUrl } from './sessions/terminal';
 import { CrewService } from './crew/service';
 import { spawnGeneration, WorkerFeeds } from './crew/feeds';
+import { CrewStructureReader } from './crewstructure/reader';
+import { taskCrew } from './crewstructure/task';
 import { DiscussionStore, discussionsFileFor } from './crew/store';
 import { ChatFeed, homeTranscripts, projectsDir } from './sessions/transcript';
 import { archiveDirFor, ChatArchive } from './chatarchive/archive';
@@ -207,6 +209,8 @@ export type Runtime =
 			crew: CrewService;
 			/** Each discussion's worker conversation, followed like the chat. */
 			workerFeeds: WorkerFeeds;
+			/** How each task's crew worked inside it (its Claude Code helpers), for the Timeline's crew lanes. */
+			crewStructure: CrewStructureReader;
 			/** Every chat record of every Firstmate session; null when the state directory is inside the home. */
 			archive: ChatArchive | null;
 			archiveSync: ArchiveSync | null;
@@ -409,6 +413,8 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 				const d = await evidence.diff(wt.path);
 				return d.available ? d.value.files.map((f) => f.path) : null;
 			},
+			// Read when a provider asks, after crewStructure below exists.
+			crewStructure: (id) => taskCrew(collector, crewStructure, id),
 			config: () => pluginsFile.current(),
 			configFile: pluginsFile.file,
 			loopbackAddresses: () => seen.list(),
@@ -455,20 +461,13 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 			? collector.getFleet().tasks
 			: null
 	);
-	// This ship's work told to its fleets (cloud/ship-events.ts): only while this Mac is
-	// connected and Fleet is on, and only what the captain shares.
-	watchShipEvents(collector, env, async () => {
+	// This ship's work told to its fleet (cloud/ship-events.ts): only while this Mac is
+	// connected and Fleet is on, only to the captain's current fleet while its Fleet chat
+	// is on, and only what the captain shares.
+	watchShipEvents(collector, env, async (wanted) => {
 		if (!(await plugins.capable(FLEET_PLUGIN, 'cloud'))) return { ok: false, why: 'Fleet is off.' };
-		if (!(await cloudSettings(env).read()).settings.device)
-			return { ok: false, why: 'This Mac is not connected to a gateway.' };
-		const fleets = await currentFleets();
-		if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
-		return {
-			ok: true,
-			fleets: fleets.list.fleets
-				.filter((f) => f.kind === 'company' && f.thisShip)
-				.map((f) => f.slug)
-		};
+		const got = await fleetToTell(env, wanted);
+		return got.ok ? { ok: true, fleets: got.fleets.map((f) => f.slug) } : got;
 	});
 	const services = serviceStateOk
 		? new ServiceManager({ logDir: path.join(serviceState, 'services'), env })
@@ -534,6 +533,10 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		homeDir: install.homeDir,
 		projectsDir: env.WHEELHOUSE_NO_USAGE === '1' ? null : projectsDir(env),
 		busy: (id) => !!collector.getFleet().tasks.find((t) => t.id === id)?.busy
+	});
+	const crewStructure = new CrewStructureReader({
+		homeDir: install.homeDir,
+		projectsDir: env.WHEELHOUSE_NO_USAGE === '1' ? null : projectsDir(env)
 	});
 	archiveSync?.start();
 	chat.keepArchiving();
@@ -641,6 +644,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		chat,
 		crew,
 		workerFeeds,
+		crewStructure,
 		archive,
 		archiveSync,
 		reactions: await openReactions(install, env),
@@ -749,6 +753,29 @@ function watchFleetReviews(tasks: () => Promise<TaskSummary[] | null>): void {
 }
 
 const SHIP_EVENTS = Symbol.for('wheelhouse.ship-events');
+/**
+ * The fleet this ship's events and Fleet alerts go to: the captain's current one (`wanted`,
+ * the slug they last picked), when this Mac is in it, none otherwise, or why nothing goes
+ * out (not connected, or that fleet's Fleet chat is off).
+ */
+async function fleetToTell(
+	env: NodeJS.ProcessEnv,
+	wanted: string | null
+): Promise<{ ok: true; fleets: { slug: string; name: string }[] } | { ok: false; why: string }> {
+	if (!(await cloudSettings(env).read()).settings.device)
+		return { ok: false, why: 'This Mac is not connected to a gateway.' };
+	const fleets = await currentFleets(wanted);
+	if (!fleets.list) return { ok: false, why: fleets.error ?? 'Your fleets could not be read.' };
+	const f = fleets.current;
+	if (!f || f.kind !== 'company' || !f.thisShip) return { ok: true, fleets: [] };
+	// The fleet document says whether its chat is on, for the fleet this Mac is connected to.
+	const doc = (await localFleet().read())?.document ?? null;
+	const chat =
+		doc && (doc.org.slug === f.slug || doc.org.id === f.id) ? doc.features.fleet_chat : null;
+	if (chat && !chat.on) return { ok: false, why: `Fleet chat is off for ${f.name}.` };
+	return { ok: true, fleets: [{ slug: f.slug, name: f.name }] };
+}
+
 const gse = globalThis as unknown as Record<
 	symbol,
 	{ events: ShipEvents; unsubscribe: () => void } | undefined
@@ -758,7 +785,7 @@ const gse = globalThis as unknown as Record<
 function watchShipEvents(
 	collector: Collector,
 	env: NodeJS.ProcessEnv,
-	ready: () => Promise<Readiness>
+	ready: (current: string | null) => Promise<Readiness>
 ): void {
 	gse[SHIP_EVENTS]?.unsubscribe();
 	gse[SHIP_EVENTS]?.events.stop();
@@ -836,7 +863,7 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 	gn[NOTIFY]?.notify.stop();
 	const hub = previewFile ? new PreviewHub(path.resolve(previewFile)) : null;
 	const fleets = localCloudFleets(env);
-	const companyFleets = async (sending: boolean) => {
+	const companyFleets = async () => {
 		if (hub) return hub.fleets();
 		const got = await currentFleets();
 		if (!got.paired)
@@ -846,13 +873,13 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 		return {
 			ok: true as const,
 			fleets: got.list.fleets
-				.filter((f) => f.kind === 'company' && (!sending || f.thisShip))
+				.filter((f) => f.kind === 'company')
 				.map((f) => ({ slug: f.slug, name: f.name }))
 		};
 	};
 	const notify = new FleetNotify(path.join(dir, 'notifications.json'), {
 		call: hub ? hub.call : (method, p, body) => fleets.ask(method, p, body),
-		fleets: () => companyFleets(false),
+		fleets: companyFleets,
 		asks: () => rules.asks(),
 		ring: (n) =>
 			void getRuntime().then((r) => {
@@ -862,9 +889,12 @@ export function localNotify(env: NodeJS.ProcessEnv = process.env): {
 	});
 	const rules: NotifyRules = new NotifyRules(path.join(dir, 'notify-rules.json'), {
 		send: (fleet, out) => notify.send(fleet, out),
+		// Only to the current fleet, as ship events go, and only through a gateway that takes them.
 		fleets: async () => {
-			const got = await companyFleets(true);
-			return got.ok ? got.fleets.map((f) => f.slug) : [];
+			if (hub) return hub.fleets();
+			if ((await cloudSettings(env).readStatus())?.notifies === false)
+				return { ok: false, why: 'This gateway doesn’t take fleet notifications yet.' };
+			return fleetToTell(env, (await gse[SHIP_EVENTS]?.events.fleet()) ?? null);
 		},
 		changed: () => void notify.changed().catch(() => {})
 	});
@@ -1412,12 +1442,11 @@ export async function currentFleets(wanted: string | null = null): Promise<Fleet
 	if (!list)
 		return { ...paired, error: 'Fleetyard’s answer is not one this Wheelhouse understands.' };
 	const doc = (await localFleet().read())?.document ?? null;
-	return {
-		paired: true,
-		list,
-		error: null,
-		current: chooseFleet(list.fleets, wanted, doc?.org.slug)
-	};
+	const current = chooseFleet(list.fleets, wanted, doc?.org.slug);
+	// The fleet the captain picked is the one this ship's events go to (cloud/ship-events.ts).
+	if (wanted && current?.slug === wanted)
+		void gse[SHIP_EVENTS]?.events.lookAt(wanted).catch(() => {});
+	return { paired: true, list, error: null, current };
 }
 
 /** Forget the fleets kept, after the captain changed them, so the next look asks again. */
@@ -1454,6 +1483,8 @@ export async function changePluginConfig(
 			error: 'Wheelhouse could not save that to its plugins file, so nothing changed.'
 		};
 	}
+	// Its providers read afresh with the new choice or settings, rather than after their ttl.
+	r.plugins.forget(id);
 	// Turning the review surface's plugin off (or on again) changes what the skill says.
 	await r.skill.sync();
 	return { ok: true, view: (await r.plugins.page(id))! };

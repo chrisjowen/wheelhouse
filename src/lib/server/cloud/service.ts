@@ -371,6 +371,7 @@ export class CloudService {
 						...this.status!,
 						state,
 						reason,
+						notifies: connector.notifies ?? this.status!.notifies ?? null,
 						since: state === 'online' ? at : null,
 						lastSeen: state === 'online' ? at : this.status!.lastSeen
 					});

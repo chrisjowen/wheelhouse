@@ -33,14 +33,19 @@ store:
   # urlEnv: DATABASE_URL
 auth:
   passkeys: required # required or optional
+fleets:
+  console: v1 # v1 or classic
+  events: on # on or off
 ```
 
-| Setting         | Default        | What it does                                                                                                     |
-| --------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `port`          | `8787`         | The port it listens on, on 127.0.0.1 only.                                                                       |
-| `store.kind`    | `sqlite`       | Where it keeps accounts, passkeys, pairings and fleets (below).                                                  |
-| `store.urlEnv`  | `DATABASE_URL` | For `postgres`: the environment variable holding the connection URL. The URL itself is never read from the file. |
-| `auth.passkeys` | `required`     | Whether what you do to a machine needs a passkey, or a recent sign-in does (below).                              |
+| Setting          | Default        | What it does                                                                                                        |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `port`           | `8787`         | The port it listens on, on 127.0.0.1 only.                                                                          |
+| `store.kind`     | `sqlite`       | Where it keeps accounts, passkeys, pairings and fleets (below).                                                     |
+| `store.urlEnv`   | `DATABASE_URL` | For `postgres`: the environment variable holding the connection URL. The URL itself is never read from the file.    |
+| `auth.passkeys`  | `required`     | Whether what you do to a machine needs a passkey, or a recent sign-in does (below).                                 |
+| `fleets.console` | `v1`           | `v1` is Fleetyard v1's console, where a fleet's notification rules and event sources are; `classic` the one before. |
+| `fleets.events`  | `on`           | A capture host for the fleets' event sources (below); `off` takes no events.                                        |
 
 ### Stores
 
@@ -56,17 +61,22 @@ With `auth.passkeys: optional`, signing in within the last 15 minutes, with an e
 
 This is weaker: anyone with a stolen sign-in session can approve computers and open remote access too. The gateway says so in its log when it starts, and on **Account** and **Admin**. A hosted machine and a second mate's launch still need a passkey, because the machine checks its owner's passkey itself. Fleetyard keeps passkeys required.
 
+### Fleet events and notifications
+
+With `fleets.events: on`, the gateway takes events at `http://hooks.cloud.localhost:<port>`, its capture host: a fleet's sources (GitHub, or a Custom signed source) post there, and the fleet's notification rules (**Fleets → the fleet → Settings → Notification rules**, on the `v1` console) turn them into notifications for its people. Each source's secret is sealed with a key the gateway makes the first time and keeps in its directory (`hooks-seal.key`). A fleet takes ships' own events only once an owner ticks **Ships in this fleet may send events** in its **Events → Limits**.
+
 ## Where things are
 
 Everything the gateway keeps is in `~/.wheelhouse/gateway` (or `$WHEELHOUSE_GATEWAY_DIR`), readable only by you:
 
-| File          | What it is                                                             |
-| ------------- | ---------------------------------------------------------------------- |
-| `gateway.pid` | The process `start` ran, so `status` and `stop` find it (and only it). |
-| `gateway.log` | What it printed.                                                       |
-| `data/`       | The store, for `sqlite` and `pglite`.                                  |
+| File             | What it is                                                                   |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `gateway.pid`    | The process `start` ran, so `status` and `stop` find it (and only it).       |
+| `gateway.log`    | What it printed.                                                             |
+| `data/`          | The store, for `sqlite` and `pglite`.                                        |
+| `hooks-seal.key` | The key event sources' secrets are sealed with, while `fleets.events` is on. |
 
-`start` gives the gateway its settings through its environment: self-hosted, listening on 127.0.0.1, email sign-in with mail kept on the outbox page, sign-up by invite, and the store and passkeys setting (`WHC_PASSKEYS`) from `gateway.yaml`. A `DATABASE_URL` in your own environment is not passed on unless `store.urlEnv` names it.
+`start` gives the gateway its settings through its environment: self-hosted, listening on 127.0.0.1, email sign-in with mail kept on the outbox page, sign-up by invite, and the store, passkeys (`WHC_PASSKEYS`), console (`WHC_CONSOLE`) and capture host (`WHC_HOOKS_HOST`, `WHC_HOOKS_SEAL_KEY`) settings from `gateway.yaml`. A `DATABASE_URL` in your own environment is not passed on unless `store.urlEnv` names it.
 
 ## Licence
 

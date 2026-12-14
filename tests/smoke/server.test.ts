@@ -519,6 +519,14 @@ describe('wheelhouse open', () => {
 				source: 'builtin',
 				enabledByDefault: false
 			}),
+			// Skills: one switch for the whole of Wheelhouse, off by default.
+			expect.objectContaining({
+				id: 'skills',
+				state: 'loaded',
+				source: 'builtin',
+				enabledByDefault: false,
+				perProject: false
+			}),
 			expect.objectContaining({ id: 'vault', state: 'loaded', source: 'builtin' }),
 			expect.objectContaining({
 				id: 'host-route-demo',

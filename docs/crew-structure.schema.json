@@ -1,0 +1,128 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://github.com/chrisjowen/wheelhouse/blob/dev/docs/crew-structure.schema.json",
+	"title": "wheelhouse-crew-structure.v1",
+	"description": "One line of a task's crew-structure event stream: how its crew worked inside the task. See docs/crew-structure.md.",
+	"type": "object",
+	"required": ["v", "id", "at", "task", "agent", "kind", "source"],
+	"properties": {
+		"v": { "const": 1 },
+		"id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+		"at": { "type": "number", "exclusiveMinimum": 0, "description": "Epoch milliseconds." },
+		"task": { "type": "string", "maxLength": 128 },
+		"agent": { "$ref": "#/$defs/agent" },
+		"kind": {
+			"enum": [
+				"agent.joined",
+				"agent.role",
+				"step.started",
+				"step.finished",
+				"message",
+				"skill.used",
+				"agent.left"
+			]
+		},
+		"source": {
+			"type": "object",
+			"required": ["type", "name"],
+			"properties": {
+				"type": { "enum": ["plugin", "adapter"] },
+				"name": { "type": "string", "maxLength": 64 },
+				"version": { "type": "string", "maxLength": 32 }
+			}
+		},
+		"crew": { "type": "string", "maxLength": 32 }
+	},
+	"allOf": [
+		{
+			"if": { "properties": { "kind": { "const": "agent.joined" } } },
+			"then": {
+				"properties": {
+					"parent": { "$ref": "#/$defs/agent" },
+					"name": { "$ref": "#/$defs/name" },
+					"type": { "type": "string", "maxLength": 64 },
+					"harness": { "type": "string", "maxLength": 32 },
+					"model": { "type": "string", "maxLength": 64 }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "agent.role" } } },
+			"then": {
+				"required": ["role"],
+				"properties": {
+					"role": { "type": "string", "maxLength": 64 },
+					"responsibility": { "$ref": "#/$defs/summary" },
+					"owns": { "$ref": "#/$defs/list" },
+					"skills": { "$ref": "#/$defs/list" }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "step.started" } } },
+			"then": {
+				"required": ["step"],
+				"properties": {
+					"step": { "$ref": "#/$defs/step" },
+					"title": { "$ref": "#/$defs/name" }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "step.finished" } } },
+			"then": {
+				"required": ["step", "outcome"],
+				"properties": {
+					"step": { "$ref": "#/$defs/step" },
+					"outcome": { "enum": ["ok", "failed", "skipped"] },
+					"summary": { "$ref": "#/$defs/summary" }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "message" } } },
+			"then": {
+				"required": ["to", "intent"],
+				"properties": {
+					"to": { "$ref": "#/$defs/agent" },
+					"intent": { "enum": ["ask", "tell", "handoff", "result"] },
+					"summary": { "$ref": "#/$defs/summary" },
+					"step": { "$ref": "#/$defs/step" },
+					"artifacts": { "$ref": "#/$defs/list" }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "skill.used" } } },
+			"then": {
+				"required": ["skill"],
+				"properties": {
+					"skill": { "$ref": "#/$defs/name" },
+					"step": { "$ref": "#/$defs/step" },
+					"via": { "enum": ["invoked", "read"] }
+				}
+			}
+		},
+		{
+			"if": { "properties": { "kind": { "const": "agent.left" } } },
+			"then": {
+				"required": ["outcome"],
+				"properties": {
+					"outcome": { "enum": ["done", "failed", "stopped", "unknown"] },
+					"summary": { "$ref": "#/$defs/summary" }
+				}
+			}
+		}
+	],
+	"$defs": {
+		"agent": { "type": "string", "pattern": "^[\\w.:@*-]{1,64}$" },
+		"step": { "type": "string", "maxLength": 64 },
+		"name": { "type": "string", "maxLength": 120 },
+		"summary": {
+			"type": "string",
+			"maxLength": 200,
+			"description": "Short plain text: never a prompt, tool output or a message body."
+		},
+		"list": { "type": "array", "items": { "type": "string", "maxLength": 240 }, "maxItems": 20 }
+	}
+}

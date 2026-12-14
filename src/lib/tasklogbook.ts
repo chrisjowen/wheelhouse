@@ -117,6 +117,8 @@ export function logLine(i: TimelineItem): LogLine {
 			};
 		case 'validation':
 			return { at: i.at, text: i.run.text, open: 'timeline' };
+		case 'crew':
+			return { at: i.at, text: 'The worker brought in helpers', open: 'timeline' };
 	}
 }
 
