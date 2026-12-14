@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logLine, stageLines } from './tasklogbook';
+import { logLine, panelTabs, PASSAGE_TAB, stageLines } from './tasklogbook';
 import type { TimelineItem } from './tasktimeline';
 
 const status = (at: string, text: string): TimelineItem => ({
@@ -46,5 +46,34 @@ describe('the logbook beside a focused task', () => {
 		expect(earlier).toBe(2);
 		expect(lines.map((l) => l.text)).toEqual(['Step 3', 'Step 4', 'Step 5', 'Step 6']);
 		expect(stageLines(items.slice(0, 2), 4).earlier).toBe(0);
+	});
+});
+
+describe("the focused task's panel", () => {
+	it('puts the Logbook first, then what the work shows, then the rest in their order', () => {
+		const views = [
+			{ id: 'overview', label: 'Overview' },
+			{ id: 'timeline', label: 'Timeline' },
+			{ id: 'chat', label: 'Crew' },
+			{ id: 'preview', label: 'Live preview' },
+			{ id: 'changes', label: 'Changes', count: 11 },
+			{ id: 'docs', label: 'Docs' },
+			{ id: 'screenshots', label: 'Screenshots', count: 3 },
+			{ id: 'plugin:a', label: 'A' },
+			{ id: 'plugin:b', label: 'B' }
+		];
+		expect(panelTabs(views).map((t) => t.id)).toEqual([
+			PASSAGE_TAB,
+			'preview',
+			'changes',
+			'chat',
+			'docs',
+			'screenshots',
+			'timeline',
+			'overview',
+			'plugin:a',
+			'plugin:b'
+		]);
+		expect(panelTabs(views)[2].count).toBe(11);
 	});
 });

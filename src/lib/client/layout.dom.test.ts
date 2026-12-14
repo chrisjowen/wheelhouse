@@ -3,6 +3,7 @@ import {
 	FOCUS_RAIL_KEY,
 	homeLayout,
 	LOGBOOK_FOLDED_KEY,
+	PANEL_WIDENED_KEY,
 	parseFocusRail,
 	parseRailSide,
 	RAIL_SIDE_KEY
@@ -52,5 +53,15 @@ describe('the task rail and logbook while a task is focused', () => {
 		homeLayout.load();
 		expect(homeLayout.focusRail).toBe('full');
 		expect(homeLayout.logbookFolded).toBe(true);
+	});
+
+	it('remembers a widened panel in this browser', () => {
+		homeLayout.load();
+		expect(homeLayout.panelWidened).toBe(false);
+		homeLayout.widenPanel(true);
+		expect(localStorage.getItem(PANEL_WIDENED_KEY)).toBe('1');
+		homeLayout.panelWidened = false;
+		homeLayout.load();
+		expect(homeLayout.panelWidened).toBe(true);
 	});
 });
