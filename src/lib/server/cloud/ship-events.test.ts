@@ -133,18 +133,30 @@ const event = (
 	task: { id: 't', title: 'T' }
 });
 
-async function sender(o: { ready?: Readiness; answers?: FleetsResult<unknown>[] } = {}) {
+async function sender(
+	o: {
+		ready?: Readiness | ((current: string | null) => Readiness);
+		answers?: FleetsResult<unknown>[];
+		now?: () => number;
+	} = {}
+) {
 	const dir = await mkdtemp(path.join(tmpdir(), 'ship-events-'));
 	const sent: { slug: string; ids: string[] }[] = [];
+	const logged: string[] = [];
 	const answers = [...(o.answers ?? [])];
 	const events = new ShipEvents(path.join(dir, 'ship-events.json'), {
-		ready: async () => o.ready ?? { ok: true, fleets: ['larkspur'] },
+		ready: async (current) =>
+			typeof o.ready === 'function'
+				? o.ready(current)
+				: (o.ready ?? { ok: true, fleets: ['larkspur'] }),
 		send: async (slug, list) => {
 			sent.push({ slug, ids: list.map((e) => e.id) });
 			return answers.shift() ?? { ok: true, value: { accepted: list.length } };
-		}
+		},
+		log: (m) => logged.push(m),
+		now: o.now
 	});
-	return { events, sent };
+	return { events, sent, logged };
 }
 
 const down: FleetsResult<unknown> = {
@@ -230,5 +242,81 @@ describe('ShipEvents', () => {
 		await events.flush();
 		events.stop();
 		expect(events.queued).toBe(0);
+	});
+
+	it('asks for the fleet the captain last picked, and remembers it across restarts', async () => {
+		const asked: (string | null)[] = [];
+		const { events, sent } = await sender({
+			ready: (current) => {
+				asked.push(current);
+				return { ok: true, fleets: current ? [current] : [] };
+			}
+		});
+		await events.take([event(1)]);
+		expect(events.queued).toBe(0);
+		await events.lookAt('larkspur');
+		await events.take([event(2)]);
+		await events.flush();
+		events.stop();
+		expect(sent).toEqual([{ slug: 'larkspur', ids: ['wh_event_2'] }]);
+		expect(asked[0]).toBeNull();
+		expect(asked.at(-1)).toBe('larkspur');
+
+		const again = new ShipEvents(events.file, {
+			ready: async (current) => ({ ok: true, fleets: current ? [current] : [] }),
+			send: async () => down
+		});
+		await again.take([event(3)]);
+		again.stop();
+		expect(again.queued).toBe(1);
+		// Saving the switches keeps the fleet.
+		await again.save({ on: true });
+		const third = new ShipEvents(events.file, {
+			ready: async (current) => ({ ok: false, why: String(current) }),
+			send: async () => down
+		});
+		expect((await third.view()).why).toBe('larkspur');
+	});
+
+	it('skips a fleet whose chat is off, says so once, and tries it again a while later', async () => {
+		let clock = 1_000_000;
+		const off: FleetsResult<unknown> = {
+			ok: false,
+			status: 403,
+			code: 'not_entitled',
+			message: 'Fleet chat is off for Test.',
+			manage: null
+		};
+		const { events, sent, logged } = await sender({ answers: [off, off], now: () => clock });
+		await events.take([event(1)]);
+		await events.flush();
+		events.stop();
+		expect(events.queued).toBe(0);
+		// Skipped now: nothing is queued, sent or logged.
+		for (let i = 2; i < 6; i++) {
+			await events.take([event(i)]);
+			await events.flush();
+			events.stop();
+		}
+		expect(sent).toHaveLength(1);
+		expect(logged).toEqual([
+			'ship events: not sending to larkspur while it refuses them: Fleet chat is off for Test.'
+		]);
+		// A while later, one quiet try: still off, still no second line.
+		clock += 11 * 60_000;
+		await events.take([event(7)]);
+		await events.flush();
+		events.stop();
+		expect(sent).toHaveLength(2);
+		expect(logged).toHaveLength(1);
+		// Switched on again: the next try after the wait goes through, and stays on.
+		clock += 11 * 60_000;
+		await events.take([event(8)]);
+		await events.flush();
+		await events.take([event(9)]);
+		await events.flush();
+		events.stop();
+		expect(sent.slice(2).flatMap((s) => s.ids)).toEqual(['wh_event_8', 'wh_event_9']);
+		expect(logged).toHaveLength(1);
 	});
 });
