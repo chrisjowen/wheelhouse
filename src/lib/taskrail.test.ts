@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { optionsFor, type InboxCard } from '$lib/inbox';
+import { deckOf } from '$lib/ondeck';
+import type { PassageStep, TaskSummary } from '$lib/types';
+import { prGreen, question, taskSummary } from '../../tests/helpers/task-summary';
+import { railOrder, segments, taskRail } from './taskrail';
+
+const NOW = Date.parse('2026-10-27T10:00:00Z');
+const minsAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
+
+const card = (o: Partial<InboxCard>): InboxCard => ({
+	id: 'x:captain-hold',
+	taskId: 'x',
+	taskTitle: 'x',
+	projectId: 'lumen',
+	kind: 'hold',
+	key: 'captain-hold',
+	question: 'Which onboarding should ship?',
+	title: 'Which onboarding should ship?',
+	origin: null,
+	following: null,
+	askedAt: minsAgo(12),
+	owner: 'captain',
+	evidence: {
+		text: null,
+		report: null,
+		findings: [],
+		file: null,
+		pr: null,
+		preview: null,
+		previewTask: null,
+		board: null,
+		checks: null,
+		screenshots: [],
+		docs: []
+	},
+	options: optionsFor('hold'),
+	recommendation: null,
+	choices: null,
+	sent: null,
+	...o
+});
+
+const step = (key: string, state: PassageStep['state']): PassageStep => ({
+	key: key as PassageStep['key'],
+	label: key[0].toUpperCase() + key.slice(1),
+	short: key,
+	state,
+	note: null,
+	column: key,
+	evidence: [],
+	failed: false
+});
+
+/** A ship passage at `at` (an index into queued, building, checks, pr, landed). */
+const passage = (at: number): TaskSummary['passage'] => ({
+	track: 'ship',
+	steps: ['queued', 'building', 'checks', 'pr', 'landed'].map((k, i) =>
+		step(k, i < at ? 'done' : i === at ? 'current' : 'upcoming')
+	),
+	current: at,
+	basis: '',
+	custom: false,
+	live: null,
+	link: null,
+	checks: []
+});
+
+const rail = (tasks: TaskSummary[], cards: InboxCard[] = []) =>
+	taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks);
+
+describe('taskRail', () => {
+	it('puts stuck work first, then the captain’s calls, then what else waits on them', () => {
+		const stuck = taskSummary('search', 'blocked', { passage: passage(1) });
+		const review = prGreen('share');
+		const held = question('onboarding');
+		const working = taskSummary('dark', 'working', { busy: true, passage: passage(1) });
+		const r = rail(
+			[working, review, held, stuck],
+			[card({ id: 'onboarding:captain-hold', taskId: 'onboarding' })]
+		);
+		expect(r.needs.map((e) => e.key)).toEqual(['task:search', 'task:onboarding', 'task:share']);
+		expect(r.under.map((e) => e.key)).toEqual(['task:dark']);
+		expect(r.counts).toEqual({ waiting: 2, stuck: 1, under: 1, landed: 0 });
+	});
+
+	it('flags each card by what it waits on, and how it is moving', () => {
+		const r = rail(
+			[
+				taskSummary('search', 'blocked'),
+				prGreen('share'),
+				taskSummary('dark', 'working', { busy: true }),
+				taskSummary('quiet', 'working')
+			],
+			[card({ id: 'share:merge-pr', taskId: 'share', kind: 'merge', key: 'merge-pr' })]
+		);
+		const flags = Object.fromEntries(
+			railOrder(r).map((e) => [e.key, e.kind === 'task' ? e.flag : null])
+		);
+		expect(flags['task:search']).toEqual({ label: 'Stuck', tone: 'danger' });
+		expect(flags['task:share']).toEqual({ label: 'Merge?', tone: 'call' });
+		expect(flags['task:dark']).toEqual({ label: 'Working', tone: 'busy' });
+		expect(flags['task:quiet']).toEqual({ label: 'Idle', tone: 'muted' });
+	});
+
+	it('carries a task’s call on its card, with the call’s question as its line', () => {
+		const r = rail(
+			[question('onboarding')],
+			[card({ id: 'onboarding:captain-hold', taskId: 'onboarding', title: 'Tour or page?' })]
+		);
+		const [e] = r.needs;
+		expect(e.kind).toBe('task');
+		if (e.kind !== 'task') return;
+		expect(e.call?.id).toBe('onboarding:captain-hold');
+		expect(e.line).toBe('Tour or page?');
+		expect(e.at).toBe(minsAgo(12));
+	});
+
+	it('says a call’s question when its title is only its task’s name', () => {
+		const r = rail(
+			[question('onboarding')],
+			[
+				card({
+					id: 'onboarding:captain-hold',
+					taskId: 'onboarding',
+					title: 'lumen: onboarding',
+					question: 'Tour or page?'
+				})
+			]
+		);
+		const [e] = r.needs;
+		expect(e.kind === 'task' && e.line).toBe('Tour or page?');
+	});
+
+	it('gives a call about no task in the fleet a card of its own', () => {
+		const r = rail(
+			[],
+			[card({ id: 'docket-mate:open-1', taskId: 'docket-mate', kind: 'decision' })]
+		);
+		expect(r.needs.map((e) => [e.kind, e.key])).toEqual([['call', 'call:docket-mate:open-1']]);
+		expect(r.counts.waiting).toBe(1);
+	});
+
+	it('keeps landed and queued work apart, out of the keyboard order', () => {
+		const landed = taskSummary('zip', 'landed', { mergedAt: minsAgo(30) });
+		const queued = taskSummary('later', 'queued');
+		const r = rail([landed, queued]);
+		expect(r.landed.map((e) => e.key)).toEqual(['task:zip']);
+		expect(r.queued.map((e) => e.key)).toEqual(['task:later']);
+		expect(railOrder(r)).toEqual([]);
+	});
+});
+
+describe('segments', () => {
+	it('marks the steps done, the one now, and those still to come', () => {
+		const t = taskSummary('dark', 'working', { passage: passage(2) });
+		expect(segments(t).map((s) => s.state)).toEqual(['done', 'done', 'now', 'next', 'next']);
+	});
+
+	it('leaves skipped steps out, and draws landed work done throughout', () => {
+		const p = passage(4);
+		p.steps[2] = { ...p.steps[2], state: 'skipped' };
+		const t = taskSummary('zip', 'landed', { passage: p });
+		expect(segments(t).map((s) => [s.key, s.state])).toEqual([
+			['queued', 'done'],
+			['building', 'done'],
+			['pr', 'done'],
+			['landed', 'done']
+		]);
+	});
+});

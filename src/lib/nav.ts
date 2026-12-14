@@ -2,9 +2,10 @@ import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
 
 /**
  * The main sections, in the left-hand menu (and a phone's menu drawer), in three groups.
- * Your Ship: Harbor, Firstmate, Crew (only while a crew discussion is open, or on its page:
- * talking to a worker directly is occasional), Second Mates, Ship Decisions, Documents (every
- * task's report, the prototypes and the library), the Logbook and Health. Fleet, while the
+ * Your Ship: Firstmate (the Bridge: every task in play, the chat with Firstmate, each task's
+ * own switches and the calls waiting on the captain, answered in the chat), Crew (only while a
+ * crew discussion is open, or on its page: talking to a worker directly is occasional), Second
+ * Mates, Documents (every task's report, the prototypes and the library), the Logbook and Health. Fleet, while the
  * Fleet plugin is on: Fleet (one page: the gateway, connecting this Mac, the fleets it is in,
  * a fleet's people and their ships, remote control and sharing), and Activity, coming soon.
  * Plugins: each plugin's own page (a nav.page
@@ -14,11 +15,10 @@ import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION } from './fleet';
 export type SectionKey =
 	| 'firstmate'
 	| 'crew'
-	| 'harbour'
 	| 'secondmates'
-	| 'decisions'
 	| 'documents'
 	| 'fleet'
+	| 'alerts'
 	| 'activity'
 	| 'health'
 	| 'logbook'
@@ -75,6 +75,7 @@ export interface SubSection {
 export const FLEET_PAGES = [
 	{ href: '/fleet/comms', label: 'Comms', needsGateway: true, soon: false },
 	{ href: '/fleet', label: 'Fleet', needsGateway: false, soon: false },
+	{ href: '/fleet/alerts', label: 'Alerts', needsGateway: false, soon: false },
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
@@ -122,7 +123,8 @@ const LOGBOOK = ['/headroom', '/time', '/decisions'];
  */
 export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = {
 	// Fleet: one page (where this Mac connects, its crew, remote control and sharing; the old
-	// Membership, Members and Remote control addresses open it), and Activity, coming soon.
+	// Membership, Members and Remote control addresses open it), Alerts (what this ship's
+	// events tell the fleet), and Activity, coming soon.
 	'fleet/menu': (pathname) => {
 		const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 		return [
@@ -131,7 +133,14 @@ export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = 
 				label: 'Fleet',
 				key: 'fleet',
 				group: 'fleet',
-				on: at('/fleet')
+				on: at('/fleet') && !at('/fleet/alerts')
+			},
+			{
+				href: '/fleet/alerts',
+				label: 'Alerts',
+				key: 'alerts',
+				group: 'fleet',
+				on: at('/fleet/alerts')
 			},
 			{
 				href: '/fleet/activity',
@@ -160,15 +169,14 @@ export function mainSections(
 		? PLUGIN_SECTIONS['fleet/menu'](pathname)
 		: [];
 	const ship: Section[] = [
-		// Every project is on the Harbor, so a project's own pages and a task's are part of it.
+		// Every task is on the Bridge's rail, so a project's own pages and a task's are part of it.
 		{
-			href: '/harbour',
-			label: 'Harbor',
-			key: 'harbour',
+			href: '/',
+			label: 'Firstmate',
+			key: 'firstmate',
 			group: 'ship',
-			on: pathname === '/harbour' || under('/projects') || under('/tasks')
+			on: pathname === '/' || under('/projects') || under('/tasks')
 		},
-		{ href: '/', label: 'Firstmate', key: 'firstmate', group: 'ship', on: pathname === '/' },
 		...(discussions || pathname === '/crew'
 			? [
 					{
@@ -186,13 +194,6 @@ export function mainSections(
 			key: 'secondmates',
 			group: 'ship',
 			on: pathname === '/second-mates' || under('/second-mates')
-		},
-		{
-			href: '/inbox',
-			label: 'Ship Decisions',
-			key: 'decisions',
-			group: 'ship',
-			on: pathname === '/inbox'
 		},
 		// Every task's report, the prototypes, and the library; each document's page is part of it.
 		{
@@ -232,7 +233,7 @@ export function mainSections(
 	return [...ship, ...fleet, ...plugins];
 }
 
-/** The Harbour board, scoped to one project when given: where a task's page goes back to. */
+/** Where a task's work goes back to: its project's own page, else the Bridge's task rail. */
 export function harbourHref(projectId?: string | null): string {
-	return projectId ? `/harbour?project=${encodeURIComponent(projectId)}` : '/harbour';
+	return projectId ? `/projects/${encodeURIComponent(projectId)}` : '/';
 }

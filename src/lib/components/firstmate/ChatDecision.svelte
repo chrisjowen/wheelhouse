@@ -55,9 +55,7 @@
 	/**
 	 * A decision in the chat: at the time it was asked, or where Firstmate
 	 * asked it again with a decision-form (`asked`, that form's options).
-	 * Open in Decisions opens it on the Decisions page, with everything it
-	 * rests on and the crew to ask about it.
-	 * Open, it shows the same as on the Decisions page: a short question, its
+	 * Open, it shows a short question, its
 	 * task and what it rests on, Firstmate's recommendation, and the form that
 	 * fits it (lib/decisionform.ts), which always takes the captain's own words
 	 * too (Other). Answered or dismissed, here or anywhere else in Wheelhouse,
@@ -68,9 +66,9 @@
 	 * that ends with a decision-form block still replaces the form. `focus`
 	 * (On deck's Chat about this) brings it into view; onFocused says it has.
 	 *
-	 * The same card is a call's one full copy in On deck (`variant` rail) and
-	 * in Live mode's decisions (live): there a call not seen yet is marked New,
-	 * and counts as seen once it has been on screen for a moment. A merge call
+	 * The chat is a call's one full copy; the same card shows in Live mode's
+	 * decisions (`variant` live). A call not seen yet is marked New, and counts
+	 * as seen once it has been on screen for a moment. A merge call
 	 * leads with its answer and carries its evidence (MergeEvidence; compact in
 	 * the rail). `onLeave`: a link out of the card is followed (Live mode steps
 	 * aside, its call carrying on).
@@ -254,9 +252,9 @@
 	{#if card && form && !answer}
 		{@const mine = escalated(card)}
 		{@const following = !!card.following}
-		{@const fresh = variant !== 'chat' && mine && !following && !calls.isSeen(card)}
+		{@const fresh = mine && !following && !calls.isSeen(card)}
 		<article
-			use:seenOnScreen={variant !== 'chat' && mine && !following ? card : null}
+			use:seenOnScreen={mine && !following ? card : null}
 			class="rounded-lg border border-l-[3px] bg-card px-4 pt-3.5 pb-3 sm:px-5 {following
 				? 'border-l-sea/50'
 				: mine
@@ -361,14 +359,16 @@
 				<p class="mt-2 text-sm text-danger" role="alert">{inbox.errors[card.id]}</p>
 			{/if}
 			<div class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-hair/70 pt-2">
-				<a
-					href={cardHref(card.id)}
-					class="{quiet} font-medium text-foreground"
-					title="Open it on the Decisions page, with everything it rests on, and ask about it there"
-					onclick={() => onLeave?.()}
-					data-open-in-decisions
-					><ArrowUpRight class="size-3.5" aria-hidden="true" />Open in Decisions</a
-				>
+				{#if variant !== 'chat'}
+					<a
+						href={cardHref(card.id)}
+						class="{quiet} font-medium text-foreground"
+						title="Open it in the Firstmate chat, where it was asked"
+						onclick={() => onLeave?.()}
+						data-open-in-decisions
+						><ArrowUpRight class="size-3.5" aria-hidden="true" />Open in the chat</a
+					>
+				{/if}
 				<a
 					href={chatAboutHref(card)}
 					class={quiet}

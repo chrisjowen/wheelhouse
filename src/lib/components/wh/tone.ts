@@ -19,7 +19,8 @@ export const alertTone: Record<AlertKind, Tone> = {
 	landed: 'landed',
 	issue: 'you',
 	'events-paused': 'you',
-	health: 'trouble'
+	health: 'trouble',
+	fleet: 'you'
 };
 
 export const dotClass: Record<Tone, string> = {

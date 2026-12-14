@@ -97,6 +97,10 @@ interface SavedState {
 	cards: SoundingsCard[];
 	/** What the last card said, until a report finds all well. */
 	lastCardSaid: string | null;
+	/** When the captain last cleared the chat's Health thread; what came before is handled. */
+	threadClearedAt: string | null;
+	/** Cards and asks the captain dismissed from the Health thread, by card id or request id. */
+	dismissed: string[];
 }
 
 const SETTINGS_FILE = 'soundings.json';
@@ -107,6 +111,7 @@ const NORMAL_MS = 24 * 3600_000;
 const MAX_CLEARED = 60;
 const MAX_REPORTS = 60;
 const MAX_CARDS = 30;
+const MAX_DISMISSED = 200;
 const MAX_SIGNALS = 300;
 /** Page trouble taken in per ten minutes, at most; the rest is dropped. */
 const SIGNAL_BUDGET = 200;
@@ -136,7 +141,9 @@ export class SoundingsService {
 		lastReportAt: null,
 		lastRungReport: null,
 		cards: [],
-		lastCardSaid: null
+		lastCardSaid: null,
+		threadClearedAt: null,
+		dismissed: []
 	};
 	private listeners = new Set<(chat: SoundingsChat) => void>();
 	private machine: MachineSample | null = null;
@@ -420,8 +427,16 @@ export class SoundingsService {
 	/** What the Firstmate chat shows: the cards, oldest first; none while the feature is off. */
 	async chat(): Promise<SoundingsChat> {
 		await this.load();
-		const on = await this.d.enabled();
-		return { on, cards: on ? this.state.cards : [] };
+		return this.chatView(await this.d.enabled());
+	}
+
+	private chatView(on: boolean): SoundingsChat {
+		return {
+			on,
+			cards: on ? this.state.cards : [],
+			clearedAt: this.state.threadClearedAt,
+			dismissed: this.state.dismissed
+		};
 	}
 
 	/** Called with what the chat shows whenever it changes. */
@@ -431,7 +446,7 @@ export class SoundingsService {
 	}
 
 	private emit(): void {
-		const chat = { on: this.on, cards: this.on ? this.state.cards : [] };
+		const chat = this.chatView(this.on);
 		for (const fn of this.listeners) fn(chat);
 	}
 
@@ -518,6 +533,27 @@ export class SoundingsService {
 		await this.save();
 	}
 
+	/**
+	 * Clears the chat's Health thread as of now: what is in it is handled and
+	 * drawn only when asked for (history is kept); `false` shows all of it again.
+	 */
+	async clearThread(cleared: boolean): Promise<void> {
+		await this.load();
+		this.state.threadClearedAt = cleared ? new Date(this.now()).toISOString() : null;
+		await this.save();
+		this.emit();
+	}
+
+	/** Dismisses one card or ask from the Health thread (by card id or request id), or brings it back. */
+	async dismiss(id: string, dismissed: boolean): Promise<void> {
+		await this.load();
+		this.state.dismissed = dismissed
+			? [...new Set([...this.state.dismissed, id])].slice(-MAX_DISMISSED)
+			: this.state.dismissed.filter((d) => d !== id);
+		await this.save();
+		this.emit();
+	}
+
 	async saveSettings(raw: unknown): Promise<SoundingsSettings> {
 		const settings = parseSoundingsSettings(raw);
 		await mkdir(this.d.configDir, { recursive: true });
@@ -551,7 +587,11 @@ export class SoundingsService {
 					lastReportAt: typeof state.lastReportAt === 'number' ? state.lastReportAt : null,
 					lastRungReport: typeof state.lastRungReport === 'string' ? state.lastRungReport : null,
 					cards: Array.isArray(state.cards) ? state.cards : [],
-					lastCardSaid: typeof state.lastCardSaid === 'string' ? state.lastCardSaid : null
+					lastCardSaid: typeof state.lastCardSaid === 'string' ? state.lastCardSaid : null,
+					threadClearedAt: typeof state.threadClearedAt === 'string' ? state.threadClearedAt : null,
+					dismissed: Array.isArray(state.dismissed)
+						? state.dismissed.filter((d): d is string => typeof d === 'string')
+						: []
 				};
 			const latest = await this.readJson<MachineSample>('latest.json');
 			if (latest && typeof latest.at === 'string') {

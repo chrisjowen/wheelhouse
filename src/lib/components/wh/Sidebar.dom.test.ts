@@ -95,19 +95,18 @@ describe('the left-hand menu', () => {
 	it('groups the sections under Your Ship, Fleet and Plugins, the current one marked', () => {
 		open('/tasks/t1');
 		expect(links().map((l) => l.text)).toEqual([
-			'Harbor',
 			'Firstmate',
 			'Second Mates',
-			'Ship Decisions',
 			'Documents',
 			'Logbook',
 			'Health',
 			'Fleet',
+			'Alerts',
 			'Improvements',
 			'Plugins'
 		]);
 		expect(links().filter((l) => l.current === 'page')).toEqual([
-			{ href: '/harbour', text: 'Harbor', current: 'page' }
+			{ href: '/', text: 'Firstmate', current: 'page' }
 		]);
 		expect(
 			[...document.querySelectorAll('aside [data-group]')].map((g) => g.textContent?.trim())
@@ -169,11 +168,12 @@ describe('the left-hand menu', () => {
 		expect(generic.querySelector('svg')).not.toBeNull();
 	});
 
-	it('counts the open decisions', () => {
+	it('counts the calls waiting on the captain beside Firstmate, where they are answered', () => {
 		open('/', 3);
-		const d = document.querySelector('aside a[href="/inbox"]')!;
-		expect(d.getAttribute('aria-label')).toBe('Ship Decisions, 3 open');
+		const d = document.querySelector('aside a[href="/"]')!;
+		expect(d.getAttribute('aria-label')).toBe('Firstmate, 3 waiting on you');
 		expect(d.textContent).toContain('3');
+		expect(document.querySelector('aside a[href="/inbox"]')).toBeNull();
 	});
 
 	it('folds to its icons and back, remembered in this browser', () => {
@@ -190,7 +190,7 @@ describe('the left-hand menu', () => {
 		expect(localStorage.getItem('wheelhouse-nav')).toBe('full');
 	});
 
-	it('counts the work in play beside the Harbor, and a plugin page’s own badge', () => {
+	it('counts a plugin page’s own badge, and no Harbor', () => {
 		live.fleet = fleetOf([
 			taskSummary('a', 'working'),
 			taskSummary('b', 'needs-review'),
@@ -206,9 +206,7 @@ describe('the left-hand menu', () => {
 			}
 		});
 		flushSync();
-		const harbour = document.querySelector('aside a[href="/harbour"]')!;
-		expect(harbour.getAttribute('aria-label')).toBe('Harbor, 2 in play');
-		expect(harbour.textContent).toContain('2');
+		expect(document.querySelector('aside a[href="/harbour"]')).toBeNull();
 		const reviews = document.querySelector('aside a[href="/plugins/review/reviews"]')!;
 		expect(reviews.getAttribute('aria-label')).toBe('Reviews, 3');
 		expect(reviews.textContent).toContain('3');
@@ -287,7 +285,7 @@ describe('the left-hand menu', () => {
 		}
 		vi.stubGlobal('EventSource', FakeEventSource);
 		vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"commands":[]}')));
-		open('/harbour');
+		open('/documents');
 		const firstmate = () => document.querySelector('aside a[href="/"]')!;
 		const disconnect = firstmateChat.connect();
 		streams[0].dispatchEvent(

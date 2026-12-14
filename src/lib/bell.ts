@@ -43,6 +43,11 @@ export const ALERT_KINDS: { kind: AlertKind; label: string; hint: string }[] = [
 		kind: 'health',
 		label: 'Health',
 		hint: 'Soundings found something on this computer or in Wheelhouse'
+	},
+	{
+		kind: 'fleet',
+		label: 'From the fleet',
+		hint: 'Someone in your fleet asks for your review, asks a question or is blocked on you, or a source says something failed'
 	}
 ];
 

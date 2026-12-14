@@ -13,6 +13,8 @@
 		defaultWidth = 368,
 		class: className = '',
 		side = 'right',
+		widened = null,
+		onwiden,
 		children
 	}: {
 		/** Which edge of the view the panel docks to; the handle sits on the other edge. */
@@ -22,6 +24,10 @@
 		label: string;
 		defaultWidth?: number;
 		class?: string;
+		/** A width (CSS) it takes in place of its own while set, e.g. all but the chat's least. */
+		widened?: string | null;
+		/** A double click asks to widen (or narrow) it, in place of restoring the default. */
+		onwiden?: () => void;
 		children: Snippet;
 	} = $props();
 
@@ -48,6 +54,11 @@
 	}
 	function drag(e: PointerEvent) {
 		const el = e.currentTarget as HTMLElement;
+		if (widened && onwiden) {
+			// Dragging a widened panel starts from where it stands.
+			width = clamp(el.parentElement?.getBoundingClientRect().width ?? width);
+			onwiden();
+		}
 		el.setPointerCapture(e.pointerId);
 		const left = el.parentElement?.getBoundingClientRect().left ?? 0;
 		const move = (ev: PointerEvent) =>
@@ -71,7 +82,7 @@
 
 <div
 	class="relative shrink-0 {side === 'left' ? 'border-r' : 'border-l'} {className}"
-	style="width: {width}px"
+	style="width: {widened ?? `${width}px`}"
 >
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
@@ -86,6 +97,7 @@
 		onpointerdown={drag}
 		onkeydown={nudge}
 		ondblclick={() => {
+			if (onwiden) return onwiden();
 			width = defaultWidth;
 			save();
 		}}

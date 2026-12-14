@@ -6,6 +6,7 @@ import type { BuildHint, BuildInsight } from './buildlog';
 import type { TaskBrief } from './brief';
 import type { MateLinkStatus } from './matelink';
 import type { ProcessVitals } from './soundings';
+import type { NotifyKind, NotifyTo } from './notifications';
 
 export type { ProcessVitals };
 
@@ -60,6 +61,8 @@ export interface PassageStep {
 	evidence: string[];
 	/** The step is current because its failure condition holds (e.g. a failed deploy). */
 	failed: boolean;
+	/** Reaching it tells the fleet (the passage's Notify the fleet, docs/notifications.md). */
+	notify?: { to: NotifyTo; as: NotifyKind };
 }
 
 /**
@@ -1216,7 +1219,7 @@ export interface RailInsights {
  *   health    Soundings found something on this computer or in Wheelhouse that wants a look
  */
 export type AlertKind =
-	'pr-green' | 'question' | 'stuck' | 'landed' | 'issue' | 'events-paused' | 'health';
+	'pr-green' | 'question' | 'stuck' | 'landed' | 'issue' | 'events-paused' | 'health' | 'fleet';
 
 /** What one tap on an alert does: open a page or link, or send Firstmate a captain note. */
 export type AlertAction =

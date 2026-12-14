@@ -6,19 +6,26 @@
 		Check as CheckIcon,
 		ChevronRight,
 		CircleDashed,
+		CornerDownRight,
 		ExternalLink,
 		FileText,
 		GitMerge,
 		GitPullRequest,
+		Images,
+		MessageSquare,
 		MonitorPlay,
 		Rocket,
+		RotateCcw,
 		ShieldCheck,
 		Sparkles,
+		User,
 		X
 	} from '@lucide/svelte';
 	import { live } from '$lib/client/live.svelte';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { ago, clock } from '$lib/format';
+	import { pop } from '$lib/motion';
+	import { underWay } from '$lib/tasklogbook';
 	import { plainStatus } from '$lib/plain';
 	import { stepGist } from '$lib/taskpage';
 	import {
@@ -30,24 +37,24 @@
 	} from '$lib/tasktimeline';
 	import { PARTY_LABEL, type TalkEntry } from '$lib/buildlog';
 	import type { PassageStep, TaskDetail, TaskSummary } from '$lib/types';
-	import BusyRing from '../BusyRing.svelte';
 	import ChangeRequests from '../ChangeRequests.svelte';
 	import LinkedText from '../LinkedText.svelte';
 	import QuestionList from '../QuestionList.svelte';
-	import RawDetails from '../RawDetails.svelte';
 	import { tone, textClass } from '../tone';
 	import TaskBrief from './TaskBrief.svelte';
 
 	/**
-	 * The whole story of a task, oldest first: the instructions its worker was
-	 * given, then each stage it has reached with what happened in it, as a
-	 * conversation. The worker speaks on the left (its updates, questions,
-	 * previews and screenshots); Firstmate, the automated review's answers and
-	 * the captain on the right; and what happened to the work (the worker
-	 * started, a validation run, a pull request ready or merged, a new run) on
-	 * the line between them. Each stage ends with what it produced (`evidence`,
-	 * from the page), and the current one with the worker's live console
-	 * (`now`). Stages fold; the filter shows one strand of the story.
+	 * The whole story of a task, oldest first, as compact rows: the
+	 * instructions its worker was given (folded to their first line), then
+	 * each stage it has reached with what happened in it, one row an entry: the
+	 * worker's updates, questions, previews and screenshots, what Firstmate, the
+	 * automated review and the captain said, and what happened to the work (the
+	 * worker started, a validation run, a pull request ready or merged, a new
+	 * run). A long entry shows its first line and opens in place. Each stage
+	 * ends with what it produced (`evidence`, from the page), and the current
+	 * one with the worker's live console (`now`); while the worker is at it,
+	 * the current stage turns and says how long it has been working. Stages
+	 * fold; the filter shows one strand of the story.
 	 */
 	let {
 		task,
@@ -89,25 +96,38 @@
 	const keep = (i: TimelineItem) => strand === 'all' || strandOf(i) === strand;
 	const lastSection = $derived(tl.sections.findLast((s) => s.step.state !== 'skipped'));
 
-	const FILTERS: { id: Strand | 'all'; label: string }[] = [
-		{ id: 'all', label: 'Everything' },
-		{ id: 'talk', label: 'Conversation' },
-		{ id: 'updates', label: 'Updates' },
-		{ id: 'checks', label: 'Checks and pull request' }
+	const FILTERS: { id: Strand | 'all'; label: string; title: string }[] = [
+		{ id: 'all', label: 'All', title: 'Everything' },
+		{ id: 'talk', label: 'Talk', title: 'The conversation' },
+		{ id: 'updates', label: 'Updates', title: 'The worker’s updates' },
+		{ id: 'checks', label: 'Checks', title: 'Checks and pull request' }
 	];
 
-	// Every stage starts open, so the page reads as the whole story; one folds to a line.
+	// Every stage starts open, so the page reads as the whole story; one folds to a line. The
+	// instructions start folded to their first line.
 	let toggled = $state<Record<string, boolean>>({});
-	const isOpen = (key: string) => toggled[`${task.id} ${key}`] ?? true;
+	const isOpen = (key: string) => toggled[`${task.id} ${key}`] ?? key !== 'brief';
 	const flip = (key: string) => (toggled[`${task.id} ${key}`] = !isOpen(key));
-	const keys = $derived(['brief', ...tl.sections.map((s) => s.step.key)]);
+	const keys = $derived(tl.sections.map((s) => s.step.key));
 	const allOpen = $derived(keys.every(isOpen));
 	function setAll(open: boolean) {
 		for (const k of keys) toggled[`${task.id} ${k}`] = open;
 	}
 
 	let opened = $state<Record<string, boolean>>({});
-	const LONG = 280;
+	/** Longer than this, or more than a line, an entry shows its first line until opened. */
+	const LONG = 110;
+	const isLong = (text: string) => text.length > LONG || text.trim().includes('\n');
+	const brief = $derived(detail.brief.available ? detail.brief.value : null);
+	/** The instructions' first line, for their folded row. */
+	const briefLine = $derived(
+		(brief?.intent ?? brief?.spec ?? '')
+			.split('\n')
+			.map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+			.find(Boolean) ?? ''
+	);
+	/** The worker is at it: the current stage turns and its words shimmer. */
+	const working = $derived(task.busy && task.status !== 'landed');
 	function jump(id: string) {
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		document
@@ -148,23 +168,22 @@
 						? 'finished, with Firstmate'
 						: 'in progress';
 	}
-	/** The worker's entries sit together; only the first of a run of them names it. */
-	const WORKER = new Set(['status', 'preview', 'shots']);
-	const worker = (i: TimelineItem) =>
-		WORKER.has(i.kind) ||
-		(i.kind === 'talk' && (i.entry.kind === 'question' || i.entry.kind === 'blocked'));
-	const lead = (e: TalkEntry): string => {
+	/** Who spoke in a conversation entry, and to whom. */
+	const said = (e: TalkEntry): { who: string; what: string } => {
 		switch (e.kind) {
 			case 'question':
-				return `asked ${boss}`;
+				return { who: 'The worker', what: `asked ${boss}` };
 			case 'blocked':
-				return `asked ${boss} for help`;
+				return { who: 'The worker', what: `asked ${boss} for help` };
 			case 'review':
-				return `asked ${boss}`;
+				return { who: 'The automated review', what: `asked ${boss}` };
 			case 'steer':
-				return `${boss} → the worker`;
+				return { who: boss, what: 'to the worker' };
 			case 'captain':
-				return e.to === 'worker' ? 'Your feedback, passed on to the worker' : `You → ${boss}`;
+				return {
+					who: 'You',
+					what: e.to === 'worker' ? 'feedback, passed on to the worker' : `to ${boss}`
+				};
 		}
 	};
 	const OUTCOME: Record<TalkEntry['outcome']['state'], string> = {
@@ -178,142 +197,124 @@
 	const time = (at: string | null) => (at ? clock(at) : '');
 </script>
 
-{#snippet longText(id: string, text: string)}
-	{@const long = text.length > LONG}
-	<p
-		class="text-sm leading-relaxed whitespace-pre-line {long && !opened[id] ? 'line-clamp-4' : ''}"
-	>
-		<LinkedText {text} />
-	</p>
-	{#if long}
-		<button
-			type="button"
-			class="touch-target mt-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-			aria-expanded={!!opened[id]}
-			onclick={() => (opened[id] = !opened[id])}>{opened[id] ? 'Show less' : 'Show all'}</button
-		>
-	{/if}
-{/snippet}
-
-{#snippet avatar(kind: 'worker' | 'review')}
-	<span
-		class="grid size-8 shrink-0 place-items-center rounded-full border bg-muted text-muted-foreground"
-		aria-hidden="true"
-	>
-		{#if kind === 'review'}<ShieldCheck class="size-4" />{:else}<Bot class="size-4" />{/if}
-	</span>
-{/snippet}
-
-<!-- Left: the worker or the review. `head` names it unless it continues a run of the worker's entries. -->
-{#snippet left(
-	kind: 'worker' | 'review',
-	head: boolean,
-	what: string,
-	at: string | null,
-	body: Snippet,
-	accent = false
-)}
-	<div class="flex items-start gap-3">
-		{#if head}{@render avatar(kind)}{:else}<span class="w-8 shrink-0"></span>{/if}
+<!-- One entry, one row: its icon, what happened (`main`), when, and what opens under it (`more`). -->
+{#snippet row(Icon: typeof Bot, at: string | null, main: Snippet, more?: Snippet, iconClass = '')}
+	<div class="flex items-start gap-2.5 text-sm leading-snug">
+		<Icon
+			class="mt-0.5 size-3.5 shrink-0 {iconClass || 'text-muted-foreground'}"
+			aria-hidden="true"
+		/>
 		<div class="min-w-0 flex-1">
-			{#if head}
-				<p class="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-					<span class="text-sm font-semibold text-foreground"
-						>{kind === 'review' ? 'The automated review' : 'The worker'}</span
-					>{what}<time class="tabular" datetime={at ?? undefined}>{time(at)}</time>
-				</p>
-			{/if}
-			<div class="bubble bubble-firstmate {accent ? 'border-l-2 !border-l-warning' : ''}">
-				{@render body()}
-			</div>
+			{@render main()}
+			{#if more}{@render more()}{/if}
 		</div>
+		<time class="tabular shrink-0 pt-px text-xs text-muted-foreground" datetime={at ?? undefined}
+			>{time(at)}</time
+		>
 	</div>
 {/snippet}
 
-<!-- Right: Firstmate (or the second mate) and the captain. -->
-{#snippet right(who: string, at: string | null, captain: boolean, body: Snippet, pill?: Snippet)}
-	<div class="flex flex-col items-end">
-		<p class="mb-1 flex flex-wrap items-baseline justify-end gap-x-2 text-xs text-muted-foreground">
-			<span class="text-sm font-semibold text-foreground">{who}</span>
-			{@render pill?.()}
-			<time class="tabular" datetime={at ?? undefined}>{time(at)}</time>
-		</p>
-		<div
-			class="bubble max-w-[min(85%,62ch)] {captain
-				? 'bubble-captain !whitespace-normal'
-				: 'bubble-firstmate !border-sea/40'}"
+<!-- A long text shows its first line until opened (it stays in the page, so search finds it);
+     `extra` (what else the entry holds) opens with it. -->
+{#snippet clamp(id: string, text: string, extra?: Snippet)}
+	{@const long = isLong(text) || !!extra}
+	<div class="flex min-w-0 items-baseline gap-1.5">
+		<p
+			class="min-w-0 flex-1 {long && !opened[id]
+				? 'line-clamp-1'
+				: 'whitespace-pre-line'} text-foreground/85"
 		>
-			{@render body()}
-		</div>
+			<LinkedText {text} />
+		</p>
+		{#if long}
+			<button
+				type="button"
+				class="touch-target shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
+				aria-expanded={!!opened[id]}
+				onclick={() => (opened[id] = !opened[id])}>{opened[id] ? 'less' : 'more'}</button
+			>
+		{/if}
 	</div>
+	{#if extra}<div hidden={!opened[id]}>{@render extra()}</div>{/if}
+{/snippet}
+
+{#snippet who(name: string, what: string)}
+	<span class="font-medium text-foreground">{name}</span>{#if what}<span
+			class="ml-1 text-muted-foreground">{what}</span
+		>{/if}
 {/snippet}
 
 {#snippet outcome(e: TalkEntry)}
-	<span class="rounded-full px-2 py-0.5 text-xs font-medium {OUTCOME[e.outcome.state]}"
-		>{e.outcome.label}</span
+	<span
+		class="ml-1 rounded px-1.5 py-px text-[0.7rem] font-medium whitespace-nowrap {OUTCOME[
+			e.outcome.state
+		]}">{e.outcome.label}</span
 	>
 {/snippet}
 
-{#snippet talkItem(e: TalkEntry, head: boolean)}
-	{#if e.kind === 'question' || e.kind === 'blocked' || e.kind === 'review'}
-		{#snippet asked()}
-			<p class="font-medium">{e.title}</p>
-			{#if e.body}<div class="mt-1">{@render longText(`${e.id} body`, e.body)}</div>{/if}
-			{#if e.questions.length}<div class="mt-3"><QuestionList questions={e.questions} /></div>{/if}
-			<p class="mt-2">{@render outcome(e)}</p>
-		{/snippet}
-		{@render left(
-			e.kind === 'review' ? 'review' : 'worker',
-			head || e.kind === 'review',
-			lead(e),
-			e.at,
-			asked,
-			e.outcome.state === 'open'
-		)}
+{#snippet talkItem(e: TalkEntry)}
+	{@const w = said(e)}
+	{@const text = e.kind === 'captain' && e.body ? e.body : e.title}
+	{@const body = e.kind !== 'captain' && !!e.body}
+	{#snippet held()}
+		{#if body}<p class="mt-0.5 whitespace-pre-line text-foreground/85">
+				<LinkedText text={e.body ?? ''} />
+			</p>{/if}
+		{#if e.questions.length}<div class="mt-1.5"><QuestionList questions={e.questions} /></div>{/if}
+	{/snippet}
+	{#snippet head()}
+		<p class="min-w-0">
+			{@render who(w.who, w.what)}{@render outcome(e)}
+		</p>
+		<!-- What it said, its first line; an open question shows all of it, it waits on someone. -->
+		{#if e.outcome.state === 'open'}
+			{#if text}<p class="whitespace-pre-line text-foreground/85"><LinkedText {text} /></p>{/if}
+			{@render held()}
+		{:else if text}{@render clamp(
+				`${e.id} text`,
+				text,
+				body || e.questions.length ? held : undefined
+			)}{/if}
+	{/snippet}
+	{#snippet more()}
 		{#if e.reply}
 			{@const r = e.reply}
-			{#snippet reply()}{@render longText(`${e.id} reply`, r.text)}{/snippet}
-			<div class="mt-4">
-				{@render right(
-					r.from === 'worker'
-						? 'The worker noted'
-						: `${r.from === 'captain' ? 'You' : PARTY_LABEL[r.from]} answered`,
-					r.at,
-					r.from === 'captain',
-					reply
-				)}
+			<div class="mt-1 flex items-start gap-1.5" data-reply>
+				<CornerDownRight
+					class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+					aria-hidden="true"
+				/>
+				<div class="min-w-0 flex-1">
+					<p class="text-xs text-muted-foreground">
+						{r.from === 'worker'
+							? 'The worker noted'
+							: `${r.from === 'captain' ? 'You' : PARTY_LABEL[r.from]} ${e.kind === 'steer' || e.kind === 'captain' ? 'replied' : 'answered'}`}
+						· {time(r.at)}
+					</p>
+					{@render clamp(`${e.id} reply`, r.text)}
+				</div>
 			</div>
 		{/if}
-	{:else}
-		{#snippet said()}
-			{#if e.kind === 'captain'}<p class="text-xs text-muted-foreground">{e.title}</p>{/if}
-			{#if e.kind !== 'captain'}<p class="font-medium">{e.title}</p>{/if}
-			{#if e.body}<div class="mt-1">{@render longText(`${e.id} body`, e.body)}</div>{/if}
-		{/snippet}
-		{#snippet pill()}{@render outcome(e)}{/snippet}
-		{@render right(e.kind === 'captain' ? 'You' : boss, e.at, e.kind === 'captain', said, pill)}
-		{#if e.reply}
-			{@const r = e.reply}
-			{#snippet reply()}{@render longText(`${e.id} reply`, r.text)}{/snippet}
-			<div class="mt-4">{@render right(`${PARTY_LABEL[r.from]} replied`, r.at, false, reply)}</div>
-		{/if}
-	{/if}
+	{/snippet}
+	{@render row(
+		e.kind === 'review'
+			? ShieldCheck
+			: e.kind === 'captain'
+				? User
+				: e.kind === 'steer'
+					? MessageSquare
+					: Bot,
+		e.at,
+		head,
+		more,
+		e.outcome.state === 'open' ? 'text-warning' : ''
+	)}
 {/snippet}
 
-{#snippet item(i: TimelineItem, head: boolean)}
+{#snippet item(i: TimelineItem)}
 	{#if i.kind === 'event' || i.kind === 'validation'}
-		<div class="flex items-center gap-3 text-sm text-muted-foreground" data-entry={i.kind}>
-			<span
-				class="grid size-8 shrink-0 place-items-center rounded-full border bg-card"
-				aria-hidden="true"
-			>
-				{#if i.kind === 'validation'}<ShieldCheck class="size-3.5" />
-				{:else if i.event === 'launched'}<Rocket class="size-3.5" />
-				{:else if i.event === 'pr-ready'}<GitPullRequest class="size-3.5 text-sea" />
-				{:else if i.event === 'merged'}<GitMerge class="size-3.5 text-success" />
-				{:else}<CheckIcon class="size-3.5" />{/if}
-			</span>
-			<p class="min-w-0 flex-1">
+		{#snippet main()}
+			<p class="text-muted-foreground">
 				{#if i.kind === 'validation'}
 					<span class="text-foreground">Validation run started</span> · {i.run.text}
 					{#if i.latest}
@@ -338,96 +339,123 @@
 					{/if}
 				{/if}
 			</p>
-			<time class="tabular shrink-0 text-xs" datetime={i.at}>{clock(i.at)}</time>
+		{/snippet}
+		<div data-entry={i.kind}>
+			{@render row(
+				i.kind === 'validation'
+					? ShieldCheck
+					: i.event === 'launched'
+						? Rocket
+						: i.event === 'pr-ready'
+							? GitPullRequest
+							: i.event === 'merged'
+								? GitMerge
+								: CheckIcon,
+				i.at,
+				main,
+				undefined,
+				i.kind === 'event' && i.event === 'pr-ready'
+					? 'text-sea'
+					: i.kind === 'event' && i.event === 'merged'
+						? 'text-success'
+						: ''
+			)}
 		</div>
 	{:else if i.kind === 'status'}
 		{@const plain = plainStatus(i.state, i.text)}
-		{#snippet said()}
-			<p class="text-sm"><LinkedText text={plain} /></p>
-			<RawDetails raw={i.state ? `${i.state}: ${i.text.trim()}` : i.text} {plain} />
+		{@const raw = i.state ? `${i.state}: ${i.text.trim()}` : i.text}
+		{#snippet rawLine()}
+			<p class="mt-0.5 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">
+				<LinkedText text={raw} />
+			</p>
 		{/snippet}
-		<div data-entry="status">{@render left('worker', head, '', i.at, said)}</div>
+		{#snippet main()}
+			{@render clamp(
+				`status ${i.at}`,
+				plain,
+				raw.trim() && raw.trim() !== plain.trim() ? rawLine : undefined
+			)}
+		{/snippet}
+		<div data-entry="status">{@render row(Bot, i.at, main)}</div>
 	{:else if i.kind === 'preview'}
 		{@const current = task.preview?.url === i.url}
 		{@const stopped = current && previewChecks.stopped(task.id)}
-		{#snippet card()}
-			<div class="flex items-center gap-2 text-sm">
-				<MonitorPlay class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+		{#snippet main()}
+			<p class="min-w-0 truncate">
+				{@render who('The worker', 'reported a live preview')}
 				{#if !current}
-					<span class="text-muted-foreground">An earlier preview, since replaced</span>
+					<span class="text-muted-foreground">· since replaced</span>
 				{:else if stopped}
 					<span class="text-muted-foreground" data-preview-stopped
-						>Preview stopped. {previewChecks.checks[task.id]?.reason ?? ''}</span
+						>· stopped. {previewChecks.checks[task.id]?.reason ?? ''}</span
 					>
 				{:else}
-					<button type="button" class="touch-target text-sea hover:underline" onclick={onpreview}
-						>Open the live preview</button
+					· <button type="button" class="touch-target text-sea hover:underline" onclick={onpreview}
+						>Open it</button
 					>
 				{/if}
-			</div>
-			<p class="mt-1 truncate font-mono text-xs text-muted-foreground" title={i.url}>{i.url}</p>
+			</p>
 		{/snippet}
-		<div data-entry="preview">
-			{@render left('worker', head, 'reported a live preview', i.at, card)}
-		</div>
+		<div data-entry="preview" title={i.url}>{@render row(MonitorPlay, i.at, main)}</div>
 	{:else if i.kind === 'shots'}
-		{#snippet strip()}
-			<div class="flex flex-wrap gap-2">
+		{#snippet main()}
+			<p>
+				{@render who(
+					'The worker',
+					`saved ${i.shots.length === 1 ? 'a screenshot' : `${i.shots.length} screenshots`}`
+				)}
+			</p>
+			<div class="mt-1 flex flex-wrap gap-1.5">
 				{#each i.shots as s (s.url)}
 					<button
 						type="button"
-						class="w-36 shrink-0 cursor-zoom-in text-left"
+						class="w-20 shrink-0 cursor-zoom-in"
 						onclick={() => onshot(s.url)}
 						aria-label="Enlarge {s.name}"
+						title={s.name}
 					>
 						<img
 							src={s.url}
 							alt={s.name}
 							loading="lazy"
-							class="aspect-[16/10] w-full rounded-md border object-cover object-top"
+							class="aspect-[16/10] w-full rounded border object-cover object-top hover:border-foreground/40"
 						/>
-						<span class="mt-1 block truncate text-xs text-muted-foreground">{s.name}</span>
 					</button>
 				{/each}
 			</div>
 		{/snippet}
-		<div data-entry="shots">
-			{@render left(
-				'worker',
-				head,
-				`saved ${i.shots.length === 1 ? 'a screenshot' : `${i.shots.length} screenshots`}`,
-				i.at,
-				strip
-			)}
-		</div>
+		<div data-entry="shots">{@render row(Images, i.at, main)}</div>
 	{:else if i.kind === 'run'}
-		<div class="rounded-xl border border-sea/40 bg-sea/5 p-4" data-entry="run">
-			<p class="flex items-baseline gap-2 text-sm">
-				<span class="font-medium">Run {i.run.n} started</span>
+		{#snippet main()}
+			<p>
+				<span class="font-medium text-foreground">Run {i.run.n} started</span>
 				{#if i.run.basis}<span class="text-muted-foreground">· {i.run.basis}</span>{/if}
-				<time class="tabular ml-auto text-xs text-muted-foreground" datetime={i.at}
-					>{clock(i.at)}</time
-				>
 			</p>
-			{#if i.run.changes.length}<div class="mt-2"><ChangeRequests run={i.run} /></div>{/if}
-		</div>
+			{#if i.run.changes.length}<div class="mt-1"><ChangeRequests run={i.run} /></div>{/if}
+		{/snippet}
+		<div data-entry="run">{@render row(RotateCcw, i.at, main, undefined, 'text-sea')}</div>
 	{:else if i.kind === 'talk'}
-		<div data-entry="talk" data-talk={i.entry.kind}>{@render talkItem(i.entry, head)}</div>
+		<div data-entry="talk" data-talk={i.entry.kind}>{@render talkItem(i.entry)}</div>
 	{/if}
 {/snippet}
 
-<div class="grid xl:grid-cols-[minmax(0,1fr)_14rem]">
-	<div class="min-w-0 px-4 py-6 sm:px-8">
-		<div class="mb-6 flex flex-wrap items-center gap-2">
-			<div class="flex flex-wrap gap-2" role="group" aria-label="Show">
+<!-- Its stages beside it as its own width allows (TaskView makes it a container): it may be a panel. -->
+<div class="grid @3xl:grid-cols-[minmax(0,1fr)_13rem]">
+	<div class="min-w-0 px-4 pt-3 pb-6 sm:px-5">
+		<div class="mb-3 flex items-center gap-2">
+			<div
+				class="inline-flex rounded-md border bg-card p-0.5 text-xs"
+				role="group"
+				aria-label="Show"
+			>
 				{#each FILTERS as f (f.id)}
 					<button
 						type="button"
-						class="rounded-full border px-3 py-1 text-xs transition-colors max-md:min-h-11 max-md:px-4 max-md:text-sm {strand ===
-						f.id
-							? 'border-foreground bg-foreground text-background'
+						class="rounded px-2.5 py-0.5 transition-colors max-md:min-h-9 {strand === f.id
+							? 'bg-muted font-medium text-foreground'
 							: 'text-muted-foreground hover:text-foreground'}"
 						aria-pressed={strand === f.id}
+						title={f.title}
 						onclick={() => (strand = f.id)}>{f.label}</button
 					>
 				{/each}
@@ -439,34 +467,38 @@
 			>
 		</div>
 		{#if !detail.timeline.available}
-			<p class="mb-6 text-sm text-muted-foreground">
+			<p class="mb-3 text-sm text-muted-foreground">
 				Its history is not available: {detail.timeline.reason}
 			</p>
 		{/if}
 
 		<ol aria-label="Timeline">
-			<!-- First, what the worker was told to do. -->
-			<li class="relative flex scroll-mt-28 gap-4 pb-8" id="stage-brief" data-stage="brief">
-				<span class="absolute top-7 bottom-0 left-[11px] w-0.5 bg-foreground/40"></span>
+			<!-- First, what the worker was told to do: its first line, opening to the whole brief. -->
+			<li
+				class="relative flex scroll-mt-28 gap-3 {isOpen('brief') ? 'pb-4' : 'pb-2.5'}"
+				id="stage-brief"
+				data-stage="brief"
+			>
+				<span class="absolute top-6 bottom-0 left-[9px] w-px bg-teal/50" aria-hidden="true"></span>
 				<span
-					class="relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-background"
-					><FileText class="size-3.5" aria-hidden="true" /></span
+					class="relative z-10 grid size-5 shrink-0 place-items-center rounded-full border bg-card text-muted-foreground"
+					><FileText class="size-3" aria-hidden="true" /></span
 				>
 				<div class="min-w-0 flex-1">
 					<button
 						type="button"
-						class="touch-target group flex w-full items-baseline gap-2 text-left"
+						class="touch-target group flex w-full min-w-0 items-baseline gap-2 text-left"
 						aria-expanded={isOpen('brief')}
 						onclick={() => flip('brief')}
 					>
-						<span class="font-display text-[1.12rem] font-medium group-hover:underline"
-							>Instructions</span
-						>
-						<span class="min-w-0 truncate text-sm text-muted-foreground"
-							>what {boss} asked the worker to do</span
+						<span class="shrink-0 text-sm font-semibold group-hover:underline">Instructions</span>
+						<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground"
+							>{isOpen('brief') || !briefLine
+								? `what ${boss} asked the worker to do`
+								: briefLine}</span
 						>
 						<ChevronRight
-							class="ml-auto size-4 shrink-0 self-center text-muted-foreground transition-transform {isOpen(
+							class="size-3.5 shrink-0 self-center text-muted-foreground transition-transform {isOpen(
 								'brief'
 							)
 								? 'rotate-90'
@@ -474,9 +506,9 @@
 							aria-hidden="true"
 						/>
 					</button>
-					{#if isOpen('brief')}
-						<div class="mt-3"><TaskBrief brief={detail.brief} taskId={task.id} /></div>
-					{/if}
+					<div class="mt-2" hidden={!isOpen('brief')}>
+						<TaskBrief brief={detail.brief} taskId={task.id} />
+					</div>
 				</div>
 			</li>
 
@@ -485,40 +517,52 @@
 				{@const done = s.state === 'done'}
 				{@const current = s.state === 'current'}
 				{@const finished = current && task.status === 'landed' && !s.failed}
+				{@const turning = current && working && !s.failed && !finished}
 				{@const open = s.state !== 'skipped' && isOpen(s.key)}
 				{@const items = sec.items.filter(keep)}
 				{@const words = stateWords(s)}
 				{@const gist = open ? null : stepGist(s, task, detail.evidence)}
 				<li
-					class="relative flex scroll-mt-28 gap-4 {open ? 'pb-10' : 'pb-5'}"
+					class="relative flex scroll-mt-28 gap-3 {open ? 'pb-4' : 'pb-2.5'}"
 					id="stage-{s.key}"
 					data-stage={s.key}
+					data-state={s.state}
 					data-open={open}
 				>
 					{#if n < tl.sections.length - 1 || tl.upcoming.length}
 						<span
-							class="absolute top-7 bottom-0 left-[11px] {done
-								? 'w-0.5 bg-foreground/40'
+							class="absolute top-6 bottom-0 left-[9px] {done
+								? 'w-px bg-teal/50'
 								: 'w-0 border-l border-dotted border-input'}"
+							aria-hidden="true"
 						></span>
 					{/if}
 					<span
-						class="relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium {done
-							? 'bg-foreground text-background'
-							: current
-								? t === 'trouble' || s.failed
-									? 'bg-danger text-white'
-									: t === 'you'
-										? 'bg-sea text-on-accent'
-										: finished
-											? 'bg-success text-on-accent'
-											: 'bg-foreground text-background ring-4 ring-foreground/15'
-								: 'border border-dashed bg-background text-muted-foreground'}"
+						class="relative z-10 grid size-5 shrink-0 place-items-center rounded-full text-[0.65rem] font-medium {done ||
+						finished
+							? 'bg-teal text-on-accent'
+							: s.failed || (current && t === 'trouble')
+								? 'bg-danger text-white'
+								: turning
+									? 'border-2 border-teal/25 bg-card text-teal'
+									: current
+										? t === 'you'
+											? 'bg-sea text-on-accent'
+											: 'border-2 border-gold bg-card text-gold'
+										: 'border border-dashed bg-background text-muted-foreground'}"
+						data-turning={turning || undefined}
 					>
-						{#if current && !finished && task.busy}<BusyRing class="bg-foreground" />{/if}
-						{#if done || finished}<CheckIcon class="size-3.5" aria-hidden="true" />
-						{:else if s.failed}<X class="size-3.5" aria-hidden="true" />
-						{:else}{n + 1}{/if}
+						{#if turning}<span
+								class="absolute -inset-0.5 rounded-full border-2 border-transparent border-t-teal motion-safe:animate-spin"
+								aria-hidden="true"
+							></span>{/if}
+						{#key s.state}
+							{#if done || finished}<span class="grid place-items-center" in:pop
+									><CheckIcon class="size-3" strokeWidth={3} aria-hidden="true" /></span
+								>
+							{:else if s.failed}<X class="size-3" aria-hidden="true" />
+							{:else}{n + 1}{/if}
+						{/key}
 					</span>
 					<div class="min-w-0 flex-1">
 						<button
@@ -530,14 +574,21 @@
 							onclick={() => flip(s.key)}
 						>
 							<span
-								class="shrink-0 font-display text-[1.12rem] font-medium group-enabled:group-hover:underline {s.state ===
+								class="shrink-0 text-sm font-semibold group-enabled:group-hover:underline {s.state ===
 								'skipped'
-									? 'text-muted-foreground italic'
+									? 'font-normal text-muted-foreground italic'
 									: ''}">{s.label}</span
 							>
-							{#if words}
+							{#if turning}
+								<span class="wh-shimmer shrink-0 text-xs text-teal" data-working
+									>working{#if underWay(sec.at, live.now)}&nbsp;· {underWay(
+											sec.at,
+											live.now
+										)}{/if}</span
+								>
+							{:else if words}
 								<span
-									class="shrink-0 text-sm {s.failed
+									class="shrink-0 text-xs {s.failed
 										? 'text-danger'
 										: t === 'normal' || t === 'landed' || s.state === 'skipped'
 											? 'text-muted-foreground'
@@ -545,11 +596,11 @@
 								>
 							{/if}
 							{#if s.state === 'skipped' && s.note}
-								<span class="min-w-0 truncate text-sm text-muted-foreground" title={s.note}
+								<span class="min-w-0 truncate text-xs text-muted-foreground" title={s.note}
 									>· {s.note}</span
 								>
 							{:else if gist}
-								<span class="min-w-0 truncate text-sm text-muted-foreground" title={gist}
+								<span class="min-w-0 truncate text-xs text-muted-foreground" title={gist}
 									>· {gist}</span
 								>
 							{/if}
@@ -561,23 +612,24 @@
 							{#if s.state !== 'skipped'}<ChevronRight
 									class="{sec.at
 										? ''
-										: 'ml-auto'} size-4 shrink-0 self-center text-muted-foreground transition-transform {open
+										: 'ml-auto'} size-3.5 shrink-0 self-center text-muted-foreground transition-transform {open
 										? 'rotate-90'
 										: ''}"
 									aria-hidden="true"
 								/>{/if}
 						</button>
 						{#if open}
-							<div id="stage-body-{s.key}" class="mt-4 space-y-5">
+							<div id="stage-body-{s.key}" class="mt-1.5 space-y-1.5">
 								{#if s.note}<p class="text-xs text-muted-foreground">
 										<LinkedText text={s.note} />
 									</p>{/if}
 								{#each items as i, k (k)}
-									{@const prev = items[k - 1]}
-									{@render item(i, !prev || !worker(prev))}
+									{@render item(i)}
 								{/each}
-								{#if strand === 'all' || strand === 'checks'}{@render evidence(s)}{/if}
-								{#if sec === lastSection && now}{@render now()}{/if}
+								{#if strand === 'all' || strand === 'checks'}<div class="space-y-2 pt-1">
+										{@render evidence(s)}
+									</div>{/if}
+								{#if sec === lastSection && now}<div class="pt-1">{@render now()}</div>{/if}
 							</div>
 						{/if}
 					</div>
@@ -585,12 +637,12 @@
 			{/each}
 
 			{#if tl.upcoming.length}
-				<li class="flex items-start gap-4 text-sm text-muted-foreground" data-stage="upcoming">
+				<li class="flex items-center gap-3 text-sm text-muted-foreground" data-stage="upcoming">
 					<span
-						class="grid size-6 shrink-0 place-items-center rounded-full border border-dashed bg-background"
-						><CircleDashed class="size-3.5" aria-hidden="true" /></span
+						class="grid size-5 shrink-0 place-items-center rounded-full border border-dashed bg-background"
+						><CircleDashed class="size-3" aria-hidden="true" /></span
 					>
-					<p class="pt-0.5 italic">
+					<p class="min-w-0 truncate text-xs">
 						Still to come: {tl.upcoming.map((s) => s.label).join(' · ')}
 					</p>
 				</li>
@@ -599,10 +651,10 @@
 	</div>
 
 	<!-- On a wide screen, the spare width holds the story's outline: jump to any stage. -->
-	<nav class="hidden border-l xl:block" aria-label="Stages">
-		<div class="sticky top-[6.25rem] p-5 text-sm">
+	<nav class="hidden border-l @3xl:block" aria-label="Stages">
+		<div class="sticky top-[6.25rem] px-4 py-3 text-sm">
 			<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">On this page</p>
-			<ol class="mt-3 space-y-2">
+			<ol class="mt-2 space-y-1.5">
 				<li>
 					<button type="button" class="hover:underline" onclick={() => jump('stage-brief')}
 						>Instructions</button

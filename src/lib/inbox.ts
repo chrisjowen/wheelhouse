@@ -766,8 +766,8 @@ export const cardTaskHref = (c: Pick<InboxCard, 'taskId' | 'secondMate'>) =>
 			? `/second-mates#mate-${encodeURIComponent(c.secondMate.id)}`
 			: `/tasks/${encodeURIComponent(c.taskId)}`;
 
-/** The Decisions page, opened on one card. */
-export const cardHref = (cardId: string) => `/inbox?d=${encodeURIComponent(cardId)}`;
+/** A card in the Firstmate chat, where it was asked and is answered, brought into view. */
+export const cardHref = (cardId: string) => `/?decision=${encodeURIComponent(cardId)}`;
 
 /**
  * What of the live fleet and messages the decision inbox is built from, as a

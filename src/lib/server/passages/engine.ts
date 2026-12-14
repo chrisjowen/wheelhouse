@@ -152,7 +152,8 @@ export function evaluate(
 			short: s.short,
 			column: s.column,
 			evidence: [...s.evidence],
-			failed: failed && i === index
+			failed: failed && i === index,
+			...(s.notify ? { notify: s.notify } : {})
 		};
 		if (i !== index && holds(s.skip_when, f, checks)) {
 			return { ...base, state: 'skipped', note: s.skip_note ?? 'Skipped.' };

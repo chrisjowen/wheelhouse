@@ -70,8 +70,10 @@ const TIMEOUT_MS = 10_000;
  * (one switched ephemeral or deleted), its events with where each source reaches
  * the captain, and its comms: catching up from a cursor, a snapshot, a message, a read,
  * Heads down, a PR of the captain's put to the fleet for review and where it is, their
- * first mate sent to review a PR, and its verdict; and what this ship's work did, sent to
- * the fleet's comms (docs/events.md, "Ships sending events").
+ * first mate sent to review a PR, and its verdict; what this ship's work did, sent to
+ * the fleet's comms (docs/events.md, "Ships sending events"); and the captain's fleet
+ * notifications: read from a seq, sent, Sent lately, one's state changed, and Clear
+ * (docs/notifications.md).
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -103,6 +105,15 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{
 		method: 'POST',
 		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/[0-9a-f-]{36}\/(?:ask|verdict)$/
+	},
+	{
+		method: 'GET',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/notifications(?:\?after=\d{1,15}|\/sent)?$/
+	},
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/notifications(?:\/clear|\/[A-Za-z0-9_:-]{4,80}\/state)?$/
 	}
 ];
 
@@ -472,6 +483,8 @@ export function parseFleetEvents(v: unknown): FleetEvents | null {
 /** The parser for an answer to `method path`. */
 export function parserFor(method: string, path: string): ((v: unknown) => unknown) | null {
 	if (!fleetsRequest(method, path)) return null;
+	// Fleet notifications (docs/notifications.md): server/cloud/notifications.ts reads each answer itself.
+	if (/\/notifications(?:\/|\?|$)/.test(path)) return (v) => (isObj(v) ? v : null);
 	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
 	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
 	if (path.endsWith('/comms/ships')) return parseShipsSent;

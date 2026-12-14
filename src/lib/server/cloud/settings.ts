@@ -177,6 +177,14 @@ export const originDir = (dir: string, deviceId: string) =>
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
+ * This computer: a loopback address, or a name under `localhost`, which
+ * browsers resolve to it themselves. The gateway `wheelhouse gateway start`
+ * runs is `cloud.localhost`, so its relay hosts (`<label>.cloud.localhost`)
+ * share one site with it.
+ */
+const isLoopback = (hostname: string) => LOOPBACK.has(hostname) || hostname.endsWith('.localhost');
+
+/**
  * A gateway address as typed, as the origin it names, or null with why: https,
  * or plain http only to this computer (for testing), with no path, query or
  * credentials.
@@ -188,7 +196,7 @@ export function gatewayOrigin(
 	if (!u) return { ok: false, error: `${raw.trim() || 'That'} is not a URL.` };
 	if (u.username || u.password)
 		return { ok: false, error: 'The gateway URL may not carry credentials.' };
-	const loopback = LOOPBACK.has(u.hostname.toLowerCase());
+	const loopback = isLoopback(u.hostname.toLowerCase());
 	if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loopback)) {
 		return { ok: false, error: 'The gateway must be an https:// URL.' };
 	}

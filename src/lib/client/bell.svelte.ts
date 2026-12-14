@@ -57,7 +57,8 @@ export const DEFAULT_SETTINGS: BellSettings = {
 		landed: true,
 		issue: true,
 		'events-paused': true,
-		health: true
+		health: true,
+		fleet: true
 	}
 };
 

@@ -10,15 +10,8 @@ const on = (path: string, pages: { href: string; label: string }[] = []) =>
 		.map((s) => s.label);
 
 describe('the main sections', () => {
-	const SHIP = [
-		'Harbor',
-		'Firstmate',
-		'Second Mates',
-		'Ship Decisions',
-		'Documents',
-		'Logbook',
-		'Health'
-	];
+	// No Harbor and no Ship Decisions: the Firstmate page's task rail and chat are both now.
+	const SHIP = ['Firstmate', 'Second Mates', 'Documents', 'Logbook', 'Health'];
 
 	it('lists Your Ship, then Fleet, then the plugin pages and Plugins, each in its group', () => {
 		const pages = [{ href: '/plugins/improve/proposals', label: 'Improvements' }];
@@ -26,12 +19,14 @@ describe('the main sections', () => {
 		expect(sections.map((s) => s.label)).toEqual([
 			...SHIP,
 			'Fleet',
+			'Alerts',
 			'Activity',
 			'Improvements',
 			'Plugins'
 		]);
 		expect(sections.map((s) => s.group)).toEqual([
 			...SHIP.map(() => 'ship'),
+			'fleet',
 			'fleet',
 			'fleet',
 			'plugins',
@@ -47,22 +42,20 @@ describe('the main sections', () => {
 			mainSections('/', [], 2)
 				.map((s) => s.label)
 				.slice(0, 3)
-		).toEqual(['Harbor', 'Firstmate', 'Crew']);
+		).toEqual(['Firstmate', 'Crew', 'Second Mates']);
 		expect(on('/crew')).toEqual(['Crew']);
 	});
 
 	it('marks the section the page belongs to', () => {
 		expect(on('/')).toEqual(['Firstmate']);
-		expect(on('/harbour')).toEqual(['Harbor']);
-		expect(on('/tasks/t1/doc')).toEqual(['Harbor']);
+		expect(on('/tasks/t1/doc')).toEqual(['Firstmate']);
 		expect(on('/second-mates')).toEqual(['Second Mates']);
 		expect(on('/second-mates/docket')).toEqual(['Second Mates']);
 		expect(on('/documents')).toEqual(['Documents']);
 		expect(on('/records/wheelhouse/wh-x')).toEqual(['Documents']);
 		expect(on('/library/wheelhouse/guides/x')).toEqual(['Documents']);
-		expect(on('/projects/lumen')).toEqual(['Harbor']);
-		expect(on('/projects/lumen/passage/edit')).toEqual(['Harbor']);
-		expect(on('/inbox')).toEqual(['Ship Decisions']);
+		expect(on('/projects/lumen')).toEqual(['Firstmate']);
+		expect(on('/projects/lumen/passage/edit')).toEqual(['Firstmate']);
 		expect(on('/events')).toEqual([]);
 		expect(on('/settings/events')).toEqual([]);
 		expect(on('/remotes')).toEqual([]);
@@ -82,6 +75,7 @@ describe('the main sections', () => {
 		expect(here('/fleet')).toEqual(['Fleet']);
 		expect(here('/fleet/new')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
+		expect(here('/fleet/alerts')).toEqual(['Alerts']);
 		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
 		expect(activity).toMatchObject({ soon: true, on: false });
 		expect(FLEET_LOCKED).toContain('Connect this Mac in Fleet');
@@ -111,11 +105,11 @@ describe('the main sections', () => {
 	});
 });
 
-describe('the way back to Harbour', () => {
-	it('opens the Harbour board for the task’s project, never the home page', () => {
-		expect(harbourHref('lumen')).toBe('/harbour?project=lumen');
-		expect(harbourHref('ai innovations/chat')).toBe('/harbour?project=ai%20innovations%2Fchat');
-		expect(harbourHref()).toBe('/harbour');
-		expect(harbourHref(null)).toBe('/harbour');
+describe('the way back from a task', () => {
+	it('opens the task’s project page, else the home page’s task rail', () => {
+		expect(harbourHref('lumen')).toBe('/projects/lumen');
+		expect(harbourHref('ai innovations/chat')).toBe('/projects/ai%20innovations%2Fchat');
+		expect(harbourHref()).toBe('/');
+		expect(harbourHref(null)).toBe('/');
 	});
 });

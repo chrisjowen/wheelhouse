@@ -16,7 +16,7 @@ import { inbox } from './inbox.svelte';
  * The captain's calls in this browser (lib/calls.ts holds the rules): which
  * they have seen (on screen for a moment, kept in this browser), the calls
  * they saw that cleared themselves (kept until put away), and a call to bring
- * forward in On deck (the chat's "With you ›").
+ * into view in the chat (the header's unseen count).
  */
 class Calls {
 	seen = $state<Seen>({});
@@ -24,10 +24,8 @@ class Calls {
 	cleared = $state<ClearedCall[]>([]);
 	/** How many cleared themselves before the captain saw them, since this page opened. */
 	clearedUnseen = $state(0);
-	/** A call On deck should bring into view (and open Needs you for), once. */
+	/** A call the home page should bring into view in the chat, once. */
 	jump = $state<string | null>(null);
-	/** A crew whose work On deck should bring forward (`all` for every crew), once: the chat's All hands card. */
-	muster = $state<string | null>(null);
 
 	private loaded = false;
 	private last: InboxCard[] | null = null;
@@ -101,7 +99,7 @@ class Calls {
 		this.cleared = this.cleared.filter((c) => c.card.id !== id);
 	}
 
-	/** On deck: bring this call into view. */
+	/** The home page: bring this call into view in the chat. */
 	bringForward(id: string) {
 		this.jump = id;
 	}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { CommanderError } from 'commander';
+import { resolveLocalhostNames } from '../src/lib/server/localhost-names';
 import { EXIT } from './agent';
 import { program } from './index';
 
@@ -8,6 +9,9 @@ import { program } from './index';
  * program() in index.ts, which runs nothing on import, so the operations
  * reference (cli/operations.ts) can read the same commands' help.
  */
+
+// The gateway `wheelhouse gateway start` runs is at cloud.localhost, which Node cannot resolve on a Mac.
+resolveLocalhostNames();
 
 try {
 	await program().parseAsync(process.argv);

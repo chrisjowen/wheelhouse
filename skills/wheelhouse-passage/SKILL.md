@@ -35,6 +35,14 @@ Never write either file by hand: the commands below check it and save it only ov
    `--dry-run` prints the file it would save. It keeps everything already in the captain's file, checks the result and saves only over what it read.
 
 4. **Anything a preset does not cover:** `wheelhouse passage get <project> > passage.yaml` (its digest goes to stderr), edit it, `wheelhouse passage check <project> passage.yaml`, then `wheelhouse passage apply <project> passage.yaml --base <digest>` (`--base new` for a file that does not exist yet). Exit 5 means it changed since you read it: read it again and redo the edit.
+   **Notify the fleet** when a task reaches a step (the captain asks for it, or it is in Fleet → Alerts → In a passage): give that step a `notify:` in the captain's file, as a restyle of the step by its id. Every task of the project then tells them, at once, when it gets there:
+
+   ```yaml
+   stages:
+     - id: landed
+       notify: { to: fleet, as: fyi } # to: fleet, logins (maya, jonas) or team:<slug>; as: review, question, waiting, alert, fyi or note
+   ```
+
 5. **Verify:** `wheelhouse passage show <project>` again: the new step is there and the captain's source applies with no errors.
 6. **Confirm the step can reach:** its checks must find real data (a GitHub release containing the merge, the npm version). If the project's process does not produce that data yet, route the fix to whoever owns the project's release process, and say so.
 

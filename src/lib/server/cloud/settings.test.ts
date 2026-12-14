@@ -37,8 +37,15 @@ describe('gatewayOrigin', () => {
 			ok: true,
 			origin: 'http://127.0.0.1:8080'
 		});
+		// The gateway `wheelhouse gateway start` runs, with relay hosts under it on one site.
+		expect(gatewayOrigin('http://cloud.localhost:8787')).toEqual({
+			ok: true,
+			origin: 'http://cloud.localhost:8787'
+		});
 		for (const bad of [
 			'http://cloud.example.com',
+			'http://localhost.example.com',
+			'http://cloud.localhost.example.com',
 			'https://cloud.example.com/pair',
 			'https://u:p@x.com',
 			'ftp://x',

@@ -1,6 +1,6 @@
 # Wheelhouse operations reference
 
-Generated from Wheelhouse 0.58.0 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
+Generated from Wheelhouse 0.59.0 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
 
 Route access: **read** needs no token (a GET from this computer); **agent token** takes `Authorization: Bearer <token>` from the running record, which the `wheelhouse` agent commands send for you; **page only** needs the open page’s session, so use a command or ask the captain; **captain only** is the captain’s own call and refuses the agent token with the page to make it on. Paths marked *experimental* answer 404 until that feature is on in Settings → Experimental features.
 
@@ -25,6 +25,8 @@ Commands:
                        GitHub) and restart it.
   remote [options]     Reach this Wheelhouse from anywhere through a Wheelhouse Cloud gateway (off
                        until you start it in Fleet → Remote control, or `remote run`).
+  gateway [options]    Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and
+                       fleets, as Fleetyard runs them), with no account anywhere.
   skills [options]     The agent skills Wheelhouse installs for Firstmate and its crew: what is
                        installed, what changed, and settling local edits.
   knowledge [options]  This ship’s access to its teams’ knowledge (Docket) through its fleet: what
@@ -451,6 +453,77 @@ Options:
   --gateway <url>  the gateway to pair with, when this machine is not paired yet (default: the one
                    set, else https://fleetyard.io)
   --name <name>    the name this machine gets there (default: its host name)
+  -h, --help       display help for command
+```
+
+### wheelhouse gateway
+
+```text
+Usage: wheelhouse gateway [options] [command]
+
+Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and fleets, as Fleetyard runs
+them), with no account anywhere.
+
+Options:
+  --config-dir <dir>  the Wheelhouse config directory, where gateway.yaml and Fleet → Remotes'
+                      gateways are (default: $WHEELHOUSE_CONFIG_DIR, else
+                      $XDG_CONFIG_HOME/wheelhouse, else ~/.config/wheelhouse)
+  -h, --help          display help for command
+
+Commands:
+  start [options]     Start the gateway in the background, as gateway.yaml sets it (on
+                      http://cloud.localhost:8787 by default), and save it on Fleet → Remotes as
+                      "This computer".
+  status              Whether the gateway `start` ran is up, and where its files are.
+  stop                Stop the gateway `start` ran (only that process).
+  logs [options]      The end of the gateway's log.
+  help [command]      display help for command
+```
+
+### wheelhouse gateway start
+
+```text
+Usage: wheelhouse gateway start [options]
+
+Start the gateway in the background, as gateway.yaml sets it (on http://cloud.localhost:8787 by
+default), and save it on Fleet → Remotes as "This computer".
+
+Options:
+  --use       also switch this Wheelhouse to it (Fleet → Remotes) instead of only saving it
+  -h, --help  display help for command
+```
+
+### wheelhouse gateway status
+
+```text
+Usage: wheelhouse gateway status [options]
+
+Whether the gateway `start` ran is up, and where its files are.
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse gateway stop
+
+```text
+Usage: wheelhouse gateway stop [options]
+
+Stop the gateway `start` ran (only that process).
+
+Options:
+  -h, --help  display help for command
+```
+
+### wheelhouse gateway logs
+
+```text
+Usage: wheelhouse gateway logs [options]
+
+The end of the gateway's log.
+
+Options:
+  -n, --lines <n>  how many lines (default: 50)
   -h, --help       display help for command
 ```
 
@@ -1141,6 +1214,9 @@ Options:
 | `/api/firstmate/uploads` | POST | page only |
 | `/api/firstmate/uploads/[day]/[id]/[name]` | GET | read |
 | `/api/fleet` | GET | read |
+| `/api/fleet/alerts` | GET | read |
+| `/api/fleet/alerts` | POST | page only |
+| `/api/fleet/alerts` | DELETE | page only |
 | `/api/fleet/comms` | GET | read |
 | `/api/fleet/comms` | POST | captain only |
 | `/api/fleet/comms/ask-review` | POST | captain only |
@@ -1157,6 +1233,13 @@ Options:
 | `/api/fleet/members/ships` | GET | read |
 | `/api/fleet/membership` | GET | read |
 | `/api/fleet/membership` | POST | captain only |
+| `/api/fleet/notifications` | GET | read |
+| `/api/fleet/notifications` | POST | page only |
+| `/api/fleet/notifications/asks` | POST | page only |
+| `/api/fleet/notifications/clear` | POST | page only |
+| `/api/fleet/notifications/sample` | GET | read |
+| `/api/fleet/notifications/sample` | POST | page only |
+| `/api/fleet/notifications/state` | POST | page only |
 | `/api/fleet/share` | GET | read |
 | `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |

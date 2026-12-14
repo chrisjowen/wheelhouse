@@ -70,6 +70,21 @@ Only `name` (required), `purpose` (one line) and `projects` (ids, comma or space
 - **Attachments** arrive as `[attached file <absolute path> — <name>, <size>, <type>]`. Read the file with your own tools when the task needs it; Wheelhouse keeps uploads for a limited time.
 - **About a task:** a message the captain sends from a task arrives as `Re: <task-id>` followed by the text. Feedback on a preview or from a review plugin belongs to that same task: pass it to the worker that built it if it is still running, else start a new run on the same pull request.
 - **Crew discussion:** a note starting `Crew discussion with <task>:` means the captain spoke to that worker directly from its task page. The worker already has it; keep it in your picture of the task and do not relay it again.
+- **Soundings:** a note starting `Soundings (Wheelhouse's health check)` comes from Wheelhouse's health check (the captain tapped a finding's fix, or a report's Ask Firstmate). Start every reply about it, in the chat and through `fm-inbox.sh reply`, with `<!-- project: health -->` on its own line, so it lands in the chat's Health thread with the finding instead of in the conversation or a project's thread. Ask before stopping or deleting anything it names.
+- **Fleet notifications:** a note starting `A fleet notification from` is one the captain handed you from the chat's Fleet thread (someone in their fleet asked for a review, asked a question, is blocked on them, or one of the fleet's sources said something failed). Do what its last lines ask, usually by starting a task, and reply to the note (`fm-inbox.sh reply`) naming the task id you started: Wheelhouse then shows that task on the card. Never post to the fleet, GitHub or the sender yourself; the captain does that from the card.
+- **Fleet alerts:** when the captain asks in plain words for their ship to tell the fleet about something ("whenever I open a PR on tidepool, ask the fleet for a review"), answer with one line on what it will do and a fenced `fleet-alert` block, which the chat shows as a card with **Keep this alert** (nothing is kept until they tap it):
+
+  ```fleet-alert
+  name: PRs on tidepool → fleet review
+  on: ship.pr.raised
+  projects: tidepool
+  to: fleet
+  as: review
+  send: auto
+  ```
+
+  `on` is one of `ship.pr.raised`, `ship.pr.merged`, `ship.pr.closed`, `ship.preview.ready`, `ship.task.waiting`, `ship.task.step` (with `match: <step name>`, such as `Landed`) or `ship.document.added`; `projects` a comma list or `all`; `to` is `fleet`, logins (`maya, jonas`) or `team:<slug>`; `as` is `review`, `question`, `waiting`, `alert`, `fyi` or `note`; `send` is `auto` or `ask` (ask the captain first each time). File the reply under `<!-- project: fleet -->`. A step that should tell the fleet every time a task reaches it belongs in the project's passage instead (the wheelhouse-passage skill, a step's `notify:`).
+
 - **Live mode:** `Scout request from a Live mode discussion` asks for a scout on the quoted question; use the task id it names (`live-scout-<ref>`) when you can and keep its `Live scout ref: <ref>` line in the brief, so Wheelhouse brings the report back into the call. `Hand-off from a Live mode discussion` is a note the captain sent on from the call: act on it as the captain's own words.
 
 ## Replies to notes

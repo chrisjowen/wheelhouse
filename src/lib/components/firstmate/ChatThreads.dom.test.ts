@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aliases } from '$lib/client/aliases.svelte';
 import { firstmateChat } from '$lib/client/chat.svelte';
+import { live } from '$lib/client/live.svelte';
 import type { Project, TaskSummary } from '$lib/types';
 import { taskSummary } from '../../../../tests/helpers/task-summary';
 
@@ -40,10 +41,16 @@ const project = (id: string): Project => ({
 let app: ReturnType<typeof mount>;
 let fetchMock: ReturnType<typeof vi.fn>;
 const pick = vi.fn();
+const focusOn = vi.fn();
+const toggleRail = vi.fn();
 
 const open = (
 	thread: string | null,
-	{ now = '09:30', tasks = [] }: { now?: string; tasks?: TaskSummary[] } = {}
+	{
+		now = '09:30',
+		tasks = [],
+		focusTask = null
+	}: { now?: string; tasks?: TaskSummary[]; focusTask?: string | null } = {}
 ) => {
 	document.body.innerHTML = '';
 	app = mount(Chat, {
@@ -51,13 +58,15 @@ const open = (
 		props: {
 			token: 't',
 			railOpen: false,
-			onToggleRail: () => {},
+			onToggleRail: toggleRail,
 			health: { label: 'All quiet', tone: 'success' },
 			now: Date.parse(`2026-11-09T${now}:00Z`),
 			projects: [project('tidepool'), project('lumen')],
 			tasks,
 			thread,
-			onPickThread: pick
+			onPickThread: pick,
+			focusTask,
+			onFocusTask: focusOn
 		}
 	});
 	flushSync();
@@ -82,6 +91,8 @@ async function send(words: string): Promise<string> {
 beforeEach(() => {
 	state.page.data = {};
 	pick.mockClear();
+	focusOn.mockClear();
+	toggleRail.mockClear();
 	fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
 	vi.stubGlobal('fetch', fetchMock);
 	Element.prototype.scrollIntoView = vi.fn();
@@ -254,44 +265,51 @@ describe('threads in the chat', () => {
 		);
 	});
 
-	describe('lanes', () => {
-		it('shows a lane per thread over the chat, and picks one from it or from ⌥ and a digit', () => {
+	describe('reading one thread or task', () => {
+		// A tidepool task, with Firstmate's words about it and about tidepool in general.
+		const retries = taskSummary('tp-retries', 'with-firstmate', {
+			projectId: 'tidepool',
+			shortTitle: 'No POST retries'
+		});
+		const aboutRetries = () => {
+			firstmateChat.records = [
+				firstmate('a1', '01', '<!-- project: tidepool/tp-retries -->\nRetries are off for POSTs.'),
+				done('d1', '01'),
+				firstmate('a2', '02', '<!-- project: tidepool -->\nThe scout is back.'),
+				done('d2', '02')
+			];
+		};
+
+		it('has no lane tags over the chat: the task rail beside it is the filter', () => {
 			open(null);
-			const lanes = [...document.querySelectorAll<HTMLButtonElement>('[data-lanes] .lane')];
-			expect(lanes.map((l) => l.querySelector('.lane-name')?.textContent ?? 'All')).toEqual([
-				'All',
-				'lumen',
-				'tidepool',
-				'Unsorted'
-			]);
-			lanes[2].click();
-			expect(pick).toHaveBeenCalledWith('tidepool');
-			window.dispatchEvent(
-				new KeyboardEvent('keydown', { code: 'Digit1', altKey: true, bubbles: true })
-			);
-			expect(pick).toHaveBeenLastCalledWith('lumen');
-			window.dispatchEvent(
-				new KeyboardEvent('keydown', { code: 'Digit0', altKey: true, bubbles: true })
-			);
-			expect(pick).toHaveBeenLastCalledWith(null);
+			expect(document.querySelector('[data-lanes]')).toBeNull();
+			// A phone's bar names what is read, and opens the tasks.
+			const bar = document.querySelector<HTMLButtonElement>('[data-phone-tasks]')!;
+			expect(bar.textContent).toContain('All conversation');
+			bar.click();
+			expect(toggleRail).toHaveBeenCalled();
 		});
 
-		it('names the lane in the chat’s bar, which opens every lane in a sheet (phones)', async () => {
-			open('lumen');
-			const title = document.querySelector<HTMLButtonElement>('.lane-title')!;
-			expect(title.textContent).toContain('lumen');
-			title.click();
-			flushSync();
-			await vi.waitFor(() => expect(document.querySelector('[data-lane-sheet]')).not.toBeNull());
-			const rows = [...document.querySelectorAll<HTMLButtonElement>('[data-lane-sheet] .lane-row')];
-			expect(rows.map((r) => r.textContent?.trim())).toEqual([
-				'All',
-				'lumen',
-				'tidepool',
-				'Unsorted'
-			]);
-			rows[2].click();
-			expect(pick).toHaveBeenCalledWith('tidepool');
+		it('focused on a task, shows only what is about it, and sends in that task', async () => {
+			aboutRetries();
+			open(null, { tasks: [retries], focusTask: 'tp-retries' });
+			expect(bubble('a1-t')).not.toBeNull();
+			expect(bubble('a2-t')).toBeNull();
+			expect(document.querySelector('[data-send-in]')!.textContent!.replace(/\s+/g, ' ')).toMatch(
+				/Sent in tidepool.*No POST retries.*the task you’re focused on/
+			);
+			expect(await send('ship it')).toBe('[project tidepool/tp-retries] ship it');
+		});
+
+		it('focuses on a tag’s task when the fleet has it', () => {
+			aboutRetries();
+			open(null, { tasks: [retries] });
+			const tag = [...document.querySelectorAll<HTMLButtonElement>('.thread-tag-show')].find((b) =>
+				b.textContent?.includes('No POST retries')
+			)!;
+			tag.click();
+			expect(focusOn).toHaveBeenCalledWith('tp-retries');
+			expect(pick).not.toHaveBeenCalled();
 		});
 
 		it('says where a message goes inside the box too, for a phone', () => {
@@ -311,30 +329,79 @@ describe('threads in the chat', () => {
 			open(null, { now: '09:30' });
 			expect(document.querySelector('[data-send-in]')).toBeNull();
 		});
+	});
+});
 
-		it('narrows a lane to one of its tasks, and sends in that task', async () => {
-			firstmateChat.records = [
-				firstmate('a1', '01', '<!-- project: tidepool/tp-retries -->\nRetries are off for POSTs.'),
-				done('d1', '01'),
-				firstmate('a2', '02', '<!-- project: tidepool -->\nThe scout is back.'),
-				done('d2', '02')
-			];
-			const retries = taskSummary('tp-retries', 'with-firstmate', {
-				projectId: 'tidepool',
-				shortTitle: 'No POST retries'
-			});
-			open('tidepool', { tasks: [retries] });
-			const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-lane-tasks] button')];
-			expect(chips.map((c) => c.textContent?.trim())).toEqual([
-				'All of tidepool',
-				'No POST retries',
-				'General'
-			]);
-			chips[1].click();
-			flushSync();
-			expect(bubble('a1-t')).not.toBeNull();
-			expect(bubble('a2-t')).toBeNull();
-			expect(await send('ship it')).toBe('[project tidepool/tp-retries] ship it');
+describe('the Health thread', () => {
+	const healthChat = (clearedAt: string | null = null, dismissed: string[] = []) => {
+		live.soundings = {
+			on: true,
+			cards: [
+				{
+					id: 'r1',
+					at: '2026-11-09T09:03:00.000Z',
+					headline: 'A background service is crash-looping.',
+					title: 'Crash loop',
+					cause: null,
+					fix: null,
+					more: 0
+				}
+			],
+			clearedAt,
+			dismissed
+		};
+		firstmateChat.records = [
+			...firstmateChat.records,
+			firstmate('h1', '04', '<!-- project: health -->\nThe claw agent has a bad config key.'),
+			done('dh', '04')
+		];
+	};
+	afterEach(() => {
+		live.soundings = { on: false, cards: [], clearedAt: null, dismissed: [] };
+	});
+
+	it('keeps Soundings and Firstmate’s replies to it out of All conversation', () => {
+		healthChat();
+		open(null);
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		expect(bubble('h1-t')).toBeNull();
+		expect(bubble('u1')).not.toBeNull();
+	});
+
+	it('reads them together in their own thread, with a Clear', () => {
+		healthChat();
+		open('health');
+		expect(document.querySelector('[data-soundings-card]')).not.toBeNull();
+		expect(bubble('h1-t')!.textContent).toContain('bad config key');
+		expect(bubble('u1')).toBeNull();
+		expect(document.querySelector('[data-health-clear]')).not.toBeNull();
+	});
+
+	it('hides what was cleared or dismissed until Show earlier messages', () => {
+		healthChat('2026-11-09T09:03:30.000Z');
+		open('health');
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		expect(bubble('h1-t')).not.toBeNull();
+		const bar = document.querySelector('[data-health-bar]')!;
+		expect(bar.textContent!.replace(/\s+/g, ' ')).toMatch(/1 handled item hidden/);
+		document.querySelector<HTMLButtonElement>('[data-health-earlier]')!.click();
+		flushSync();
+		expect(document.querySelector('[data-soundings-card]')).not.toBeNull();
+	});
+
+	it('dismisses one finding, kept by Soundings', async () => {
+		healthChat();
+		open('health');
+		document.querySelector<HTMLButtonElement>('[data-health-dismiss="r1"]')!.click();
+		flushSync();
+		expect(document.querySelector('[data-soundings-card]')).toBeNull();
+		await vi.waitFor(() =>
+			expect(fetchMock.mock.calls.some(([url]) => url === '/api/soundings')).toBe(true)
+		);
+		const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/soundings')!;
+		expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+			action: 'dismiss',
+			id: 'r1'
 		});
 	});
 });

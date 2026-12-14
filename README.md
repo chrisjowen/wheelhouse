@@ -34,21 +34,15 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
 
 ## ✨ What you get
 
-- 💬 **Talk to Firstmate like a teammate.** Chat, answer with buttons, mention tasks with `#`, run commands with `/`, or just dictate. A live preview shows as a card under the reply about it, and every open decision as a card you can answer in place.
+- 💬 **Talk to Firstmate like a teammate.** Chat, answer with buttons, mention tasks with `#`, run commands with `/`, or just dictate. A live preview shows as a card under the reply about it, and every open call as a card you answer right there, flagged on its task's card beside the chat.
 
   ![The Firstmate chat: a reply that a pull request is ready, with its live preview as a card underneath, showing the app and links to the pull request and a full-size view](docs/screenshots/chat-preview.png)
 
   ![A decision in the Firstmate chat: Firstmate's message, then the card asking which onboarding design should ship, with a written answer, a note and Discuss to talk it through](docs/screenshots/chat-decision.png)
 
-- 🗺️ **Harbour.** Every project on one board: a lane per project, a column per state, so what needs you, what is moving and what landed read at a glance. Open a project for its work, each task with a live console.
-
-  ![Harbour: a card per project, the one that needs you first, each with what waits on you, the work under way and its step, and what landed this week](docs/screenshots/harbour.png)
+- 🧭 **One bridge for every task.** Beside the chat, every task in play as a card with its passage as a bar and a flag for anything stuck or waiting on you. Select one to focus the conversation on it, with its Overview, Timeline, Live preview, Changes, Docs and Screenshots a click away; open a project for all its work.
 
   ![A project page: lumen's banner with what needs you, a row of tabs for its work, issues, links, secrets and passage, and the tasks waiting on your move](docs/screenshots/project.png)
-
-- 📡 **Radar.** Watch the whole fleet flow from Queued to Landed, live.
-
-  ![Fleet radar: every task as a dot moving from Queued through Building, Testing and Pull request to Landed](docs/screenshots/radar.png)
 
 - 🔔 **The ship's bell.** Rings for green PRs, questions, stuck workers and landed merges.
 
@@ -57,14 +51,6 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
 - 🎙️ **Live mode.** Turn on **Live** in the Firstmate chat to talk a decision through out loud with a discussion crew member that knows the fleet, while Firstmate keeps the watch. Push to talk (hold Space for 2 seconds over the chat, or the talk button on a phone) or hands-free, with barge-in; diagrams, charts, task cards and pictures in the chat; a Captain's briefing for Firstmate at the end. Browser voices by default, ElevenLabs optional in **Settings → Voice** (key kept in the vault). [Live mode](docs/guide.md).
 - 📲 **Install it as an app.** **Install Wheelhouse** in the menu (Chrome, Edge) or Add to Home Screen on a phone opens it in a window of its own that starts fast and says so when the computer is out of reach. It keeps only the app shell, never your work. [Installing Wheelhouse as an app](docs/guide.md#installing-wheelhouse-as-an-app).
 - 🔔 **Events (part of Fleet).** **Fleet → Events** shows what came into your fleet and lets you choose where each source reaches you: your Firstmate, your morning brief, or not at all. Sources are set on Fleetyard. [Events guide](docs/events.md).
-
-- ✅ **Decisions.** Every open decision in one place, like an email inbox: what needs you first, a short summary, its options to pick, or ask about it first.
-
-  ![Decisions: Needs you, with a held question and Chat about this, and Handled by Firstmate opened to the questions Firstmate is settling itself](docs/screenshots/inbox.png)
-
-- 🧭 **Task pages.** Every check, file, PR and log for a task in one place, sliding out over the page from any link to the task.
-
-  ![A task page: the automated checks step by step, with two failing tests and the start of their output](docs/screenshots/task.png)
 
 - 📜 **The conversation.** Every question a worker asked and how it was answered.
 
@@ -142,7 +128,7 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 
 ### How the agents run
 
-- **Decisions** is every open decision in one place, laid out like an email inbox: a narrow list, what needs you first (what Firstmate escalated to you, then what you are following up in the chat, then what Firstmate is settling itself, each the longest waiting first), with type and project filters and other orders, and beside it the decision chosen, in full. It opens short: the question and a line or two summing it up, written in the background by the discussion crew from the decision, its task and the report it names. Pinned at its foot are the options as quick picks, **Other** for your own words and **Decide**, and a box to ask the crew about it, which answers briefly and offers what you agree on as the answer. Everything it rests on (its task, documents, previews and screenshots) is one fold away. On deck's Needs you and a task's page show a badge that opens the page on their decisions, and the chat keeps each decision answerable where it was asked, with **Open in Decisions**. **Dismiss** closes any question with a reason. Answers go to Firstmate as messages, and an answered decision leaves every list at once. The calls Firstmate made itself this week sit folded under **Decided by Firstmate**, where you can take any of them over. Keys: `j`/`k` move, `l` later.
+- **Calls** are answered in the Firstmate chat, where each was asked: every call waiting on you shows there in full, with what it rests on, Firstmate's recommendation and its answers (the options as quick picks, **Other** for your own words, a note with any of them), and its task's card on the task rail carries its flag until you answer it.
 - **Preview feedback** is talked through first: on a task's Live preview, a helper that sees only that preview (its page, screenshots, instructions and history) answers, asks and builds a feedback list you edit; **Send to Firstmate** sends the list as one message for the same task, and it shows in the chat.
 - **Passage** checks that run a command stay off until you allow exactly those commands.
 - **Shared reviews** (a bundled plugin, off until you turn it on) put a prototype or a worker's live app behind sign-in for several people to comment on the spot they mean; closing the review takes the link down and sends the comment threads the captain picks to Firstmate as one note for the task's worker, either as they are or tidied by the preview helper into points the captain edits and picks first (the comments stay in the review's bundle). Reviews start as local previews, and go live only on a review server you deploy and name in its settings; see [Shared review](plugins/shared-review/README.md).
@@ -154,6 +140,7 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 - [Guide](docs/guide.md): every page in detail, the Firstmate session, options and security. It also documents the retired Discord messaging integration and where its untouched configuration remains.
 - [Passage files](docs/passages.md): add steps such as **Deployed**, **Released** or a local deploy.
 - [The vault](docs/vault.md): `wh-vault`, secrets by name for the crew, and what it does not protect.
+- [A gateway on this computer](docs/gateway.md): `wheelhouse gateway start` runs the gateway Fleetyard runs (sign-in, pairing, the relay, fleets) here, with no account anywhere; its settings are in `gateway.yaml`.
 - [Plugins](docs/plugins.md): the built-in and bundled plugins, how to write one, and how to install and update one from its own repository (`wheelhouse plugin install org/repo`, **Install plugin** on the Plugins page, or from a result in **Plugins** in the menu, after a review of what it is).
 - [Plugin registries](docs/plugin-registry.md): the registry manifest the **Plugins** search reads, and how to run a registry of your own.
 - [How Wheelhouse reads Firstmate](docs/architecture.md): its data sources, messaging and HTTP API.
@@ -162,4 +149,6 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 
 ## License
 
-MIT
+Wheelhouse is source-available under the [Functional Source License 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You may use, modify and self-host it for any purpose except offering it, or something substantially like it, as a competing commercial product or service. Each version also becomes MIT-licensed two years after it is released. Versions up to 0.58.0 were released under MIT and stay MIT.
+
+The [plugin SDK](packages/plugin-sdk) and the bundled plugins stay MIT, so plugins you build on them carry no such restriction. [NOTICE](NOTICE) has the details.

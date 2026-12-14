@@ -52,6 +52,16 @@ export function taskTabs(o: {
 }
 
 /**
+ * A task's tabs as the home page's focus on it shows them, under the
+ * Firstmate chat's own switch: the overview a tab of its own first, and the
+ * worker's conversation read as the crew's.
+ */
+export const focusTabs = (tabs: TaskTab[]): TaskTab[] => [
+	{ id: 'overview', label: 'Overview' },
+	...tabs.map((t) => (t.id === 'chat' ? { ...t, label: 'Crew' } : t))
+];
+
+/**
  * The tab a `?tab=` value asks for, when the page has it; an old tab's content
  * is in the Timeline; anything else opens the Timeline.
  */

@@ -1,0 +1,26 @@
+# Optional native mTLS listener (docs/protocol.md section 11.5) for the Compose install:
+#   docker compose -f compose.yaml -f compose.mtls.yaml up -d --wait
+# WHC_MTLS_CA_DIR is a directory owned by uid 1000 holding root.crt, intermediate.crt,
+# intermediate.key and revoked.json from `wheelhouse-gateway start --init-ca`, with root.key
+# removed. The gateway records the certificates it issues there.
+services:
+  gateway:
+    environment:
+      WHC_NATIVE_MTLS_CA_DIR: /var/lib/wheelhouse-gateway/mtls-ca
+      WHC_NATIVE_MTLS_CERT_FILE: /run/secrets/native_tls_cert
+      WHC_NATIVE_MTLS_KEY_FILE: /run/secrets/native_tls_key
+      WHC_NATIVE_MTLS_PORT: "3443"
+    ports:
+      # Native clients connect here directly; keep TLS-terminating proxies off this port.
+      - "${WHC_NATIVE_MTLS_PUBLISH:-3443}:3443"
+    volumes:
+      - ${WHC_MTLS_CA_DIR:?Set WHC_MTLS_CA_DIR to the gateway CA directory}:/var/lib/wheelhouse-gateway/mtls-ca
+    secrets:
+      - native_tls_cert
+      - native_tls_key
+
+secrets:
+  native_tls_cert:
+    file: ${WHC_NATIVE_TLS_CERT_FILE:?Set WHC_NATIVE_TLS_CERT_FILE to the native listener certificate chain}
+  native_tls_key:
+    file: ${WHC_NATIVE_TLS_KEY_FILE:?Set WHC_NATIVE_TLS_KEY_FILE to the native listener private key}

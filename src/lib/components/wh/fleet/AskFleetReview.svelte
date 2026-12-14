@@ -22,7 +22,7 @@
 	$effect(() => {
 		void prUrl;
 		const id = taskId;
-		void fleetReviews({ task: id }).then((v) => {
+		void fleetReviews({ task: id }, page.data.fleetComms === true).then((v) => {
 			if (id !== taskId) return;
 			view = v;
 			fleet = v?.optIn?.fleet ?? v?.fleets[0]?.slug ?? '';

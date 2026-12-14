@@ -1,0 +1,5 @@
+gateway:
+  existingSecret: wheelhouse-gateway-env
+postgresql:
+  auth:
+    existingSecret: wheelhouse-gateway-postgres

@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
-// Projects and the Harbour are one page now: every project's card is on the Harbour.
-export const GET: RequestHandler = () => redirect(307, '/harbour');
+// Every project's work is on the home page's task rail now; a project keeps its own page.
+export const GET: RequestHandler = () => redirect(307, '/');

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mateName } from '$lib/client/matenames.svelte';
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import {
 		ArrowDown,
@@ -12,13 +12,11 @@
 		CircleCheck,
 		CircleX,
 		Eraser,
-		Hand,
 		KeyRound,
 		LoaderCircle,
 		Maximize2,
 		MessageCircleQuestion,
 		Minimize2,
-		ArrowLeftRight,
 		PanelLeft,
 		PanelRight,
 		Reply,
@@ -26,6 +24,7 @@
 		RotateCw,
 		Search,
 		SquareTerminal,
+		Undo2,
 		Upload,
 		X
 	} from '@lucide/svelte';
@@ -106,8 +105,8 @@
 	import Avatar from './Avatar.svelte';
 	import ChatApp from './ChatApp.svelte';
 	import ChatDecisionCard from './ChatDecision.svelte';
-	import { calls } from '$lib/client/calls.svelte';
-	import { escalated } from '$lib/inbox';
+	import ChatTaskEvent from './ChatTaskEvent.svelte';
+	import { placeEvents, type TaskEvent } from '$lib/chat/taskevents';
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
 	import ChatPreview from './ChatPreview.svelte';
@@ -116,6 +115,30 @@
 	import OnItLine from './OnItLine.svelte';
 	import type { SoundingsCard } from '$lib/soundings';
 	import { askId, otherAsks, type SoundingsAsk } from '$lib/chat/soundings';
+	import { clearedAfter, handled, HEALTH } from '$lib/chat/health';
+	import { healthTidy, tidyHealth } from '$lib/client/healththread';
+	import {
+		FLEET,
+		fleetAlerts,
+		handId,
+		isFleetTopic,
+		isGone,
+		isOpen,
+		markYours,
+		parseNotifyCommand,
+		senderOf,
+		topicSender,
+		type FleetNotification
+	} from '$lib/notifications';
+	import {
+		clearNotifications,
+		loadNotifications,
+		sendNotification,
+		sendSample
+	} from '$lib/client/notifications.svelte';
+	import FleetCard from './FleetCard.svelte';
+	import FleetSendAsk from './FleetSendAsk.svelte';
+	import FleetAlertProposal from './FleetAlertProposal.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
@@ -129,7 +152,6 @@
 	import Terminal from './Terminal.svelte';
 	import TerminalNotice from './TerminalNotice.svelte';
 	import ThreadTag from './ThreadTag.svelte';
-	import Lanes, { type Lane, type LaneTask } from './Lanes.svelte';
 	import VaultAdd from './VaultAdd.svelte';
 
 	/**
@@ -155,17 +177,17 @@
 	 * decision-form block shows that form under its words, answered with a chat
 	 * message naming what the captain decided (lib/chat/forms.ts).
 	 *
-	 * A call waiting on the captain is drawn in full in one place only, On
-	 * deck: here it is a pointer line ("Asked you: … With you ›") that brings
-	 * it into view there, unless the captain brought it into the chat (Chat
-	 * about this, or talking about it here), or Firstmate asked it here with
-	 * its own options.
+	 * A call waiting on the captain is drawn in full where it was asked, and
+	 * answered there: the chat is its one full copy.
 	 *
 	 * Every message and card is tagged with its thread, a project or a topic
-	 * (lib/chat/topics.ts), and the tag moves it to another. Picking a thread
-	 * in the header's project switcher reads the chat one thread at a time: the
-	 * others are left out, or folded to a line per run, and what the captain
-	 * sends from there is sent in that thread. The chat's threads, with their
+	 * (lib/chat/topics.ts), and its task, and the tag moves it to another.
+	 * Focusing on a task (`focusTask`, from the home page's task rail) reads
+	 * the chat about that task alone, with `focusHeader` (the task and its
+	 * switches) over it and `cover` (another of its switches) in place of the
+	 * conversation while one is picked; what the captain sends from there goes
+	 * with the task. Picking a thread in the header's project switcher reads the
+	 * chat one thread at a time the same way. The chat's threads, with their
 	 * counts, are offered there (lib/client/chatthreads.svelte.ts).
 	 *
 	 * The chat runs on past Firstmate's restarts: scrolling to the top reads
@@ -178,22 +200,28 @@
 		railOpen,
 		railSide = 'right',
 		onToggleRail,
-		onSwapRail,
 		waiting = 0,
 		now,
 		pluginEntries = [],
 		tasks = [],
 		projects = [],
 		thread = null,
-		onPickThread
+		onPickThread,
+		focusTask = null,
+		onFocusTask,
+		focusTitle = null,
+		focusHeader,
+		cover,
+		covered = false,
+		taskEvents = [],
+		onTaskTab
 	}: {
 		token: string;
 		railOpen: boolean;
-		/** Which side of the chat the On deck rail docks to. */
+		/** Which side of the chat the task rail docks to. */
 		railSide?: 'left' | 'right';
+		/** Shows the task rail while it is hidden (a phone: opens it). */
 		onToggleRail: () => void;
-		/** Moves the rail to the chat's other side; without it there is no button. */
-		onSwapRail?: () => void;
 		/** Items waiting on the captain, for the rail button's dot. */
 		waiting?: number;
 		now: number;
@@ -207,6 +235,21 @@
 		thread?: string | null;
 		/** Picks the thread to read; without it the chat keeps the choice itself. */
 		onPickThread?: (topic: string | null) => void;
+		/** The task the conversation is focused on, or null for all of it. */
+		focusTask?: string | null;
+		/** Focuses the conversation on a task (a tag's task), or on all of it. */
+		onFocusTask?: (task: string | null) => void;
+		/** What a phone's bar names while focused: the task's title. */
+		focusTitle?: string | null;
+		/** Drawn over the conversation while focused: the task and its switches. */
+		focusHeader?: Snippet;
+		/** Another of the task's switches, kept drawn while focused, shown in place of the conversation while `covered`. */
+		cover?: Snippet;
+		covered?: boolean;
+		/** The focused task's own events (a preview, a pull request, a blocker…), shown among the messages. */
+		taskEvents?: TaskEvent[];
+		/** Switches the focused task to another of its tabs (an event's Open preview). */
+		onTaskTab?: (tab: string) => void;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -267,6 +310,19 @@
 		inboxView?.available
 			? chatDecisions(inboxView.cards, inboxView.answered ?? [], inbox.pending, opened)
 			: []
+	);
+	/**
+	 * A held decision focused on (a captain hold is a task of its own): its card, shown at the
+	 * top of the conversation about it, the open one before an answer.
+	 */
+	const focusHold = $derived(focusTask ? decisionFor(focusTask, decisions) : null);
+	/** The task it came from: Firstmate asked it there, so that task's conversation is read with it. */
+	const focusOrigin = $derived(
+		focusTask
+			? (focusHold?.card?.origin ??
+					inboxView?.cards.find((c) => c.kind === 'hold' && c.taskId === focusTask)?.origin ??
+					null)
+			: null
 	);
 	const allPlaced = $derived(placeDecisions(items, decisions));
 	// Feedback lists sent from a preview, from Wheelhouse's record of what it sent.
@@ -358,6 +414,12 @@
 	});
 	const linked = $derived(formLinks.linked);
 	const linkedIds = $derived(new Set([...linked.values()].map((d) => d.id)));
+	/** The form Firstmate asked a focused held decision with, so its card at the top answers it the same way. */
+	const focusAsked = $derived.by(() => {
+		for (const [partId, d] of linked)
+			if (d.id === focusHold?.id) return forms.get(partId)?.form ?? null;
+		return null;
+	});
 	// The decisions shown at their own time: those not shown where a form asked them.
 	const placed = $derived({
 		before: new Map(
@@ -369,7 +431,9 @@
 	});
 	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, its All hands card, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
-		parseMarkers(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
+		parseMarkers(
+			fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words).words
+		)
 			.map((s) => s.text)
 			.join('\n\n');
 	// The All hands card shows only while All hands is on (Settings → Experimental); its block never shows as text.
@@ -378,7 +442,7 @@
 	);
 	/** Firstmate's Markdown, without the secret requests and All hands card that show as cards under it. */
 	const md = (text: string) =>
-		markdown(vaultRequests(allHands(text).words).words, { docLinks: true });
+		markdown(fleetAlerts(vaultRequests(allHands(text).words).words).words, { docLinks: true });
 
 	// Secrets Firstmate asked for in its replies (lib/chat/vaultrequest.ts), stored or not yet.
 	const asks = $derived(vaultAsks(items, firstmateChat.pending, currentMessages()?.messages ?? []));
@@ -408,24 +472,45 @@
 		aliases.load();
 	});
 	let ownThread = $state<string | null>(null);
-	const current = $derived(onPickThread ? thread : ownThread);
+	/** The task read, when the conversation is focused on one: every message about it, whatever its thread. */
+	const currentTask = $derived(focusTask);
+	/** The tasks read while focused: the task, and the one a held decision came from. */
+	const readTasks = $derived(new Set([focusTask, focusOrigin].filter((t) => !!t)));
+	const projectOf = (id: string | null | undefined) => {
+		const p = id ? tasks.find((t) => t.id === id)?.projectId : null;
+		return p && p !== 'unassigned' ? p : null;
+	};
+	// A held decision with no project of its own is filed under its origin task's.
+	const focusProject = $derived(
+		focusTask
+			? (projectOf(focusTask) ??
+					(focusHold?.head.projectId !== 'unassigned' ? focusHold?.head.projectId : null) ??
+					projectOf(focusOrigin))
+			: null
+	);
+	const current = $derived(
+		focusTask ? (focusProject ? focusProject : UNSORTED) : onPickThread ? thread : ownThread
+	);
 	const pickThread = (topic: string | null) => {
+		if (focusTask) onFocusTask?.(null);
 		if (onPickThread) onPickThread(topic);
 		else ownThread = topic;
 	};
-	// Lanes: one per thread over the chat, each with its tasks.
 	$effect(() => {
 		chatSeen.load();
 		pins.load();
 	});
-	/** The task a lane is narrowed to ('-' for its messages about no task), kept with its lane. */
-	let taskFilter = $state<{ topic: string; task: string } | null>(null);
-	const currentTask = $derived(taskFilter && taskFilter.topic === current ? taskFilter.task : null);
-	/** A tag's name shows its thread, and its task. */
+	/** A tag's name focuses on its task, when the fleet has it; else it reads its thread. */
 	function showThread(topic: string, task: string | null) {
-		taskFilter = task ? { topic, task } : null;
-		if (topic !== current) pickThread(topic);
+		if (task && task !== '-' && onFocusTask && tasks.some((t) => t.id === task)) {
+			onFocusTask(task);
+			return;
+		}
+		if (topic !== current || focusTask) pickThread(topic);
 	}
+	/** Whether a tag is in what is read: the focused task's, else the thread's. */
+	const inRead = (t: Pick<Tag, 'topic' | 'task'>) =>
+		currentTask ? readTasks.has(t.task ?? '-') : t.topic === current;
 	/**
 	 * A task's name as a tag shows it: its title up to a colon or a bracket, else its id
 	 * (a second mate's own question is tagged with the second mate: its display name).
@@ -442,7 +527,13 @@
 	const tagged = $derived(tagChat(items, tagTasks(tasks), projects, chatTags.retags));
 	const labels = $derived(projectLabels(projects, aliases.names));
 	const threadName = (topic: string) =>
-		topic === UNSORTED ? 'Unsorted' : (labels.get(topic)?.label ?? topicName(topic));
+		topic === UNSORTED
+			? 'Unsorted'
+			: isFleetTopic(topic)
+				? topic === FLEET
+					? 'Fleet'
+					: `Fleet · ${fleetName}`
+				: (labels.get(topic)?.label ?? topicName(topic));
 	const threadHue = (topic: string) =>
 		topic === UNSORTED ? null : (labels.get(topic)?.hue ?? hueOf(topic));
 	const decisionTag = (d: Decision) =>
@@ -454,7 +545,7 @@
 			d.head.taskId
 		);
 	const soundingsTag = (c: Pick<SoundingsCard, 'id'>) =>
-		cardTag(`soundings:${c.id}`, null, 'task', chatTags.retags);
+		cardTag(`soundings:${c.id}`, HEALTH, 'soundings', chatTags.retags);
 	const batchTag = (b: ChatBatch) =>
 		cardTag(
 			`batch:${b.id}`,
@@ -524,119 +615,47 @@
 		return out;
 	});
 	const topicsOf = $derived(new Map(entries.map((e) => [e.key, e.topics])));
-	const threadsOf = $derived(new Map(entries.map((e) => [e.key, e.threads.map(threadKey)])));
+	const tasksOf = $derived(
+		new Map(entries.map((e) => [e.key, e.threads.map((t) => t.task ?? '-')]))
+	);
 	const rows = $derived(threadRows(entries, current));
 	// Offered in the header's project switcher while the chat is open.
 	$effect(() => {
-		chatThreads.rows = rows.map((r) => ({
-			topic: r.topic,
-			name: threadName(r.topic),
-			hue: threadHue(r.topic),
-			count: r.count,
-			needs: r.needs,
-			project: projects.some((p) => p.id === r.topic)
-		}));
-	});
-	$effect(() => () => {
-		chatThreads.rows = [];
-	});
-	/** Whether a thread's message came in after the captain last read its lane, or its task. */
-	const isNew = (e: (typeof entries)[number], t: Tag) =>
-		!e.mine &&
-		!!e.at &&
-		Date.parse(e.at) > Math.max(chatSeen.after(t.topic), chatSeen.after(threadKey(t)));
-	/** The lanes: pinned projects first, then the rest by name, Unsorted last. */
-	const lanes = $derived.by((): Lane[] => {
-		// Rebuilt on each run, never kept: a plain Map.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const unread = new Map<string, number>();
-		for (const e of entries)
-			for (const topic of e.topics)
-				if (e.threads.some((t) => t.topic === topic && isNew(e, t)))
-					unread.set(topic, (unread.get(topic) ?? 0) + 1);
-		const pinned = (topic: string) => {
-			const i = pins.ids.indexOf(topic);
-			return i < 0 ? Infinity : i;
-		};
-		return rows
+		// One sender's Fleet thread is listed only while it is read.
+		chatThreads.rows = rows
+			.filter((r) => !topicSender(r.topic) || r.topic === current)
 			.map((r) => ({
 				topic: r.topic,
 				name: threadName(r.topic),
 				hue: threadHue(r.topic),
-				unread: unread.get(r.topic) ?? 0,
-				needs: r.needs
-			}))
-			.sort(
-				(a, b) =>
-					Number(a.topic === UNSORTED) - Number(b.topic === UNSORTED) ||
-					pinned(a.topic) - pinned(b.topic) ||
-					a.name.localeCompare(b.name)
-			);
+				count: r.count,
+				needs: r.needs,
+				project: projects.some((p) => p.id === r.topic)
+			}));
 	});
-	/** The tasks of the lane being read, newest first, then its messages about no task. */
-	const laneTasks = $derived.by((): LaneTask[] => {
-		if (!current) return [];
-		// Rebuilt on each run, never kept: a plain Map.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const found = new Map<string, LaneTask & { last: number }>();
-		entries.forEach((e, i) => {
-			for (const t of e.threads) {
-				if (t.topic !== current) continue;
-				const task = t.task ?? '-';
-				const row = found.get(task) ?? { task, name: taskName(task), unread: 0, last: 0 };
-				if (isNew(e, t)) row.unread++;
-				row.last = i;
-				found.set(task, row);
-			}
-		});
-		if (![...found.keys()].some((k) => k !== '-')) return [];
-		return [...found.values()]
-			.sort((a, b) => Number(a.task === '-') - Number(b.task === '-') || b.last - a.last)
-			.map(({ task, name, unread }) => ({ task, name, unread }));
+	$effect(() => () => {
+		chatThreads.rows = [];
 	});
-	const allUnread = $derived(entries.filter((e) => e.threads.some((t) => isNew(e, t))).length);
-	/** A phone's sheet of lanes, opened from the lane named in the chat's bar. */
-	let lanesSheet = $state(false);
-	let swipeFrom: number | null = null;
-	let swiped = false;
-	/** The lane the chat's bar names on a phone, its task, and how many new messages wait in the others. */
-	const laneTitle = $derived.by(() => {
-		const lane = lanes.find((l) => l.topic === current);
-		const elsewhere = lanes.reduce((n, l) => n + (l.topic === current ? 0 : l.unread), 0);
-		return {
-			name: lane ? lane.name : current ? threadName(current) : 'All threads',
-			hue: lane ? lane.hue : null,
-			task: currentTask ? taskName(currentTask) : null,
-			sub: current ? 'Firstmate · every task' : 'Firstmate · every lane',
-			elsewhere
-		};
-	});
-	/** The next (1) or previous (-1) lane, All first, as a swipe across the chat's bar goes. */
-	function stepLane(dir: 1 | -1) {
-		const order = [null, ...lanes.map((l) => l.topic)];
-		const at = Math.max(0, order.indexOf(current));
-		const next = order[(at + dir + order.length) % order.length];
-		taskFilter = null;
-		pickThread(next);
-	}
-	// Reading a lane (or one of its tasks) reads what is in it so far.
+	/** What a phone's bar names: the task focused on, the thread read, or everything. */
+	const barTitle = $derived(
+		focusTask
+			? { name: focusTitle ?? focusTask, sub: 'Focused on this task' }
+			: current
+				? { name: threadName(current), sub: 'Firstmate · one thread' }
+				: { name: 'All conversation', sub: 'Firstmate · every task' }
+	);
+	// Reading a thread (or a task) reads what is in it so far.
 	$effect(() => {
 		if (!current) return;
 		let latest = 0;
 		for (const e of entries)
-			if (
-				e.at &&
-				e.threads.some(
-					(t) => t.topic === current && (!currentTask || (t.task ?? '-') === currentTask)
-				)
-			)
-				latest = Math.max(latest, Date.parse(e.at));
+			if (e.at && e.threads.some(inRead)) latest = Math.max(latest, Date.parse(e.at));
 		const key = currentTask ? `${current}/${currentTask}` : current;
 		if (latest) untrack(() => chatSeen.read(key, latest));
 	});
 	/** Where a message can be moved: the threads in the chat, then the other projects, then Unsorted. */
 	const moveTo = $derived.by(() => {
-		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED));
+		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED && !topicSender(t)));
 		const topics = [
 			...seen,
 			...projects
@@ -647,26 +666,158 @@
 		];
 		return topics.map((topic) => ({ topic, name: threadName(topic), hue: threadHue(topic) }));
 	});
+	/** Whether anything in the chat is about the task or thread read (all of it: always). */
+	const reading = $derived(!current || entries.some((e) => view(e.key) === 'show'));
 	/**
-	 * A call waiting on the captain is a pointer here, to its one full copy On deck,
-	 * unless they brought it into the chat (from Decisions, or by talking about it).
+	 * How an entry shows while a thread or a task is read: in full, or not at
+	 * all. All conversation leaves out what is only about the Health thread, and
+	 * the Health thread what was cleared or dismissed, until asked for.
 	 */
-	const pointed = (d: Decision) =>
-		!!d.card &&
-		!d.answer &&
-		escalated(d.card) &&
-		!d.card.following &&
-		!opened.has(d.head.cardId) &&
-		!discussed.byCard.get(d.head.cardId)?.messages.length &&
-		!asking.get(d.head.cardId)?.length;
-	/** How an entry shows while a thread is read: in full, or not at all. */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
-		if (!current || !topics) return 'show';
-		if (currentTask)
-			return threadsOf.get(key)?.includes(`${current}/${currentTask}`) ? 'show' : 'hide';
-		return topics.includes(current) ? 'show' : 'hide';
+		if (!topics) return 'show';
+		if (!current) return topics.length && topics.every((t) => t === HEALTH) ? 'hide' : 'show';
+		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
+		if (!topics.includes(current)) return 'hide';
+		return current === HEALTH && !healthAll && healthGone(key) ? 'hide' : 'show';
 	}
+
+	// The Health thread (lib/chat/health.ts): cleared and dismissed there, kept by Soundings.
+	const tidy = $derived(healthTidy());
+	const atOf = $derived(new Map(entries.map((e) => [e.key, e.at])));
+	/** Shows what was cleared or dismissed from the Health thread again, on this page. */
+	let healthAll = $state(false);
+	/** Whether a Health thread entry is handled: a finding cleared or dismissed, a message cleared. */
+	function healthGone(key: string): boolean {
+		const at = atOf.get(key) ?? null;
+		return key.startsWith('s:')
+			? handled({ id: key.slice(2), at: at ?? '' }, tidy)
+			: clearedAfter(at, tidy);
+	}
+	const healthHidden = $derived(
+		current === HEALTH
+			? entries.filter((e) => e.topics.includes(HEALTH) && healthGone(e.key)).length
+			: 0
+	);
+	const healthShown = $derived(
+		current === HEALTH
+			? entries.some((e) => e.topics.includes(HEALTH) && !healthGone(e.key))
+			: false
+	);
+	/** Clears the Health thread: what is in it is handled, and drawn again only when asked. */
+	function clearHealth() {
+		healthAll = false;
+		void tidyHealth({ action: 'clear-thread' }, token);
+	}
+	const dismissFinding = (id: string, back = false) =>
+		void tidyHealth({ action: back ? 'undismiss' : 'dismiss', id }, token);
+
+	// The Fleet thread (lib/notifications.ts): the fleet's notifications as cards, all of them
+	// (`fleet`) or one sender's (`fleet~<sender>`), kept out of All conversation; one about a
+	// task of the captain's also shows at the top of that task's conversation.
+	$effect(() => void loadNotifications());
+	const fleetView = $derived(live.notifications);
+	const fleetList = $derived(fleetView?.on ? markYours(fleetView.notifications, tasks) : []);
+	const fleetThread = $derived(!focusTask && isFleetTopic(current));
+	const fleetSender = $derived(fleetThread ? topicSender(current) : null);
+	/** Shows what was dismissed or expired in the Fleet thread again, on this page. */
+	let fleetAll = $state(false);
+	const fleetIn = $derived(
+		fleetThread
+			? fleetList.filter((n) => !fleetSender || senderOf(n).key === fleetSender)
+			: focusTask
+				? fleetList.filter((n) => n.about.yours && readTasks.has(n.about.task?.id ?? '-'))
+				: []
+	);
+	const fleetShown = $derived(fleetIn.filter((n) => fleetAll || !isGone(n, now)));
+	/**
+	 * The Fleet thread's cards among its messages, each where it came: before the first message
+	 * after it, at the top when that message is not drawn, else after them all.
+	 */
+	const fleetPlaced = $derived.by(() => {
+		const head: FleetNotification[] = [];
+		// Rebuilt from scratch on each change, never mutated afterwards: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const before = new Map<number, FleetNotification[]>();
+		const end: FleetNotification[] = [];
+		if (!fleetThread) return { head, before, end };
+		const times = items.map((it) => Date.parse(it.at));
+		for (const n of fleetShown) {
+			const i = times.findIndex((t) => !Number.isNaN(t) && t > n.at);
+			if (i < 0) end.push(n);
+			else if (i <= drawnFrom) head.push(n);
+			else before.set(i, [...(before.get(i) ?? []), n]);
+		}
+		return { head, before, end };
+	});
+	const fleetHidden = $derived(fleetIn.length - fleetIn.filter((n) => !isGone(n, now)).length);
+	const fleetOpen = $derived(fleetIn.filter((n) => isOpen(n, now)));
+	const fleetName = $derived(
+		fleetSender
+			? ((fleetList.find((n) => senderOf(n).key === fleetSender) &&
+					senderOf(fleetList.find((n) => senderOf(n).key === fleetSender)!).name) ??
+					'One sender')
+			: 'Fleet'
+	);
+	/** Clears the Fleet thread: every open card it shows is dismissed, on every device. */
+	function clearFleet() {
+		fleetAll = false;
+		void clearNotifications(fleetOpen, !fleetSender, token);
+	}
+	let sampling = $state(false);
+	let samples = $state<{ kind: string; name: string }[]>([]);
+	$effect(() => {
+		if (!fleetView?.preview || samples.length) return;
+		void fetch('/api/fleet/notifications/sample')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((v) => (samples = (v as { samples?: typeof samples } | null)?.samples ?? []))
+			.catch(() => {});
+	});
+	/** `/notify <fleet | login | team:slug> <message>` from the box: sent to the fleet, never to Firstmate. */
+	let notifyNotice = $state<{ text: string; tone: 'ok' | 'fail' } | null>(null);
+	async function notifyFromBox(text: string): Promise<boolean> {
+		const cmd = parseNotifyCommand(text);
+		if (!cmd) return false;
+		if (!cmd.ok) {
+			notifyNotice = { text: cmd.why, tone: 'fail' };
+			return false;
+		}
+		const task = focusTask ? tasks.find((t) => t.id === focusTask) : null;
+		const r = await sendNotification(
+			{
+				kind: cmd.kind,
+				to: cmd.to,
+				title: cmd.title,
+				body: cmd.body,
+				...(task
+					? {
+							about: {
+								task: {
+									id: task.id,
+									title: task.shortTitle,
+									...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
+								}
+							}
+						}
+					: {}),
+				via: 'slash'
+			},
+			token
+		);
+		const sent = r.ok ? (r.value as { recipients?: number | null } | undefined) : null;
+		notifyNotice = r.ok
+			? {
+					text: `Sent to the fleet${sent?.recipients ? ` (${sent.recipients} ${sent.recipients === 1 ? 'person' : 'people'})` : ''}: ${cmd.title}`,
+					tone: 'ok'
+				}
+			: { text: `Not sent: ${r.error}`, tone: 'fail' };
+		return r.ok;
+	}
+	const notifyCommand = {
+		name: 'notify',
+		description: 'Tell your fleet: /notify <fleet | login | team:slug> <message>',
+		source: 'builtin' as const
+	};
 	/** The thread a message ends in, for whether the next one needs its own tag. */
 	function lastTopic(it: Item): string | null {
 		if (it.kind === 'user') return tagged.users.get(it.id)?.topic ?? null;
@@ -700,10 +851,7 @@
 		for (const p of it.parts) {
 			if (p.kind !== 'text') continue;
 			const every = tagged.parts.get(p.id) ?? [];
-			const inCurrent = (x: TaggedSection) =>
-				!x.intro &&
-				x.tag.topic === current &&
-				(!currentTask || (x.tag.task ?? '-') === currentTask);
+			const inCurrent = (x: TaggedSection) => !x.intro && inRead(x.tag);
 			// A reply with a form shows whole: in a thread as one bubble under it, else in its tagged sections without the form.
 			const asked = forms.get(p.id);
 			const words = asked && parseMarkers(asked.words);
@@ -714,7 +862,7 @@
 					: every.length
 						? [every.find(inCurrent) || every[0]]
 						: [];
-			const filed = all ? own : own.filter(inCurrent);
+			const filed = all ? own.filter((x) => x.tag.topic !== HEALTH) : own.filter(inCurrent);
 			// A round-up's intro shows with any of its sections.
 			const secs =
 				filed.length && own[0]?.intro && !filed.includes(own[0]) ? [own[0], ...filed] : filed;
@@ -877,11 +1025,25 @@
 	// the clear, on every device; "Show earlier messages" brings the rest back on this page.
 	/** The clear the captain chose to see past here, so a newer clear hides again. */
 	let seenPast = $state<string | null>(null);
+	// The Health thread has its own Clear, so the chat's does not hide it.
 	const hiddenBefore = $derived(
-		cleared.at && seenPast !== cleared.at ? clearedStart(items, cleared.at) : 0
+		cleared.at && seenPast !== cleared.at && current !== HEALTH && !isFleetTopic(current)
+			? clearedStart(items, cleared.at)
+			: 0
 	);
 	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
 	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
+	// The focused task's events among what is drawn; older ones, and its calls asked before the
+	// chat drawn (a cleared chat), at the top, so what to do next is always in view.
+	const events = $derived(placeEvents(items, drawnFrom, focusTask ? taskEvents : []));
+	const earlyCalls = $derived(
+		focusTask
+			? [...placed.before]
+					.filter(([i]) => i < drawnFrom)
+					.flatMap(([, ds]) => ds)
+					.filter((d) => view(`d:${d.id}`) === 'show' && d.id !== focusHold?.id)
+			: []
+	);
 	/** Whether the top of what is drawn is where the captain cleared the chat. */
 	const atClear = $derived(hiddenBefore > 0 && drawnFrom === hiddenBefore);
 	/** Draws from items[i] on. */
@@ -940,6 +1102,23 @@
 				if (!holding && !bringing) scroller?.scrollTo({ top: scroller.scrollHeight });
 			});
 	});
+	// Focusing on a task, or reading another thread, opens at its latest message, unless a call is
+	// on its way into view.
+	// An open held decision opens at its card, at the top, and stays there while the chat lands.
+	const pinnedOpen = $derived(focusHold?.card && !focusHold.answer ? focusHold.id : null);
+	$effect(() => {
+		void focusTask;
+		void current;
+		const top = !!pinnedOpen;
+		untrack(() => {
+			if (bringing) return;
+			holding = top;
+			void tick().then(() => {
+				if (!bringing) scroller?.scrollTo({ top: top ? 0 : scroller.scrollHeight });
+				atBottom = !top;
+			});
+		});
+	});
 	// What lands grows after it is drawn (an expanded app sizes its frame to the app): keep
 	// following the latest while the captain is at the bottom.
 	let stream = $state<HTMLDivElement | null>(null);
@@ -991,14 +1170,17 @@
 			: `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock}`;
 	};
 	/** A session divider's day and time. */
+	/** A session divider's day and time; empty when the record has none worth showing. */
 	const when = (at: string) =>
-		new Date(at).toLocaleString([], {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
+		Number.isNaN(Date.parse(at))
+			? ''
+			: new Date(at).toLocaleString([], {
+					weekday: 'short',
+					day: 'numeric',
+					month: 'short',
+					hour: '2-digit',
+					minute: '2-digit'
+				});
 
 	// Reading back through the chat archive: once this page has the session as it stands,
 	// whenever the top of the chat comes near, keeping the captain's place as earlier records land.
@@ -1114,12 +1296,12 @@
 		replyTo = { who, snippet };
 		replyTag = tagged.users.get(key) ?? tagged.parts.get(key)?.find((s) => !s.intro)?.tag ?? null;
 	}
-	/** How long the last message's thread carries on to the next one sent without a thread (lanes). */
+	/** How long the last message's thread carries on to the next one sent without a thread. */
 	const CARRY_MS = 15 * 60_000;
 	/**
 	 * Where the next message goes, as the box says: the thread of the message
-	 * being replied to, else the thread (and, with lanes, the task) being read;
-	 * with lanes, else the thread of the last message while it is fresh.
+	 * being replied to, else the task focused on or the thread being read, else
+	 * the thread of the last message while it is fresh.
 	 */
 	const sendTarget = $derived.by(() => {
 		const option = (t: Pick<Tag, 'topic' | 'task'>, why: string | null) => ({
@@ -1132,8 +1314,17 @@
 		});
 		if (replyTo && replyTag && replyTag.topic !== UNSORTED)
 			return option(replyTag, 'from the message you’re replying to');
+		if (currentTask)
+			return option(
+				{ topic: current ?? UNSORTED, task: currentTask },
+				'the task you’re focused on'
+			);
+		// One sender's Fleet thread files what is said in it under Fleet.
 		if (current && current !== UNSORTED)
-			return option({ topic: current, task: currentTask ?? undefined }, 'the lane you’re reading');
+			return option(
+				{ topic: isFleetTopic(current) ? FLEET : current },
+				'the thread you’re reading'
+			);
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);
@@ -1361,37 +1552,25 @@
 		<span class="msg-gutter" aria-hidden="true"></span>
 		<div class="min-w-0 flex-1">
 			<div class="msg-tagline">{@render tagOf(decisionTag(d), `decision:${d.head.cardId}`)}</div>
-			{#if pointed(d)}
-				{@render pointer(d.head.cardId, d.head.question)}
-			{:else}
-				{@render decisionCard(d, null)}
-			{/if}
+			{@render decisionCard(d, null)}
 		</div>
 	</div>
-{/snippet}
-
-<!-- A call waiting on the captain: its one full copy is On deck's; this points there. -->
-{#snippet pointer(id: string, question: string)}
-	<p
-		class="flex max-w-[min(100%,40rem)] items-start gap-2 text-sm text-muted-foreground"
-		data-call-pointer={id}
-	>
-		<Hand class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-		<span class="min-w-0">Asked you: <span class="text-foreground">{question}</span></span>
-		<button
-			type="button"
-			class="-my-1 ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-gold hover:bg-muted max-md:min-h-11"
-			title="Show it in On deck, where you answer it"
-			onclick={() => calls.bringForward(id)}
-			data-with-you>With you<ChevronRight class="size-3.5" aria-hidden="true" /></button
-		>
-	</p>
 {/snippet}
 
 {#snippet decisionEntry(d: Decision)}
 	{@const key = `d:${d.id}`}
 	{@const v = view(key)}
-	{#if v === 'show'}{@render decisionRow(d)}{/if}
+	<!-- A focused held decision is drawn at the top, not again here. -->
+	{#if v === 'show' && d.id !== focusHold?.id}{@render decisionRow(d)}{/if}
+{/snippet}
+
+{#snippet eventEntry(e: TaskEvent)}
+	<div class="msg msg-firstmate msg-grouped">
+		<span class="msg-gutter" aria-hidden="true"></span>
+		<div class="min-w-0 flex-1">
+			<ChatTaskEvent event={e} time={time(e.at)} onTab={onTaskTab} />
+		</div>
+	</div>
 {/snippet}
 
 {#snippet batchEntry(b: ChatBatch)}
@@ -1410,19 +1589,51 @@
 	{/if}
 {/snippet}
 
+{#snippet dismissButton(id: string)}
+	{@const gone = tidy.dismissed.includes(id)}
+	<button
+		type="button"
+		class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+		title={gone
+			? 'Bring this finding back to the Health thread'
+			: 'Dismiss this finding: it is handled, and leaves the Health thread'}
+		data-health-dismiss={id}
+		onclick={() => dismissFinding(id, gone)}
+		>{#if gone}<Undo2 class="size-3" aria-hidden="true" />Bring back{:else}<X
+				class="size-3"
+				aria-hidden="true"
+			/>Dismiss{/if}</button
+	>
+{/snippet}
+
 {#snippet soundingsEntry(c: SoundingsCard)}
 	{#if view(`s:${c.id}`) === 'show'}
 		<div class="flex flex-col gap-1">
-			<div class="msg-tagline">{@render tagOf(soundingsTag(c), `soundings:${c.id}`)}</div>
+			<div class="msg-tagline flex items-center">
+				{@render tagOf(soundingsTag(c), `soundings:${c.id}`)}{@render dismissButton(c.id)}
+			</div>
 			<SoundingsChatCard card={c} message={sentById.get(askId(c)) ?? null} {token} now={live.now} />
 		</div>
 	{/if}
 {/snippet}
 
+{#snippet fleetEntry(n: FleetNotification)}
+	<FleetCard
+		{n}
+		now={live.now}
+		{token}
+		message={sentById.get(handId(n)) ?? null}
+		{tasks}
+		onTask={onFocusTask ? (id) => onFocusTask?.(id) : undefined}
+	/>
+{/snippet}
+
 {#snippet askEntry(a: SoundingsAsk)}
 	{#if view(`s:${a.id}`) === 'show'}
 		<div class="flex flex-col gap-1">
-			<div class="msg-tagline">{@render tagOf(soundingsTag(a), `soundings:${a.id}`)}</div>
+			<div class="msg-tagline flex items-center">
+				{@render tagOf(soundingsTag(a), `soundings:${a.id}`)}{@render dismissButton(a.id)}
+			</div>
 			<SoundingsAskCard ask={a} now={live.now} />
 		</div>
 	{/if}
@@ -1495,47 +1706,35 @@
 		>
 			<MenuButton />
 			<NotificationsBell />
-			<!-- A phone's one bar: the lane being read, which opens the lanes; a swipe goes to the next. -->
+			<!-- A phone's one bar: what is read (a task focused on, or all of it), which opens the tasks. -->
 			<button
 				type="button"
-				class="lane-title md:hidden"
+				class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left md:hidden"
 				aria-haspopup="dialog"
-				aria-label="Lane: {laneTitle.name}{laneTitle.task
-					? ` › ${laneTitle.task}`
-					: ''}. Choose a lane"
-				onclick={() => {
-					if (swiped) swiped = false;
-					else lanesSheet = true;
-				}}
-				onpointerdown={(e) => (swipeFrom = e.clientX)}
-				onpointerup={(e) => {
-					if (swipeFrom === null) return;
-					const dx = e.clientX - swipeFrom;
-					swipeFrom = null;
-					if (Math.abs(dx) > 48) {
-						swiped = true;
-						stepLane(dx < 0 ? 1 : -1);
-					}
-				}}
-				onpointercancel={() => (swipeFrom = null)}
-				><span class="thread-dot" data-hue={laneTitle.hue ?? undefined} aria-hidden="true"
-				></span><span class="flex min-w-0 flex-col items-start leading-tight"
-					><span class="max-w-full truncate text-[1.05rem] font-bold">{laneTitle.name}</span><span
+				aria-label="Reading: {barTitle.name}. Choose a task"
+				data-phone-tasks
+				onclick={onToggleRail}
+				><span class="flex min-w-0 flex-col items-start leading-tight"
+					><span class="max-w-full truncate text-[1.05rem] font-bold">{barTitle.name}</span><span
 						class="max-w-full truncate text-xs font-normal text-muted-foreground"
-						>{laneTitle.task ?? laneTitle.sub}</span
+						>{barTitle.sub}</span
 					></span
-				>{#if laneTitle.elsewhere}<span
-						class="lane-count"
-						aria-label="{laneTitle.elsewhere} new in other lanes">{laneTitle.elsewhere}</span
-					>{/if}<ChevronDown
+				><ChevronDown
 					class="size-4 shrink-0 text-muted-foreground"
 					aria-hidden="true"
-				/></button
+				/>{#if waiting}<span
+						class="size-2 shrink-0 rounded-full bg-gold"
+						aria-label="{waiting} waiting on you"
+					></span>{/if}</button
 			>
 			<span class="min-w-0 truncate text-[1.08rem] font-bold max-md:hidden">Firstmate</span>
-			{#if chat.title}<span class="hidden truncate text-[1.02rem] text-foreground/80 sm:inline"
-					>{chat.title}</span
-				>{/if}
+			<span class="hidden truncate text-[1.02rem] text-foreground/80 md:inline"
+				>{focusTask
+					? 'About this task only'
+					: current
+						? `${threadName(current)} only`
+						: 'The whole conversation · every task'}</span
+			>
 			<span class="ml-auto" aria-hidden="true"></span>
 			<span
 				class="hidden h-8.5 shrink-0 items-center gap-2 rounded-full md:flex {status.label ===
@@ -1559,10 +1758,19 @@
 			</button>
 			<button
 				class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted max-md:size-11"
-				aria-label="Clear the chat"
-				title="Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)"
+				aria-label={current === HEALTH
+					? 'Clear the Health thread'
+					: fleetThread
+						? 'Clear the Fleet thread'
+						: 'Clear the chat'}
+				title={current === HEALTH
+					? 'Clear the Health thread: its findings are handled and leave the view (Show earlier messages brings them back)'
+					: fleetThread
+						? 'Clear the Fleet thread: every card in it is dismissed (Show handled brings them back)'
+						: 'Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)'}
 				data-chat-clear
-				onclick={clearView}
+				onclick={() =>
+					current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
 			>
 				<Eraser class="size-4" />
 			</button>
@@ -1590,33 +1798,25 @@
 					<SquareTerminal class="size-4" />
 				</button>
 			{/if}
-			{#if onSwapRail && railOpen}
+			<!-- The tasks hide and move from their own header; with them hidden, this brings them back.
+			     A phone opens them from the bar's title instead. -->
+			{#if !railOpen}
 				<button
-					class="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
-					aria-label={railSide === 'left'
-						? 'Move On deck to the right'
-						: 'Move On deck to the left'}
-					title={railSide === 'left' ? 'Move On deck to the right' : 'Move On deck to the left'}
-					onclick={onSwapRail}
+					class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
+					aria-label="Show the tasks"
+					title="Show the tasks"
+					onclick={onToggleRail}
+					data-show-tasks
 				>
-					<ArrowLeftRight class="size-4" />
+					{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
+							class="size-4"
+						/>{/if}
+					{#if waiting}<span
+							class="absolute top-1.5 right-1.5 size-2 rounded-full bg-gold"
+							aria-label="{waiting} waiting on you"
+						></span>{/if}
 				</button>
 			{/if}
-			<!-- Phones have On deck as its own page instead, in the menu. -->
-			<button
-				class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:hidden"
-				aria-label={railOpen ? 'Hide tasks and decisions' : 'Show tasks and decisions'}
-				aria-pressed={railOpen}
-				onclick={onToggleRail}
-			>
-				{#if railSide === 'left'}<PanelLeft class="size-4" />{:else}<PanelRight
-						class="size-4"
-					/>{/if}
-				{#if waiting && !railOpen}<span
-						class="absolute top-1.5 right-1.5 size-2 rounded-full bg-sea"
-						aria-label="{waiting} waiting on you"
-					></span>{/if}
-			</button>
 		</div>
 	</div>
 
@@ -1628,21 +1828,16 @@
 		/>
 	{/if}
 
-	<Lanes
-		bind:sheet={lanesSheet}
-		{lanes}
-		{current}
-		onPick={(topic) => {
-			taskFilter = null;
-			pickThread(topic);
-		}}
-		tasks={laneTasks}
-		{currentTask}
-		onPickTask={(task) => (taskFilter = task && current ? { topic: current, task } : null)}
-		{allUnread}
-	/>
+	{#if focusTask && focusHeader}{@render focusHeader()}{/if}
 
-	<div class="relative min-h-0 flex-1">
+	{#if focusTask && cover}
+		<!-- Another of the task's switches, in place of the conversation; both are kept for coming back. -->
+		<div class="relative min-h-0 flex-1 bg-card" hidden={!covered} data-focus-cover>
+			{@render cover()}
+		</div>
+	{/if}
+
+	<div class="relative min-h-0 flex-1" hidden={!!(focusTask && covered)}>
 		<div
 			bind:this={scroller}
 			onscroll={() => {
@@ -1663,11 +1858,98 @@
 				bind:this={stream}
 				class="flex flex-col gap-4 px-4 pt-4 pb-8 sm:px-6 md:gap-6 md:pt-8 md:pb-10 lg:px-10"
 			>
+				{#if focusHold}
+					<!-- A held decision focused on: the decision first, then the conversation it was asked in. -->
+					<section
+						class="flex flex-col gap-2 border-b pb-6"
+						aria-label="The decision"
+						data-focus-decision={focusHold.head.cardId}
+					>
+						{@render decisionCard(focusHold, focusAsked)}
+						{#if focusOrigin}<p
+								class="text-xs text-muted-foreground"
+								data-focus-origin={focusOrigin}
+							>
+								Asked about {taskName(focusOrigin)}. Its conversation follows.
+							</p>{/if}
+					</section>
+				{/if}
+
 				<div
 					bind:this={sentinel}
 					data-chat-history={firstmateChat.older}
 					data-drawn-from={drawnFrom}
 				>
+					{#if current === HEALTH}
+						<!-- The Health thread's own bar: what it holds, and its Clear. -->
+						<div class="history-edge" data-health-bar>
+							<span
+								>Health · Soundings’ findings and Firstmate’s replies{#if healthHidden}{` · ${healthHidden} handled ${healthHidden === 1 ? 'item' : 'items'} ${healthAll ? 'shown' : 'hidden'} · `}
+									<button
+										class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+										data-health-earlier
+										onclick={() => (healthAll = !healthAll)}
+										>{healthAll ? 'Hide them again' : 'Show earlier messages'}</button
+									>{/if}</span
+							>
+							{#if healthShown}
+								<button
+									class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+									title="Clear the Health thread: its findings are handled and leave the view (Show earlier messages brings them back)"
+									data-health-clear
+									onclick={clearHealth}>Clear</button
+								>
+							{/if}
+						</div>
+					{/if}
+					{#if fleetThread}
+						<!-- The Fleet thread's own bar: whose cards, what is hidden, Clear, and the alerts. -->
+						<div class="history-edge flex-wrap" data-fleet-bar>
+							<span
+								>{fleetSender
+									? `Fleet · from ${fleetName}`
+									: 'Fleet · notifications from your fleet'}{#if fleetHidden}{` · ${fleetHidden} handled ${fleetAll ? 'shown' : 'hidden'} · `}
+									<button
+										class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+										data-fleet-earlier
+										onclick={() => (fleetAll = !fleetAll)}
+										>{fleetAll ? 'Hide them again' : 'Show handled'}</button
+									>{/if}</span
+							>
+							{#if fleetOpen.length}
+								<button
+									class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+									title="Clear the Fleet thread: every card in it is dismissed (Show handled brings them back)"
+									data-fleet-clear
+									onclick={clearFleet}>Clear</button
+								>
+							{/if}
+							<a class="underline underline-offset-2 hover:text-foreground" href="/fleet/alerts"
+								>Your alerts</a
+							>
+							{#if samples.length}
+								<label class="flex items-center gap-1" data-fleet-sample>
+									<span class="sr-only">Send a sample notification</span>
+									<select
+										class="max-w-44 cursor-pointer rounded border bg-background px-1 py-0.5 text-xs"
+										disabled={sampling}
+										onchange={async (e) => {
+											const el = e.currentTarget;
+											const kind = el.value;
+											el.value = '';
+											if (!kind) return;
+											sampling = true;
+											await sendSample(kind, token);
+											sampling = false;
+										}}
+									>
+										<option value="">Send a sample…</option>
+										{#each samples as s (s.kind)}<option value={s.kind}>{s.name}</option>{/each}
+									</select>
+								</label>
+							{/if}
+						</div>
+					{/if}
 					{#if atClear}
 						<p class="history-edge" data-chat-cleared>
 							Chat cleared · {hiddenBefore}
@@ -1753,6 +2035,31 @@
 							{#if startError}<p class="text-sm text-danger" role="alert">{startError}</p>{/if}
 						{/if}
 					</div>
+				{:else if currentTask && items.length && !reading && !focusHold && !taskEvents.length}
+					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-focus-empty>
+						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
+						goes with the task. Its other switches above show its work.
+					</p>
+				{:else if fleetThread}
+					{#if !fleetView?.on}
+						<p class="max-w-xl py-16 text-sm text-muted-foreground" data-fleet-empty>
+							Fleet notifications show here once Fleet is on and this computer is in a team fleet.
+						</p>
+					{:else if !fleetShown.length && !(fleetView.asks.length && !fleetSender)}
+						<p class="max-w-xl py-16 text-sm text-muted-foreground" data-fleet-empty>
+							{fleetHidden
+								? 'All handled. New notifications from your fleet show here.'
+								: fleetView.problem
+									? `Nothing from your fleet yet. ${fleetView.problem}`
+									: 'Nothing from your fleet yet. When someone asks for your review, is blocked on you, or one of your fleet’s sources says something failed, it shows here.'}
+						</p>
+					{/if}
+				{:else if current === HEALTH && !healthShown && !healthAll}
+					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-health-empty>
+						{healthHidden
+							? 'Health cleared. New findings from Soundings, and Firstmate’s replies to them, show here.'
+							: 'Nothing from Soundings yet. Its findings, and Firstmate’s replies to them, show here.'}
+					</p>
 				{:else if !items.length || (atClear && drawnFrom === items.length && !placed.end.length)}
 					<p class="py-20 text-sm text-muted-foreground">
 						{items.length
@@ -1763,14 +2070,28 @@
 					</p>
 				{/if}
 
+				{#if focusTask && fleetShown.length}
+					<section class="flex flex-col gap-2" aria-label="From the fleet" data-focus-fleet>
+						<p class="mono-label">From the fleet, about this task</p>
+						{#each fleetShown as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+					</section>
+				{/if}
+				{#each fleetPlaced.head as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
+				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
+
 				{#each drawn as item, di (item.id)}
 					{@const i = drawnFrom + di}
+					{#each events.before.get(i) ?? [] as e (e.id)}{@render eventEntry(e)}{/each}
 					{@const grouped = groupedWithPrevious(i)}
 					{@const v = view(item.id)}
 					{#each placed.before.get(i) ?? [] as d (d.id)}{@render decisionEntry(d)}{/each}
 					{#each batches.before.get(i) ?? [] as b (b.id)}{@render batchEntry(b)}{/each}
 					{#each sounded.before.get(i) ?? [] as c (c.id)}{@render soundingsEntry(c)}{/each}
 					{#each soundingsAsks.before.get(i) ?? [] as a (a.id)}{@render askEntry(a)}{/each}
+					{#each fleetPlaced.before.get(i) ?? [] as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(
+							n
+						)}{/each}
 					{#if discussed.hidden.has(item.id) || v === 'hide'}
 						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
@@ -1823,19 +2144,23 @@
 							</div>
 						</article>
 					{:else if item.kind === 'session'}
-						<div
-							class="session-divider"
-							role="separator"
-							aria-label="{item.first ? 'Firstmate session started' : 'Firstmate restarted'}, {when(
-								item.at
-							)}"
-							data-session-divider
-						>
-							<span
-								>{item.first ? 'Firstmate session started' : 'Firstmate restarted'} ·
-								<time datetime={item.at}>{when(item.at)}</time></span
+						<!-- Firstmate's restarts read with the whole conversation, not one task's or thread's. -->
+						{#if !current}
+							{@const at = when(item.at)}
+							<div
+								class="session-divider"
+								role="separator"
+								aria-label="{item.first ? 'Firstmate session started' : 'Firstmate restarted'}{at
+									? `, ${at}`
+									: ''}"
+								data-session-divider
 							>
-						</div>
+								<span
+									>{item.first ? 'Firstmate session started' : 'Firstmate restarted'}{#if at}
+										· <time datetime={item.at}>{at}</time>{/if}</span
+								>
+							</div>
+						{/if}
 					{:else if item.kind === 'output'}
 						<pre
 							class="no-scrollbar max-h-80 max-w-[80ch] overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{item.text}</pre>
@@ -1947,7 +2272,18 @@
 										{#if words && shown?.secs.length}<DocChips text={words} />{/if}
 										{@const tracked = linked.get(part.id)}
 										{@const again = formLinks.earlier.get(part.id)}
-										{#if asked && tracked && shown?.secs.length}
+										{#if asked && tracked && tracked.id === focusHold?.id && shown?.secs.length}
+											<!-- The focused held decision: its card is at the top. -->
+											<p
+												class="flex w-full max-w-[min(100%,40rem)] items-center gap-1.5 rounded-lg border bg-card/60 px-4 py-2 text-xs text-muted-foreground sm:px-5"
+												data-chat-form="pinned"
+											>
+												<MessageCircleQuestion class="size-3.5 shrink-0" aria-hidden="true" /><span
+													>Firstmate asked this decision here; it is answered at the top: “{tracked
+														.card?.title ?? tracked.head.question}”</span
+												>
+											</p>
+										{:else if asked && tracked && shown?.secs.length}
 											<!-- A held decision Firstmate asked here: its own card, as on the Decisions page. -->
 											{@render decisionCard(tracked, asked.form)}
 										{:else if asked && again && shown?.secs.length}
@@ -2002,6 +2338,9 @@
 											</div>
 										{/if}
 										{#if shown?.secs.length}
+											{#each fleetAlerts(part.text).alerts as fa, fi (fi)}
+												<FleetAlertProposal alert={fa} {token} />
+											{/each}
 											{#each asks.get(part.id) ?? [] as a, ai (ai)}
 												<!-- On a phone its button goes under the words, the full width, so they keep the card's. -->
 												<div
@@ -2057,7 +2396,7 @@
 												<ChatPreview preview={pv} {now} />
 											{:else}
 												{@const ptag = previewTag(pv.task.id, pv.task.projectId)}
-												{#if !current || ptag.topic === current}
+												{#if !current || inRead(ptag)}
 													<div class="flex flex-col gap-1">
 														<div class="msg-tagline">
 															{@render tagOf(ptag, `preview:${pv.task.id}`)}
@@ -2102,10 +2441,17 @@
 					{/if}
 				{/each}
 
+				{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
 				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+				{#if fleetThread}
+					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+					{#if !fleetSender}
+						{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
+					{/if}
+				{/if}
 				{#each chatPending as p, pi (p.id)}
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
@@ -2243,7 +2589,24 @@
 		{/if}
 	</div>
 
-	<div class="bg-panel px-4 pb-4 sm:px-6 lg:px-10">
+	<div class="bg-panel px-4 pb-4 sm:px-6 lg:px-10" hidden={!!(focusTask && covered)}>
+		{#if notifyNotice}
+			<p
+				class="mb-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm {notifyNotice.tone ===
+				'ok'
+					? 'border-teal/40 bg-teal/5'
+					: 'border-danger/40 bg-danger/5 text-danger'}"
+				role="status"
+				data-notify-notice={notifyNotice.tone}
+			>
+				<span class="min-w-0 flex-1">{notifyNotice.text}</span>
+				<button
+					class="cursor-pointer text-muted-foreground hover:text-foreground"
+					aria-label="Dismiss"
+					onclick={() => (notifyNotice = null)}><X class="size-4" /></button
+				>
+			</p>
+		{/if}
 		{#if vaultNotice}
 			<p
 				class="mb-2 flex items-start gap-2 rounded-md border border-success/40 bg-success/5 px-3 py-2 text-sm"
@@ -2268,13 +2631,15 @@
 			working={working && !waitingOnAnswer}
 			{held}
 			{token}
-			commands={firstmateChat.commands}
+			commands={fleetView?.on ? [notifyCommand, ...firstmateChat.commands] : firstmateChat.commands}
 			reply={replyTo}
 			oncancelreply={() => (replyTo = null)}
 			thread={sendTarget}
 			threads={moveTo.filter((t) => t.topic !== UNSORTED)}
 			talkArea={chatArea}
-			onclear={clearView}
+			onclear={() =>
+				current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
+			onnotify={fleetView?.on ? notifyFromBox : undefined}
 		/>
 	</div>
 	<VaultAdd
