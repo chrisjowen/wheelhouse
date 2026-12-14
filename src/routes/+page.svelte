@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { fly } from 'svelte/transition';
+	import { X } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { currentFleet, currentMessages, live } from '$lib/client/live.svelte';
 	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
@@ -11,6 +13,8 @@
 	import { chatDecision, chatDraft, chatMention } from '$lib/chat/mention';
 	import Chat from '$lib/components/firstmate/Chat.svelte';
 	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
+	import TaskStrip from '$lib/components/firstmate/TaskStrip.svelte';
+	import TaskLogbook from '$lib/components/firstmate/TaskLogbook.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
 	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
 	import TellFleet from '$lib/components/firstmate/TellFleet.svelte';
@@ -35,6 +39,7 @@
 	} from '$lib/taskrail';
 	import { focusTabs, taskTabs as pageTabs, type TaskTab } from '$lib/taskpage';
 	import type { TaskDetail, TimelineEntry } from '$lib/types';
+	import { PASSAGE_TAB } from '$lib/tasklogbook';
 	import { taskEvents } from '$lib/chat/taskevents';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 
@@ -49,6 +54,13 @@
 	 * chat where they were asked. The header's project switcher can still read
 	 * the chat one project or topic at a time (`?project=`, `?thread=`); the
 	 * rail's Health row reads Soundings' thread (`?thread=health`).
+	 *
+	 * On a wide screen a focused task splits the page: the chat stays on the
+	 * left, its logbook column (the passage, with what happened at each step)
+	 * on the right, and a switch opens as a sheet sliding over the chat. The
+	 * rail meanwhile folds to a strip of icons, slides out only on asking, or
+	 * stays in full (Settings → Layout). Narrower, the switches sit under the
+	 * task as tabs in place of the chat, the logbook among them as Passage.
 	 */
 	let { data } = $props();
 
@@ -71,6 +83,7 @@
 		if (id && switchTo && switchTo !== FIRSTMATE_TAB) url.searchParams.set('tab', switchTo);
 		void goto(`${url.pathname}${url.search}`, { noScroll: true, keepFocus: true });
 		if (!wide) railOpen = false;
+		railSlid = false;
 	}
 	function pickTab(next: string) {
 		if (!focus || next === tab) return;
@@ -175,6 +188,8 @@
 				problem: `The task’s details cannot be read: ${(e as Error)?.message ?? e}`
 			}));
 	}
+	// The task's evidence as its view last read it, for the logbook beside the chat.
+	let focusDetail = $state<{ id: string; detail: TaskDetail | null }>({ id: '', detail: null });
 	const seed = $derived<TaskSeed | null>(
 		mounted && focus ? { id: focus, detail: untrack(() => readTask(focus)), slotsAt: 0 } : null
 	);
@@ -227,6 +242,10 @@
 				: []
 	);
 	let coverScroller = $state<HTMLElement | null>(null);
+	// Narrow, the logbook is a switch of its own, after the chat's.
+	const narrowSwitches = $derived(
+		focusTask ? [{ id: PASSAGE_TAB, label: 'Passage' }, ...switches] : switches
+	);
 
 	const plugins = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
 	$effect(() => {
@@ -283,6 +302,56 @@
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
+	// Wide and focused: the chat, its logbook beside it and a switch as a sheet over the chat.
+	const split = $derived(wide && !!focus);
+	const sheet = $derived(split && tab !== FIRSTMATE_TAB && tab !== PASSAGE_TAB);
+	// The rail while a task is focused (Settings → Layout): in full, a strip, or slid out on asking.
+	const railMode = $derived(split ? homeLayout.focusRail : 'full');
+	const railDocked = $derived(wide && railOpen && railMode === 'full');
+	const railStrip = $derived(wide && railOpen && railMode === 'strip');
+	let railSlid = $state(false);
+	// Too little room for the chat beside the logbook (a full rail on a laptop): the logbook
+	// folds to its spine on its own, until the captain unfolds it anyway.
+	let focusWidth = $state(0);
+	let unfoldedAnyway = $state(false);
+	const cramped = $derived(focusWidth > 0 && focusWidth < 840);
+	const logbookFolded = $derived(homeLayout.logbookFolded || (cramped && !unfoldedAnyway));
+	function foldLogbook(folded: boolean) {
+		unfoldedAnyway = !folded && cramped;
+		homeLayout.foldLogbook(folded);
+	}
+	// The sheet slides out under the task's line, so its title and status stay in view.
+	let chatBox = $state<HTMLElement | null>(null);
+	let sheetTop = $state(0);
+	$effect(() => {
+		const box = chatBox;
+		void focus;
+		if (!box || !split) return;
+		const measure = () => {
+			const head = box.querySelector('[data-task-focus]');
+			sheetTop = head ? head.getBoundingClientRect().bottom - box.getBoundingClientRect().top : 0;
+		};
+		measure();
+		const resized = new ResizeObserver(measure);
+		resized.observe(box);
+		const head = box.querySelector('[data-task-focus]');
+		if (head) resized.observe(head);
+		// The chat's search opening above the task's line moves it down.
+		const moved = new MutationObserver(measure);
+		const chat = box.querySelector('section');
+		if (chat) moved.observe(chat, { childList: true });
+		return () => {
+			resized.disconnect();
+			moved.disconnect();
+		};
+	});
+	$effect(() => {
+		if (!split) railSlid = false;
+	});
+	function toggleRail() {
+		if (wide && railOpen && railMode !== 'full') railSlid = !railSlid;
+		else railOpen = !railOpen;
+	}
 
 	// ⌥0 (or Esc) reads everything again; ⌥1–9 focus the rail's first nine cards.
 	function keydown(e: KeyboardEvent) {
@@ -294,7 +363,10 @@
 			);
 			if (typing) return;
 			e.preventDefault();
-			focusOn(null);
+			// A slid-out rail, then an open sheet, put away first.
+			if (railSlid) railSlid = false;
+			else if (sheet) pickTab(FIRSTMATE_TAB);
+			else focusOn(null);
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;
@@ -372,13 +444,48 @@
 			flag={focusCard?.flag ?? (focusTask ? taskFlag(focusTask) : null)}
 			sign={focusCard?.state ?? (focusTask ? stateOf(focusTask, null) : null)}
 			line={focusCard?.line ?? (focusTask ? lineOf(focusTask, null) : null)}
-			tabs={switches}
+			tabs={narrowSwitches}
 			active={tab}
 			callWaiting={!!focusCard?.call}
 			{fresh}
+			{split}
 			onTab={pickTab}
 			onBack={() => focusOn(null)}
 			onTellFleet={live.notifications?.on ? () => (tellFleet = true) : undefined}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet taskView()}
+	{#if focus && seed}
+		{#key focus}
+			<TaskView
+				id={focus}
+				{seed}
+				embedded
+				bare
+				tab={tab === FIRSTMATE_TAB || tab === PASSAGE_TAB ? null : tab}
+				scroller={coverScroller}
+				ontabs={(tabs) => (taskTabs = { id: focus, tabs })}
+				ontab={pickTab}
+				ondetail={(detail) => (focusDetail = { id: focus, detail })}
+			/>
+		{/key}
+	{/if}
+{/snippet}
+
+{#snippet logbook(folded: boolean, tabbed = false)}
+	{#if focusTask}
+		<TaskLogbook
+			task={focusTask}
+			detail={focusDetail.id === focusTask.id ? focusDetail.detail : null}
+			tabs={switches}
+			active={sheet ? tab : null}
+			{fresh}
+			{folded}
+			{tabbed}
+			onTab={(t) => pickTab(t === tab ? FIRSTMATE_TAB : t)}
+			onFold={foldLogbook}
 		/>
 	{/if}
 {/snippet}
@@ -390,46 +497,111 @@
 			class="no-scrollbar h-full overflow-y-auto"
 			data-focus-switch={tab}
 		>
-			{#key focus}
-				<TaskView
-					id={focus}
-					{seed}
-					embedded
-					bare
-					tab={tab === FIRSTMATE_TAB ? null : tab}
-					scroller={coverScroller}
-					ontabs={(tabs) => (taskTabs = { id: focus, tabs })}
-					ontab={pickTab}
-				/>
-			{/key}
+			{#if tab === PASSAGE_TAB}{@render logbook(false, true)}{/if}
+			<div hidden={tab === PASSAGE_TAB}>{@render taskView()}</div>
 		</div>
 	{/if}
 {/snippet}
 
 <!-- The task rail docks left (the default) or right of the chat, as the captain set it. -->
 <main class="flex min-h-0 flex-1 {homeLayout.side === 'left' ? 'flex-row-reverse' : ''}">
-	<Chat
-		token={data.sessionToken}
-		{railOpen}
-		{waiting}
-		now={live.now}
-		pluginEntries={plugins}
-		{tasks}
-		projects={fleet?.projects ?? []}
-		railSide={homeLayout.side}
-		{thread}
-		onPickThread={pickThread}
-		focusTask={focus}
-		onFocusTask={(id) => focusOn(id)}
-		focusTitle={focusTask?.shortTitle ?? focus}
-		{focusHeader}
-		{cover}
-		covered={!!focus && tab !== FIRSTMATE_TAB}
-		taskEvents={focusEvents}
-		onTaskTab={pickTab}
-		onToggleRail={() => (railOpen = !railOpen)}
-	/>
-	{#if railOpen && wide}
+	<div class="flex min-h-0 min-w-0 flex-1" bind:clientWidth={focusWidth}>
+		<div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" bind:this={chatBox}>
+			<Chat
+				token={data.sessionToken}
+				railOpen={railDocked || railStrip}
+				{waiting}
+				now={live.now}
+				pluginEntries={plugins}
+				{tasks}
+				projects={fleet?.projects ?? []}
+				railSide={homeLayout.side}
+				{thread}
+				onPickThread={pickThread}
+				focusTask={focus}
+				onFocusTask={(id) => focusOn(id)}
+				focusTitle={focusTask?.shortTitle ?? focus}
+				{focusHeader}
+				cover={split ? undefined : cover}
+				covered={!split && !!focus && tab !== FIRSTMATE_TAB}
+				taskEvents={focusEvents}
+				onTaskTab={pickTab}
+				onToggleRail={toggleRail}
+			/>
+			{#if split && seed}
+				<!-- A switch as a sheet over the chat, slid out from the logbook; kept drawn for coming back. -->
+				<section
+					class="absolute right-0 bottom-0 z-30 flex w-[min(calc(100%-3rem),60rem)] flex-col border-l bg-card shadow-2xl transition-[translate,visibility] duration-300 ease-out motion-reduce:transition-none {sheet
+						? 'visible translate-x-0'
+						: 'invisible translate-x-full'}"
+					aria-label="The task's {switches.find((s) => s.id === tab)?.label ?? 'view'}"
+					style="top: {sheetTop}px"
+					inert={!sheet}
+					data-focus-sheet={sheet ? tab : undefined}
+				>
+					<div class="flex h-11 shrink-0 items-center border-b bg-card pr-2">
+						<div
+							class="no-scrollbar flex h-11 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-3"
+							role="tablist"
+							aria-label="Task"
+						>
+							{#each switches as s (s.id)}
+								<button
+									type="button"
+									role="tab"
+									id="tab-{s.id}"
+									aria-selected={tab === s.id}
+									aria-controls="panel-{s.id}"
+									tabindex={tab === s.id ? 0 : -1}
+									class="-mb-px inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-[0.95rem] font-semibold tracking-[0.1em] whitespace-nowrap transition-colors outline-none [font-variant-caps:all-small-caps] focus-visible:bg-muted/70 {tab ===
+									s.id
+										? 'border-brass text-foreground'
+										: 'border-transparent text-muted-foreground hover:text-foreground'}"
+									onclick={() => pickTab(s.id)}
+									data-switch={s.id}
+									>{s.label}{#if s.count}<span
+											class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
+											>{s.count}</span
+										>{/if}</button
+								>
+							{/each}
+						</div>
+						<button
+							type="button"
+							class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+							aria-label="Close, back to the chat"
+							title="Close, back to the chat (Esc)"
+							onclick={() => pickTab(FIRSTMATE_TAB)}
+							data-sheet-close><X class="size-4" /></button
+						>
+					</div>
+					<div
+						bind:this={coverScroller}
+						class="no-scrollbar min-h-0 flex-1 overflow-y-auto"
+						data-focus-switch={tab}
+					>
+						{@render taskView()}
+					</div>
+				</section>
+			{/if}
+		</div>
+		{#if split && focusTask}
+			{#if logbookFolded}
+				{@render logbook(true)}
+			{:else}
+				<ResizableRail
+					storageKey="wheelhouse-logbook-w"
+					label="Resize the passage and timeline"
+					defaultWidth={360}
+					side="right"
+					class="bg-panel"
+				>
+					{@render logbook(false)}
+				</ResizableRail>
+			{/if}
+		{/if}
+	</div>
+	{#if railDocked}
 		<ResizableRail
 			storageKey="wheelhouse-task-rail-w"
 			label="Resize the tasks"
@@ -439,18 +611,43 @@
 		>
 			{@render taskRailView()}
 		</ResizableRail>
+	{:else if railStrip}
+		<div
+			class="w-16 shrink-0 bg-panel {homeLayout.side === 'left' ? 'border-r' : 'border-l'}"
+			data-rail-strip
+		>
+			<TaskStrip
+				{rail}
+				focused={focus}
+				onFocus={(id) => focusOn(id)}
+				onCall={showCall}
+				onExpand={() => (railSlid = true)}
+				side={homeLayout.side}
+			/>
+		</div>
 	{/if}
 </main>
 
 <TellFleet bind:open={tellFleet} task={focusTask} token={data.sessionToken} />
 
-{#if railOpen && !wide}
+{#if (railOpen && !wide) || railSlid}
 	<button
 		class="fixed inset-0 z-40 bg-black/40"
 		aria-label="Close the tasks"
-		onclick={() => (railOpen = false)}
+		onclick={() => (wide ? (railSlid = false) : (railOpen = false))}
 	></button>
-	<div class="fixed inset-y-0 left-0 z-50 w-[min(24rem,90vw)] border-r bg-panel shadow-xl">
-		{@render taskRailView(() => (railOpen = false))}
+	<div
+		class="fixed inset-y-0 z-50 w-[min(24rem,90vw)] bg-panel shadow-xl {wide &&
+		homeLayout.side === 'right'
+			? 'right-0 border-l'
+			: 'left-0 border-r'}"
+		transition:fly={{
+			x: wide && homeLayout.side === 'right' ? 320 : -320,
+			opacity: 1,
+			duration: 220
+		}}
+		data-rail-slid={wide ? '' : undefined}
+	>
+		{@render taskRailView(() => (wide ? (railSlid = false) : (railOpen = false)))}
 	</div>
 {/if}

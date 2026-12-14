@@ -1137,7 +1137,7 @@
 								{@render loading(tab.label.toLowerCase(), tab.id === TIMELINE)}
 							{/if}
 						{:else if tab.id === TIMELINE && detail}
-							<div bind:this={feed}>
+							<div bind:this={feed} class="@container">
 								<TaskTimeline
 									bind:this={timeline}
 									{task}

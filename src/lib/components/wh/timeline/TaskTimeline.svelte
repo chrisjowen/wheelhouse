@@ -416,7 +416,8 @@
 	{/if}
 {/snippet}
 
-<div class="grid xl:grid-cols-[minmax(0,1fr)_14rem]">
+<!-- Its stages beside it as its own width allows (TaskView makes it a container): it may be a sheet. -->
+<div class="grid @3xl:grid-cols-[minmax(0,1fr)_14rem]">
 	<div class="min-w-0 px-4 py-6 sm:px-8">
 		<div class="mb-6 flex flex-wrap items-center gap-2">
 			<div class="flex flex-wrap gap-2" role="group" aria-label="Show">
@@ -599,7 +600,7 @@
 	</div>
 
 	<!-- On a wide screen, the spare width holds the story's outline: jump to any stage. -->
-	<nav class="hidden border-l xl:block" aria-label="Stages">
+	<nav class="hidden border-l @3xl:block" aria-label="Stages">
 		<div class="sticky top-[6.25rem] p-5 text-sm">
 			<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">On this page</p>
 			<ol class="mt-3 space-y-2">
