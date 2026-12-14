@@ -9,10 +9,13 @@ import { featureForPath, featureSettings, fleetApi, fleetMoved } from '$lib/serv
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
 import { agentDecision } from '$lib/server/agentauth';
+import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
 // Start the shared collector as soon as the server boots, not on the first request,
 // delete chat attachments past their keeping time, and resume a configured Gateway pairing.
 export const init: ServerInit = async () => {
+	// A gateway at a name under localhost (`wheelhouse gateway start`'s): `wheelhouse open` does this too.
+	resolveLocalhostNames();
 	void cleanUploads(uploadsDir(process.env));
 	void remoteStarter().resume();
 	await getRuntime();
