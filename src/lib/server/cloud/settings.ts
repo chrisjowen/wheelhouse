@@ -165,6 +165,8 @@ export interface CloudStatus {
 	lastSeen: string | null;
 	updatedAt: string;
 	sessions: RelaySession[];
+	/** Whether the gateway takes fleet notifications (its `notify` feature); null until it said. */
+	notifies?: boolean | null;
 }
 
 /** The cloud directory inside a Wheelhouse config directory. */
@@ -632,7 +634,8 @@ export class CloudSettings {
 				since: str(v.since),
 				lastSeen: str(v.lastSeen),
 				updatedAt: str(v.updatedAt) ?? '',
-				sessions: parseSessions(v.sessions)
+				sessions: parseSessions(v.sessions),
+				notifies: typeof v.notifies === 'boolean' ? v.notifies : null
 			};
 		} catch {
 			return null;

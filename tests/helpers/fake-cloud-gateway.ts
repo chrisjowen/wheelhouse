@@ -760,6 +760,8 @@ export class FakeGateway {
 	knowledge: ((deviceId: string) => Record<string, unknown>[]) | null = null;
 	/** Takes `comms` (§6.15) from a connector that asks for it; the test then speaks it on the socket. */
 	comms = false;
+	/** Takes `notify` beside `comms` from a connector that asks for both. */
+	notify = false;
 	private fleetNonces = new Set<string>();
 	/**
 	 * The dev portal's reads (§6.12), by the signing ship and the path with its query as signed;
@@ -1129,6 +1131,7 @@ export class FakeGateway {
 			const knowledge =
 				!!this.knowledge && Array.isArray(features) && features.includes('knowledge');
 			const comms = this.comms && Array.isArray(features) && features.includes('comms');
+			const notify = comms && this.notify && (features as unknown[]).includes('notify');
 			const sealed =
 				!!this.sealedOrigin &&
 				protocol >= 3 &&
@@ -1145,6 +1148,7 @@ export class FakeGateway {
 						...(fleet ? ['fleet'] : []),
 						...(knowledge ? ['knowledge'] : []),
 						...(comms ? ['comms'] : []),
+						...(notify ? ['notify'] : []),
 						...(sealed ? ['sealed-origin'] : [])
 					],
 					...(sealed

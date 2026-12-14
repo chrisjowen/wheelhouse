@@ -262,6 +262,12 @@ export class ShipEvents {
 		return this.kept;
 	}
 
+	/** The fleet the captain last picked, which events go to; null until they picked one. */
+	async fleet(): Promise<string | null> {
+		await this.settings();
+		return this.current;
+	}
+
 	/** The captain is looking at this fleet: events go there from now on. */
 	async lookAt(slug: string): Promise<void> {
 		const settings = await this.settings();

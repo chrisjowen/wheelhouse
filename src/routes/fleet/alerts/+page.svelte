@@ -37,6 +37,8 @@
 		rules: NotifyRule[];
 		defaults: Record<RuleEvent, KindDefault>;
 		sent: SentRecord[];
+		/** Why nothing goes out now (a gateway without notifications, Fleet chat off). */
+		held?: string | null;
 	};
 	const view = $derived(data.alerts as View | null);
 	const token = $derived(data.sessionToken as string);
@@ -178,7 +180,7 @@
 		});
 	const VIA: Record<string, string> = {
 		rule: 'an alert',
-		default: 'a default',
+		default: 'your Fleet alerts default',
 		passage: 'a passage step',
 		manual: 'Tell the fleet',
 		slash: '/notify'
@@ -492,6 +494,11 @@
 
 	<section class="mt-10" aria-labelledby="alerts-sent">
 		<h2 id="alerts-sent" class="font-title text-xl">Sent lately</h2>
+		{#if view.held}
+			<p class="mt-2 text-sm text-muted-foreground" data-alerts-held>
+				Nothing is being sent: {view.held}
+			</p>
+		{/if}
 		{#if !view.sent.length}
 			<p class="mt-2 text-sm text-muted-foreground">Nothing sent from this computer yet.</p>
 		{:else}
@@ -501,8 +508,8 @@
 						<span class="text-xs text-muted-foreground tabular-nums">{when(s.at)}</span>
 						<span class="font-medium">{s.title}</span>
 						<span class="text-xs text-muted-foreground"
-							>{KIND_WORDS[s.kind]?.name ?? s.kind} to {toWords(s.to)} · by {VIA[s.via] ??
-								s.via}{#if s.rule}
+							>{KIND_WORDS[s.kind]?.name ?? s.kind} to {toWords(s.to)} in {s.fleetName ?? s.fleet} · by
+							{VIA[s.via] ?? s.via}{#if s.rule}
 								“{s.rule}”{/if}{#if s.recipients !== null}
 								· reached {s.recipients}{/if}</span
 						>
