@@ -54,8 +54,10 @@ and sign in with GitHub to make the first account.
 
 ## Licence
 
-Wheelhouse Gateway is licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
-If you run a modified version for others, offer them its source; `/source` links to it
+Wheelhouse Gateway is part of Wheelhouse and shares its licence, the
+[Functional Source License 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT): use, modify and
+self-host it for anything but a competing commercial product or service; each version becomes MIT
+two years after its release. `/source` links to the source a build came from
 ([docs/deploy.md](docs/deploy.md#source-code-link)). Third-party components are listed in
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Contributions use a DCO sign-off
 ([CONTRIBUTING.md](CONTRIBUTING.md)).

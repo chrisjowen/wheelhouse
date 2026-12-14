@@ -522,7 +522,7 @@ WebSocket upgrades there. Keep request bodies up to 1 MiB on that route.
 
 ## Source code link
 
-The gateway is licensed under the AGPL-3.0. Every page links to `/source`, which redirects to
+The gateway is licensed under FSL-1.1-MIT, like the rest of Wheelhouse. Every page links to `/source`, which redirects to
 `WHC_SOURCE_URL`. Release images set it to the exact commit they were built from. If you build from
 a checkout or change the code, set `WHC_SOURCE_URL` in `gateway.env` to where your users can get
 that exact source. The gateway warns at startup while it is unset.

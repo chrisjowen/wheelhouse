@@ -28,11 +28,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM ${NODE_IMAGE}
-# The exact source this image is built from: /source redirects to it (AGPL-3.0 section 13).
+# The exact source this image is built from: /source redirects to it.
 ARG WHC_SOURCE_URL=
 ARG WHC_SOURCE_REVISION=
 LABEL org.opencontainers.image.title="Wheelhouse Gateway" \
-      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.licenses="FSL-1.1-MIT" \
       org.opencontainers.image.source="${WHC_SOURCE_URL}" \
       org.opencontainers.image.revision="${WHC_SOURCE_REVISION}"
 # OpenSSL signs native mTLS client certificates (docs/protocol.md section 11.5).

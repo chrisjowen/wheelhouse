@@ -2,7 +2,7 @@
   "name": "wheelhouse-cloud",
   "version": "0.1.0",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "FSL-1.1-MIT",
   "description": "Hosted gateway to the Wheelhouse running on your own machines.",
   "type": "module",
   "engines": {

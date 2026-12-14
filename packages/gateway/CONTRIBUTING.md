@@ -1,7 +1,8 @@
 # Contributing
 
-Wheelhouse Gateway is licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
-Contributions are accepted under the same licence. There is no contributor licence agreement.
+Wheelhouse Gateway is part of Wheelhouse and licensed under the
+[Functional Source License 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT).
+Contributions are accepted under the same licence.
 
 ## Developer Certificate of Origin
 
@@ -18,16 +19,15 @@ are happy to have published in the project history.
 
 ## Changes
 
-- Run `npm run check`, `npm test` and `npm run test:browser` before opening a pull request.
+- Run `npm run check -w packages/gateway`, `npm test -w packages/gateway` and
+  `npm run test:browser -w packages/gateway` before opening a pull request.
 - After changing dependencies, run `node scripts/third-party-notices.mjs` and commit
   `THIRD_PARTY_NOTICES.txt`.
 - After changing `deploy/helm`, run `deploy/helm/test/render-check.sh`, and
   `deploy/helm/test/kind-smoke.sh` when you change how the chart installs or upgrades.
 - Keep credentials, hostnames and account identifiers of real deployments out of code, docs and tests.
   Use `example.net` names and obviously fake values.
-- The workflows run on a self-hosted runner labelled `fm-ci`: Linux x64 with Docker (buildx and
-  compose), Google Chrome, git, gh, jq, yq, shellcheck and passwordless sudo. Pull requests from
-  forks do not run CI on this runner; a maintainer re-runs the checks from a branch in this
-  repository instead.
+- CI runs the gateway's tests on GitHub-hosted runners (Wheelhouse's `.github/workflows/ci.yml`,
+  the Gateway job), against SQLite and Postgres where a store is involved.
 
 Report security problems privately to the maintainers rather than in a public issue.

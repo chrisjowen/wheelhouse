@@ -264,7 +264,7 @@ export async function createGatewayRuntime(config: Config, opts: GatewayRuntimeO
 				return res.end('Misdirected request\n');
 			}
 			if (path === '/source' && (req.method === 'GET' || req.method === 'HEAD')) {
-				// AGPL-3.0 section 13: every user can get the Corresponding Source of the build they use.
+				// Every user can get the source of the build they use.
 				if (config.sourceUrl) {
 					res.writeHead(302, { location: config.sourceUrl, 'cache-control': 'no-store' });
 					return res.end();

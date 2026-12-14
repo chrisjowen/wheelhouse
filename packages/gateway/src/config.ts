@@ -55,8 +55,8 @@ export interface Config {
 	/** Optional separate native HTTPS/WSS listener; the browser-facing listener remains unchanged. */
 	nativeMtls?: NativeMtlsConfig;
 	/**
-	 * Where this build's Corresponding Source is (WHC_SOURCE_URL), offered to every user at /source
-	 * as AGPL-3.0 section 13 requires. Release images set it to their exact source revision.
+	 * Where this build's source is (WHC_SOURCE_URL), offered to every user at /source. Release images
+	 * set it to their exact source revision.
 	 */
 	sourceUrl?: string;
 	provisioner?: 'local' | 'aws';

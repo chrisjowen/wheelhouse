@@ -53,9 +53,9 @@ gh attestation verify "oci://$digest" --owner OWNER
 The source URL must name the tagged commit. Install the published chart on a scratch cluster with
 `helm install --version VERSION` and check that `/source` on the running gateway redirects to it.
 
-## Corresponding Source for operators
+## Source for operators
 
-An operator who modifies the gateway must offer users the modified source (AGPL-3.0 section 13).
-Set `WHC_SOURCE_URL` to that source, such as a public fork at the deployed commit. The image also
+`/source` points users at the source of the build they use. An operator who modifies the gateway
+can set `WHC_SOURCE_URL` to that source, such as a fork at the deployed commit. The image also
 contains Alpine Linux packages such as BusyBox and OpenSSL under their own licences. The image SBOM
 lists them, and their sources are published by the Alpine Linux project for the pinned release.

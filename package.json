@@ -2,7 +2,7 @@
 	"name": "@chrisjowen/wheelhouse",
 	"version": "0.58.0",
 	"description": "Talk to Firstmate and watch its AI crew work: a local web app for chat, live progress, previews and review.",
-	"license": "MIT",
+	"license": "FSL-1.1-MIT",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/chrisjowen/wheelhouse.git"
@@ -31,7 +31,8 @@
 		"plugins",
 		"skills",
 		"!**/*.map",
-		"firstmate-extension"
+		"firstmate-extension",
+		"NOTICE"
 	],
 	"publishConfig": {
 		"access": "public"

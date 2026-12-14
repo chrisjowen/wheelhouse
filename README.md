@@ -148,4 +148,6 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 
 ## License
 
-MIT
+Wheelhouse is source-available under the [Functional Source License 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You may use, modify and self-host it for any purpose except offering it, or something substantially like it, as a competing commercial product or service. Each version also becomes MIT-licensed two years after it is released. Versions up to 0.58.0 were released under MIT and stay MIT.
+
+The [plugin SDK](packages/plugin-sdk) and the bundled plugins stay MIT, so plugins you build on them carry no such restriction. [NOTICE](NOTICE) has the details.

@@ -291,7 +291,7 @@ function frame(opts: { title: string; brandName: string }, user: PageUser | unde
 ${render(menu)}
 <main class="${main.trim()}">
 ${body.value}
-<footer class="source-foot"><a href="/source">Source code</a> · AGPL-3.0</footer>
+<footer class="source-foot"><a href="/source">Source code</a> · FSL-1.1-MIT</footer>
 </main>
 </div>
 </body>

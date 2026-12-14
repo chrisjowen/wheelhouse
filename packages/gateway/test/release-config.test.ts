@@ -1,5 +1,5 @@
 // Release settings the Helm chart and Compose install pass through the environment: the source link
-// AGPL-3.0 section 13 requires (/source), the optional native mTLS listener (protocol.md §11.5) and
+// (/source), the optional native mTLS listener (protocol.md §11.5) and
 // the listener for machines' own origins (§12.3).
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
