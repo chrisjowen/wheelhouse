@@ -143,6 +143,10 @@ import { which as whichOnPath } from './sessions/tmux';
 import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
 import { ghPr } from './cloud/fleet-reviews';
 import { ShipEvents, ShipEventWatch, type Readiness } from './cloud/ship-events';
+import { FleetNotify, PreviewHub } from './cloud/notifications';
+import { fleetAlert } from '../notifications';
+import { NotifyRules, type StepNotify } from './cloud/notify-rules';
+import type { OutgoingShipEvent } from '../shipevents';
 import { cloudDir } from './cloud/settings';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
 import { chooseFleet, type FleetsView } from '../fleets';
@@ -773,9 +777,112 @@ function watchShipEvents(
 	const unsubscribe = collector.subscribe((e) => {
 		if (e.type !== 'fleet') return;
 		const news = watch.observe(e.data);
-		if (news.length) void events.take(news).catch(() => {});
+		if (!news.length) return;
+		void events.take(news).catch(() => {});
+		void notifyFromEvents(news, e.data, events, env).catch((err) =>
+			console.warn(`fleet alerts: ${(err as Error)?.message ?? err}`)
+		);
 	});
 	gse[SHIP_EVENTS] = { events, unsubscribe };
+}
+
+/**
+ * The captain's Fleet alerts on what this ship's work did (cloud/notify-rules.ts): each
+ * event a rule, a default or a passage step's Notify the fleet sends, while Fleet's
+ * notifications are on and the captain shares events with the fleet (the preview's
+ * stand-in sends whatever the switch says).
+ */
+async function notifyFromEvents(
+	news: OutgoingShipEvent[],
+	fleet: FleetView,
+	events: ShipEvents,
+	env: NodeJS.ProcessEnv
+): Promise<void> {
+	if (!(await fleetNotifyOn())) return;
+	if (!env.WHEELHOUSE_PREVIEW_NOTIFICATIONS && !(await events.settings()).on) return;
+	// Each task's passage steps that tell the fleet, by `<task>/<step label>`.
+	const steps = new Map<string, StepNotify>();
+	for (const e of news) {
+		if (e.kind !== 'ship.task.step' || !e.step) continue;
+		const step = fleet.tasks
+			.find((t) => t.id === e.task.id)
+			?.passage.steps.find((s) => s.label.slice(0, 40) === e.step);
+		if (step?.notify) steps.set(`${e.task.id}/${e.step}`, step.notify);
+	}
+	await localNotify(env).rules.take(news, steps);
+}
+
+const NOTIFY = Symbol.for('wheelhouse.fleet-notify');
+const gn = globalThis as unknown as Record<
+	symbol,
+	{ key: string; notify: FleetNotify; rules: NotifyRules; hub: PreviewHub | null } | undefined
+>;
+
+/**
+ * The captain's fleet notifications and their Fleet alerts (cloud/notifications.ts,
+ * cloud/notify-rules.ts), one of each per process, kept beside the cloud settings. With
+ * WHEELHOUSE_PREVIEW_NOTIFICATIONS=<file>, the preview's stand-in for Fleetyard answers
+ * instead of the gateway (and sends nothing anywhere).
+ */
+export function localNotify(env: NodeJS.ProcessEnv = process.env): {
+	notify: FleetNotify;
+	rules: NotifyRules;
+	hub: PreviewHub | null;
+} {
+	const dir = cloudDir(defaultConfigDir(env));
+	const previewFile = env.WHEELHOUSE_PREVIEW_NOTIFICATIONS || '';
+	const key = `${dir}\n${previewFile}`;
+	if (gn[NOTIFY]?.key === key) return gn[NOTIFY];
+	gn[NOTIFY]?.notify.stop();
+	const hub = previewFile ? new PreviewHub(path.resolve(previewFile)) : null;
+	const fleets = localCloudFleets(env);
+	const companyFleets = async (sending: boolean) => {
+		if (hub) return hub.fleets();
+		const got = await currentFleets();
+		if (!got.paired)
+			return { ok: false as const, why: 'This computer is not connected to Fleetyard.' };
+		if (!got.list)
+			return { ok: false as const, why: got.error ?? 'Your fleets could not be read.' };
+		return {
+			ok: true as const,
+			fleets: got.list.fleets
+				.filter((f) => f.kind === 'company' && (!sending || f.thisShip))
+				.map((f) => ({ slug: f.slug, name: f.name }))
+		};
+	};
+	const notify = new FleetNotify(path.join(dir, 'notifications.json'), {
+		call: hub ? hub.call : (method, p, body) => fleets.ask(method, p, body),
+		fleets: () => companyFleets(false),
+		asks: () => rules.asks(),
+		ring: (n) =>
+			void getRuntime().then((r) => {
+				if (r.configured) r.bell.ring(fleetAlert(n));
+			}),
+		preview: !!hub
+	});
+	const rules: NotifyRules = new NotifyRules(path.join(dir, 'notify-rules.json'), {
+		send: (fleet, out) => notify.send(fleet, out),
+		fleets: async () => {
+			const got = await companyFleets(true);
+			return got.ok ? got.fleets.map((f) => f.slug) : [];
+		},
+		changed: () => void notify.changed().catch(() => {})
+	});
+	gn[NOTIFY] = { key, notify, rules, hub };
+	return gn[NOTIFY];
+}
+
+/**
+ * Whether Fleet's notifications are there: Fleet on with its `cloud` capability (a piece of
+ * Fleet brought back from its first version, as Members was), or the preview's stand-in.
+ */
+export async function fleetNotifyOn(): Promise<boolean> {
+	const r = await getRuntime();
+	if (!r.configured || !(await fleetOn())) return false;
+	return (
+		!!process.env.WHEELHOUSE_PREVIEW_NOTIFICATIONS ||
+		(await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+	);
 }
 
 /** The sender of this ship's events, for Fleet → Membership's "Share with your fleets". */

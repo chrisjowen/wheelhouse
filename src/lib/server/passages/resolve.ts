@@ -7,7 +7,8 @@ import {
 	type CheckSpec,
 	type Cond,
 	type Note,
-	type PassageFile
+	type PassageFile,
+	type StageNotify
 } from './schema';
 import type { Track } from '../../types';
 
@@ -34,6 +35,8 @@ export interface ResolvedStep {
 	primary_link?: string;
 	giveUpAfter?: { text: string; ms: number };
 	note?: Note;
+	/** Notify the fleet when a task reaches it. */
+	notify?: StageNotify;
 	/** Where the step was declared. */
 	origin: Origin;
 	/** Layers that restyled it. */
@@ -76,6 +79,7 @@ export function fromBase(file: PassageFile): ResolvedPassage {
 			...(s.primary_link ? { primary_link: s.primary_link } : {}),
 			...(s.give_up_after ? { giveUpAfter: give(s.give_up_after) } : {}),
 			...(s.note !== undefined ? { note: s.note } : {}),
+			...(s.notify ? { notify: s.notify } : {}),
 			origin: 'builtin',
 			changedBy: []
 		})),
@@ -135,6 +139,7 @@ export function applyLayer(
 			if (s.primary_link !== undefined) existing.primary_link = s.primary_link;
 			if (s.give_up_after !== undefined) existing.giveUpAfter = give(s.give_up_after);
 			if (s.note !== undefined) existing.note = s.note;
+			if (s.notify !== undefined) existing.notify = s.notify;
 			if (!existing.changedBy.includes(origin)) existing.changedBy.push(origin);
 			continue;
 		}
@@ -166,6 +171,7 @@ export function applyLayer(
 			...(s.primary_link ? { primary_link: s.primary_link } : {}),
 			...(s.give_up_after ? { giveUpAfter: give(s.give_up_after) } : {}),
 			...(s.note !== undefined ? { note: s.note } : {}),
+			...(s.notify ? { notify: s.notify } : {}),
 			origin,
 			changedBy: []
 		});

@@ -18,6 +18,7 @@ export type SectionKey =
 	| 'secondmates'
 	| 'documents'
 	| 'fleet'
+	| 'alerts'
 	| 'activity'
 	| 'health'
 	| 'logbook'
@@ -74,6 +75,7 @@ export interface SubSection {
 export const FLEET_PAGES = [
 	{ href: '/fleet/comms', label: 'Comms', needsGateway: true, soon: false },
 	{ href: '/fleet', label: 'Fleet', needsGateway: false, soon: false },
+	{ href: '/fleet/alerts', label: 'Alerts', needsGateway: false, soon: false },
 	{ href: '/fleet/people', label: 'People', needsGateway: true, soon: false },
 	{ href: '/fleet/machines', label: 'Firstmates & machines', needsGateway: true, soon: false },
 	{ href: '/fleet/knowledge', label: 'Knowledge', needsGateway: true, soon: false },
@@ -121,7 +123,8 @@ const LOGBOOK = ['/headroom', '/time', '/decisions'];
  */
 export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = {
 	// Fleet: one page (where this Mac connects, its crew, remote control and sharing; the old
-	// Membership, Members and Remote control addresses open it), and Activity, coming soon.
+	// Membership, Members and Remote control addresses open it), Alerts (what this ship's
+	// events tell the fleet), and Activity, coming soon.
 	'fleet/menu': (pathname) => {
 		const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 		return [
@@ -130,7 +133,14 @@ export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = 
 				label: 'Fleet',
 				key: 'fleet',
 				group: 'fleet',
-				on: at('/fleet')
+				on: at('/fleet') && !at('/fleet/alerts')
+			},
+			{
+				href: '/fleet/alerts',
+				label: 'Alerts',
+				key: 'alerts',
+				group: 'fleet',
+				on: at('/fleet/alerts')
 			},
 			{
 				href: '/fleet/activity',

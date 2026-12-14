@@ -1141,6 +1141,9 @@ Options:
 | `/api/firstmate/uploads` | POST | page only |
 | `/api/firstmate/uploads/[day]/[id]/[name]` | GET | read |
 | `/api/fleet` | GET | read |
+| `/api/fleet/alerts` | GET | read |
+| `/api/fleet/alerts` | POST | page only |
+| `/api/fleet/alerts` | DELETE | page only |
 | `/api/fleet/comms` | GET | read |
 | `/api/fleet/comms` | POST | captain only |
 | `/api/fleet/comms/ask-review` | POST | captain only |
@@ -1157,6 +1160,13 @@ Options:
 | `/api/fleet/members/ships` | GET | read |
 | `/api/fleet/membership` | GET | read |
 | `/api/fleet/membership` | POST | captain only |
+| `/api/fleet/notifications` | GET | read |
+| `/api/fleet/notifications` | POST | page only |
+| `/api/fleet/notifications/asks` | POST | page only |
+| `/api/fleet/notifications/clear` | POST | page only |
+| `/api/fleet/notifications/sample` | GET | read |
+| `/api/fleet/notifications/sample` | POST | page only |
+| `/api/fleet/notifications/state` | POST | page only |
 | `/api/fleet/share` | GET | read |
 | `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |

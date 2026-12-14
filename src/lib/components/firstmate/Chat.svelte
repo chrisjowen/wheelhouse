@@ -117,6 +117,28 @@
 	import { askId, otherAsks, type SoundingsAsk } from '$lib/chat/soundings';
 	import { clearedAfter, handled, HEALTH } from '$lib/chat/health';
 	import { healthTidy, tidyHealth } from '$lib/client/healththread';
+	import {
+		FLEET,
+		fleetAlerts,
+		handId,
+		isFleetTopic,
+		isGone,
+		isOpen,
+		markYours,
+		parseNotifyCommand,
+		senderOf,
+		topicSender,
+		type FleetNotification
+	} from '$lib/notifications';
+	import {
+		clearNotifications,
+		loadNotifications,
+		sendNotification,
+		sendSample
+	} from '$lib/client/notifications.svelte';
+	import FleetCard from './FleetCard.svelte';
+	import FleetSendAsk from './FleetSendAsk.svelte';
+	import FleetAlertProposal from './FleetAlertProposal.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
@@ -409,7 +431,9 @@
 	});
 	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, its All hands card, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
-		parseMarkers(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
+		parseMarkers(
+			fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words).words
+		)
 			.map((s) => s.text)
 			.join('\n\n');
 	// The All hands card shows only while All hands is on (Settings → Experimental); its block never shows as text.
@@ -418,7 +442,7 @@
 	);
 	/** Firstmate's Markdown, without the secret requests and All hands card that show as cards under it. */
 	const md = (text: string) =>
-		markdown(vaultRequests(allHands(text).words).words, { docLinks: true });
+		markdown(fleetAlerts(vaultRequests(allHands(text).words).words).words, { docLinks: true });
 
 	// Secrets Firstmate asked for in its replies (lib/chat/vaultrequest.ts), stored or not yet.
 	const asks = $derived(vaultAsks(items, firstmateChat.pending, currentMessages()?.messages ?? []));
@@ -503,7 +527,13 @@
 	const tagged = $derived(tagChat(items, tagTasks(tasks), projects, chatTags.retags));
 	const labels = $derived(projectLabels(projects, aliases.names));
 	const threadName = (topic: string) =>
-		topic === UNSORTED ? 'Unsorted' : (labels.get(topic)?.label ?? topicName(topic));
+		topic === UNSORTED
+			? 'Unsorted'
+			: isFleetTopic(topic)
+				? topic === FLEET
+					? 'Fleet'
+					: `Fleet · ${fleetName}`
+				: (labels.get(topic)?.label ?? topicName(topic));
 	const threadHue = (topic: string) =>
 		topic === UNSORTED ? null : (labels.get(topic)?.hue ?? hueOf(topic));
 	const decisionTag = (d: Decision) =>
@@ -591,14 +621,17 @@
 	const rows = $derived(threadRows(entries, current));
 	// Offered in the header's project switcher while the chat is open.
 	$effect(() => {
-		chatThreads.rows = rows.map((r) => ({
-			topic: r.topic,
-			name: threadName(r.topic),
-			hue: threadHue(r.topic),
-			count: r.count,
-			needs: r.needs,
-			project: projects.some((p) => p.id === r.topic)
-		}));
+		// One sender's Fleet thread is listed only while it is read.
+		chatThreads.rows = rows
+			.filter((r) => !topicSender(r.topic) || r.topic === current)
+			.map((r) => ({
+				topic: r.topic,
+				name: threadName(r.topic),
+				hue: threadHue(r.topic),
+				count: r.count,
+				needs: r.needs,
+				project: projects.some((p) => p.id === r.topic)
+			}));
 	});
 	$effect(() => () => {
 		chatThreads.rows = [];
@@ -622,7 +655,7 @@
 	});
 	/** Where a message can be moved: the threads in the chat, then the other projects, then Unsorted. */
 	const moveTo = $derived.by(() => {
-		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED));
+		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED && !topicSender(t)));
 		const topics = [
 			...seen,
 			...projects
@@ -678,6 +711,113 @@
 	}
 	const dismissFinding = (id: string, back = false) =>
 		void tidyHealth({ action: back ? 'undismiss' : 'dismiss', id }, token);
+
+	// The Fleet thread (lib/notifications.ts): the fleet's notifications as cards, all of them
+	// (`fleet`) or one sender's (`fleet~<sender>`), kept out of All conversation; one about a
+	// task of the captain's also shows at the top of that task's conversation.
+	$effect(() => void loadNotifications());
+	const fleetView = $derived(live.notifications);
+	const fleetList = $derived(fleetView?.on ? markYours(fleetView.notifications, tasks) : []);
+	const fleetThread = $derived(!focusTask && isFleetTopic(current));
+	const fleetSender = $derived(fleetThread ? topicSender(current) : null);
+	/** Shows what was dismissed or expired in the Fleet thread again, on this page. */
+	let fleetAll = $state(false);
+	const fleetIn = $derived(
+		fleetThread
+			? fleetList.filter((n) => !fleetSender || senderOf(n).key === fleetSender)
+			: focusTask
+				? fleetList.filter((n) => n.about.yours && readTasks.has(n.about.task?.id ?? '-'))
+				: []
+	);
+	const fleetShown = $derived(fleetIn.filter((n) => fleetAll || !isGone(n, now)));
+	/**
+	 * The Fleet thread's cards among its messages, each where it came: before the first message
+	 * after it, at the top when that message is not drawn, else after them all.
+	 */
+	const fleetPlaced = $derived.by(() => {
+		const head: FleetNotification[] = [];
+		// Rebuilt from scratch on each change, never mutated afterwards: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const before = new Map<number, FleetNotification[]>();
+		const end: FleetNotification[] = [];
+		if (!fleetThread) return { head, before, end };
+		const times = items.map((it) => Date.parse(it.at));
+		for (const n of fleetShown) {
+			const i = times.findIndex((t) => !Number.isNaN(t) && t > n.at);
+			if (i < 0) end.push(n);
+			else if (i <= drawnFrom) head.push(n);
+			else before.set(i, [...(before.get(i) ?? []), n]);
+		}
+		return { head, before, end };
+	});
+	const fleetHidden = $derived(fleetIn.length - fleetIn.filter((n) => !isGone(n, now)).length);
+	const fleetOpen = $derived(fleetIn.filter((n) => isOpen(n, now)));
+	const fleetName = $derived(
+		fleetSender
+			? ((fleetList.find((n) => senderOf(n).key === fleetSender) &&
+					senderOf(fleetList.find((n) => senderOf(n).key === fleetSender)!).name) ??
+					'One sender')
+			: 'Fleet'
+	);
+	/** Clears the Fleet thread: every open card it shows is dismissed, on every device. */
+	function clearFleet() {
+		fleetAll = false;
+		void clearNotifications(fleetOpen, !fleetSender, token);
+	}
+	let sampling = $state(false);
+	let samples = $state<{ kind: string; name: string }[]>([]);
+	$effect(() => {
+		if (!fleetView?.preview || samples.length) return;
+		void fetch('/api/fleet/notifications/sample')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((v) => (samples = (v as { samples?: typeof samples } | null)?.samples ?? []))
+			.catch(() => {});
+	});
+	/** `/notify <fleet | login | team:slug> <message>` from the box: sent to the fleet, never to Firstmate. */
+	let notifyNotice = $state<{ text: string; tone: 'ok' | 'fail' } | null>(null);
+	async function notifyFromBox(text: string): Promise<boolean> {
+		const cmd = parseNotifyCommand(text);
+		if (!cmd) return false;
+		if (!cmd.ok) {
+			notifyNotice = { text: cmd.why, tone: 'fail' };
+			return false;
+		}
+		const task = focusTask ? tasks.find((t) => t.id === focusTask) : null;
+		const r = await sendNotification(
+			{
+				kind: cmd.kind,
+				to: cmd.to,
+				title: cmd.title,
+				body: cmd.body,
+				...(task
+					? {
+							about: {
+								task: {
+									id: task.id,
+									title: task.shortTitle,
+									...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
+								}
+							}
+						}
+					: {}),
+				via: 'slash'
+			},
+			token
+		);
+		const sent = r.ok ? (r.value as { recipients?: number | null } | undefined) : null;
+		notifyNotice = r.ok
+			? {
+					text: `Sent to the fleet${sent?.recipients ? ` (${sent.recipients} ${sent.recipients === 1 ? 'person' : 'people'})` : ''}: ${cmd.title}`,
+					tone: 'ok'
+				}
+			: { text: `Not sent: ${r.error}`, tone: 'fail' };
+		return r.ok;
+	}
+	const notifyCommand = {
+		name: 'notify',
+		description: 'Tell your fleet: /notify <fleet | login | team:slug> <message>',
+		source: 'builtin' as const
+	};
 	/** The thread a message ends in, for whether the next one needs its own tag. */
 	function lastTopic(it: Item): string | null {
 		if (it.kind === 'user') return tagged.users.get(it.id)?.topic ?? null;
@@ -887,7 +1027,7 @@
 	let seenPast = $state<string | null>(null);
 	// The Health thread has its own Clear, so the chat's does not hide it.
 	const hiddenBefore = $derived(
-		cleared.at && seenPast !== cleared.at && current !== HEALTH
+		cleared.at && seenPast !== cleared.at && current !== HEALTH && !isFleetTopic(current)
 			? clearedStart(items, cleared.at)
 			: 0
 	);
@@ -1179,8 +1319,12 @@
 				{ topic: current ?? UNSORTED, task: currentTask },
 				'the task you’re focused on'
 			);
+		// One sender's Fleet thread files what is said in it under Fleet.
 		if (current && current !== UNSORTED)
-			return option({ topic: current }, 'the thread you’re reading');
+			return option(
+				{ topic: isFleetTopic(current) ? FLEET : current },
+				'the thread you’re reading'
+			);
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);
@@ -1473,6 +1617,17 @@
 	{/if}
 {/snippet}
 
+{#snippet fleetEntry(n: FleetNotification)}
+	<FleetCard
+		{n}
+		now={live.now}
+		{token}
+		message={sentById.get(handId(n)) ?? null}
+		{tasks}
+		onTask={onFocusTask ? (id) => onFocusTask?.(id) : undefined}
+	/>
+{/snippet}
+
 {#snippet askEntry(a: SoundingsAsk)}
 	{#if view(`s:${a.id}`) === 'show'}
 		<div class="flex flex-col gap-1">
@@ -1603,12 +1758,19 @@
 			</button>
 			<button
 				class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted max-md:size-11"
-				aria-label={current === HEALTH ? 'Clear the Health thread' : 'Clear the chat'}
+				aria-label={current === HEALTH
+					? 'Clear the Health thread'
+					: fleetThread
+						? 'Clear the Fleet thread'
+						: 'Clear the chat'}
 				title={current === HEALTH
 					? 'Clear the Health thread: its findings are handled and leave the view (Show earlier messages brings them back)'
-					: 'Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)'}
+					: fleetThread
+						? 'Clear the Fleet thread: every card in it is dismissed (Show handled brings them back)'
+						: 'Clear the chat: hide what is on screen (Show earlier messages brings it back; Firstmate keeps its conversation)'}
 				data-chat-clear
-				onclick={() => (current === HEALTH ? clearHealth() : clearView())}
+				onclick={() =>
+					current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
 			>
 				<Eraser class="size-4" />
 			</button>
@@ -1740,6 +1902,54 @@
 							{/if}
 						</div>
 					{/if}
+					{#if fleetThread}
+						<!-- The Fleet thread's own bar: whose cards, what is hidden, Clear, and the alerts. -->
+						<div class="history-edge flex-wrap" data-fleet-bar>
+							<span
+								>{fleetSender
+									? `Fleet · from ${fleetName}`
+									: 'Fleet · notifications from your fleet'}{#if fleetHidden}{` · ${fleetHidden} handled ${fleetAll ? 'shown' : 'hidden'} · `}
+									<button
+										class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+										data-fleet-earlier
+										onclick={() => (fleetAll = !fleetAll)}
+										>{fleetAll ? 'Hide them again' : 'Show handled'}</button
+									>{/if}</span
+							>
+							{#if fleetOpen.length}
+								<button
+									class="cursor-pointer underline underline-offset-2 hover:text-foreground"
+									title="Clear the Fleet thread: every card in it is dismissed (Show handled brings them back)"
+									data-fleet-clear
+									onclick={clearFleet}>Clear</button
+								>
+							{/if}
+							<a class="underline underline-offset-2 hover:text-foreground" href="/fleet/alerts"
+								>Your alerts</a
+							>
+							{#if samples.length}
+								<label class="flex items-center gap-1" data-fleet-sample>
+									<span class="sr-only">Send a sample notification</span>
+									<select
+										class="max-w-44 cursor-pointer rounded border bg-background px-1 py-0.5 text-xs"
+										disabled={sampling}
+										onchange={async (e) => {
+											const el = e.currentTarget;
+											const kind = el.value;
+											el.value = '';
+											if (!kind) return;
+											sampling = true;
+											await sendSample(kind, token);
+											sampling = false;
+										}}
+									>
+										<option value="">Send a sample…</option>
+										{#each samples as s (s.kind)}<option value={s.kind}>{s.name}</option>{/each}
+									</select>
+								</label>
+							{/if}
+						</div>
+					{/if}
 					{#if atClear}
 						<p class="history-edge" data-chat-cleared>
 							Chat cleared · {hiddenBefore}
@@ -1830,6 +2040,20 @@
 						Nothing in the chat about {focusTitle ?? 'this task'} yet. Ask Firstmate below: what you send
 						goes with the task. Its other switches above show its work.
 					</p>
+				{:else if fleetThread}
+					{#if !fleetView?.on}
+						<p class="max-w-xl py-16 text-sm text-muted-foreground" data-fleet-empty>
+							Fleet notifications show here once Fleet is on and this computer is in a team fleet.
+						</p>
+					{:else if !fleetShown.length && !(fleetView.asks.length && !fleetSender)}
+						<p class="max-w-xl py-16 text-sm text-muted-foreground" data-fleet-empty>
+							{fleetHidden
+								? 'All handled. New notifications from your fleet show here.'
+								: fleetView.problem
+									? `Nothing from your fleet yet. ${fleetView.problem}`
+									: 'Nothing from your fleet yet. When someone asks for your review, is blocked on you, or one of your fleet’s sources says something failed, it shows here.'}
+						</p>
+					{/if}
 				{:else if current === HEALTH && !healthShown && !healthAll}
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-health-empty>
 						{healthHidden
@@ -1846,6 +2070,13 @@
 					</p>
 				{/if}
 
+				{#if focusTask && fleetShown.length}
+					<section class="flex flex-col gap-2" aria-label="From the fleet" data-focus-fleet>
+						<p class="mono-label">From the fleet, about this task</p>
+						{#each fleetShown as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+					</section>
+				{/if}
+				{#each fleetPlaced.head as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
 				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
 
@@ -1858,6 +2089,9 @@
 					{#each batches.before.get(i) ?? [] as b (b.id)}{@render batchEntry(b)}{/each}
 					{#each sounded.before.get(i) ?? [] as c (c.id)}{@render soundingsEntry(c)}{/each}
 					{#each soundingsAsks.before.get(i) ?? [] as a (a.id)}{@render askEntry(a)}{/each}
+					{#each fleetPlaced.before.get(i) ?? [] as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(
+							n
+						)}{/each}
 					{#if discussed.hidden.has(item.id) || v === 'hide'}
 						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
@@ -2104,6 +2338,9 @@
 											</div>
 										{/if}
 										{#if shown?.secs.length}
+											{#each fleetAlerts(part.text).alerts as fa, fi (fi)}
+												<FleetAlertProposal alert={fa} {token} />
+											{/each}
 											{#each asks.get(part.id) ?? [] as a, ai (ai)}
 												<!-- On a phone its button goes under the words, the full width, so they keep the card's. -->
 												<div
@@ -2209,6 +2446,12 @@
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
 				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+				{#if fleetThread}
+					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+					{#if !fleetSender}
+						{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
+					{/if}
+				{/if}
 				{#each chatPending as p, pi (p.id)}
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
@@ -2347,6 +2590,23 @@
 	</div>
 
 	<div class="bg-panel px-4 pb-4 sm:px-6 lg:px-10" hidden={!!(focusTask && covered)}>
+		{#if notifyNotice}
+			<p
+				class="mb-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm {notifyNotice.tone ===
+				'ok'
+					? 'border-teal/40 bg-teal/5'
+					: 'border-danger/40 bg-danger/5 text-danger'}"
+				role="status"
+				data-notify-notice={notifyNotice.tone}
+			>
+				<span class="min-w-0 flex-1">{notifyNotice.text}</span>
+				<button
+					class="cursor-pointer text-muted-foreground hover:text-foreground"
+					aria-label="Dismiss"
+					onclick={() => (notifyNotice = null)}><X class="size-4" /></button
+				>
+			</p>
+		{/if}
 		{#if vaultNotice}
 			<p
 				class="mb-2 flex items-start gap-2 rounded-md border border-success/40 bg-success/5 px-3 py-2 text-sm"
@@ -2371,13 +2631,15 @@
 			working={working && !waitingOnAnswer}
 			{held}
 			{token}
-			commands={firstmateChat.commands}
+			commands={fleetView?.on ? [notifyCommand, ...firstmateChat.commands] : firstmateChat.commands}
 			reply={replyTo}
 			oncancelreply={() => (replyTo = null)}
 			thread={sendTarget}
 			threads={moveTo.filter((t) => t.topic !== UNSORTED)}
 			talkArea={chatArea}
-			onclear={() => (current === HEALTH ? clearHealth() : clearView())}
+			onclear={() =>
+				current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
+			onnotify={fleetView?.on ? notifyFromBox : undefined}
 		/>
 	</div>
 	<VaultAdd

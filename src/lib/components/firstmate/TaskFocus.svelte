@@ -16,7 +16,7 @@
 	 * Timeline, Crew, Live preview, Changes, Docs, Screenshots and each
 	 * plugin's), as TaskView reports them.
 	 */
-	import { ArrowLeft, Check } from '@lucide/svelte';
+	import { ArrowLeft, Check, Megaphone } from '@lucide/svelte';
 	import type { LineState } from '$lib/ondeck';
 	import type { ProjectLabel } from '$lib/projectnames';
 	import { segments, type RailFlag } from '$lib/taskrail';
@@ -36,7 +36,8 @@
 		callWaiting = false,
 		fresh = [],
 		onTab,
-		onBack
+		onBack,
+		onTellFleet
 	}: {
 		id: string;
 		task: TaskSummary | null;
@@ -55,6 +56,8 @@
 		fresh?: string[];
 		onTab: (tab: string) => void;
 		onBack: () => void;
+		/** Tell the fleet about it (while Fleet's notifications are on). */
+		onTellFleet?: () => void;
 	} = $props();
 
 	const TONE: Record<RailFlag['tone'], string> = {
@@ -162,6 +165,18 @@
 					</button>
 				{/if}
 			</span>
+		{/if}
+		{#if onTellFleet}
+			<button
+				type="button"
+				class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-11"
+				title="Tell the fleet about this task: a review, a question, a blocker or a note"
+				onclick={onTellFleet}
+				data-tell-fleet-open
+				><Megaphone class="size-4" aria-hidden="true" /><span class="sr-only @4xl:not-sr-only"
+					>Tell the fleet</span
+				></button
+			>
 		{/if}
 		<button
 			type="button"
