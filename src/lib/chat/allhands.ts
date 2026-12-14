@@ -1,15 +1,12 @@
 /**
- * Firstmate showing the captain the whole crew in the chat. A reply may hold an
- * empty fenced `all-hands` block:
+ * The retired All hands card. An older reply may still hold an empty fenced
+ * `all-hands` block:
  *
  *     ```all-hands
  *     ```
  *
- * The chat shows the reply without the block and, under it, the All hands card
- * (AllHandsCard.svelte): every crew mustered with its captain, each crewmember
- * posed from its work, whoever needs the captain jumping, kept live from the
- * fleet rather than frozen at the moment it was asked. A block with anything
- * inside it is not the card, and shows as the code block it is. Pure, so it is
+ * The chat shows the reply without it, so the history reads as it did. A block
+ * with anything inside it shows as the code block it is. Pure, so it is
  * unit-tested.
  */
 

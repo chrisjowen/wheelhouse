@@ -12,7 +12,6 @@
 	import { chatDecision, chatDraft, chatMention } from '$lib/chat/mention';
 	import Chat from '$lib/components/firstmate/Chat.svelte';
 	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
-	import TaskStrip from '$lib/components/firstmate/TaskStrip.svelte';
 	import TaskLogbook from '$lib/components/firstmate/TaskLogbook.svelte';
 	import TaskPanelTabs from '$lib/components/firstmate/TaskPanelTabs.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
@@ -60,8 +59,7 @@
 	 * Overview (what the task is doing, what waits, its pull request and preview
 	 * at a glance, and its passage, with what happened at each step) first, then
 	 * the Timeline and the task's views; the panel resizes, widens and folds to a
-	 * spine. The rail meanwhile folds to a strip of icons, slides out only on asking, or
-	 * stays in full (Settings → Layout). Narrower, the switches sit under the
+	 * spine. The rail meanwhile stays in full beside the chat. Narrower, the switches sit under the
 	 * task as tabs in place of the chat, the logbook among them as Passage.
 	 */
 	let { data } = $props();
@@ -85,7 +83,6 @@
 		if (id && switchTo && switchTo !== FIRSTMATE_TAB) url.searchParams.set('tab', switchTo);
 		void goto(`${url.pathname}${url.search}`, { noScroll: true, keepFocus: true });
 		if (!wide) railOpen = false;
-		railSlid = false;
 	}
 	function pickTab(next: string) {
 		if (!focus || next === tab) return;
@@ -309,11 +306,8 @@
 	const split = $derived(wide && !!focus);
 	const panelTab = $derived(tab === FIRSTMATE_TAB || tab === 'overview' ? PASSAGE_TAB : tab);
 	const panelSwitches = $derived(focusTask ? panelTabs(switches) : []);
-	// The rail while a task is focused (Settings → Layout): in full, a strip, or slid out on asking.
-	const railMode = $derived(split ? homeLayout.focusRail : 'full');
-	const railDocked = $derived(wide && railOpen && railMode === 'full');
-	const railStrip = $derived(wide && railOpen && railMode === 'strip');
-	let railSlid = $state(false);
+	// Wide, the rail stays docked in full beside the chat, a task focused or not.
+	const railDocked = $derived(wide && railOpen);
 	// Too little room for the chat beside the panel (a full rail on a laptop): the panel
 	// folds to its strip on its own, until the captain unfolds it anyway.
 	let focusWidth = $state(0);
@@ -329,12 +323,8 @@
 		if (panelFolded) foldPanel(false);
 		pickTab(next === PASSAGE_TAB ? FIRSTMATE_TAB : next);
 	}
-	$effect(() => {
-		if (!split) railSlid = false;
-	});
 	function toggleRail() {
-		if (wide && railOpen && railMode !== 'full') railSlid = !railSlid;
-		else railOpen = !railOpen;
+		railOpen = !railOpen;
 	}
 
 	// ⌥0 (or Esc) reads everything again; ⌥1–9 focus the rail's first nine cards.
@@ -347,9 +337,7 @@
 			);
 			if (typing) return;
 			e.preventDefault();
-			// A slid-out rail put away first.
-			if (railSlid) railSlid = false;
-			else focusOn(null);
+			focusOn(null);
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;
@@ -501,7 +489,7 @@
 		<div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
 			<Chat
 				token={data.sessionToken}
-				railOpen={railDocked || railStrip}
+				railOpen={railDocked}
 				{waiting}
 				now={live.now}
 				pluginEntries={plugins}
@@ -574,43 +562,21 @@
 		>
 			{@render taskRailView()}
 		</ResizableRail>
-	{:else if railStrip}
-		<div
-			class="w-16 shrink-0 bg-panel {homeLayout.side === 'left' ? 'border-r' : 'border-l'}"
-			data-rail-strip
-		>
-			<TaskStrip
-				{rail}
-				focused={focus}
-				onFocus={(id) => focusOn(id)}
-				onCall={showCall}
-				onExpand={() => (railSlid = true)}
-				side={homeLayout.side}
-			/>
-		</div>
 	{/if}
 </main>
 
 <TellFleet bind:open={tellFleet} task={focusTask} token={data.sessionToken} />
 
-{#if (railOpen && !wide) || railSlid}
+{#if railOpen && !wide}
 	<button
 		class="fixed inset-0 z-40 bg-black/40"
 		aria-label="Close the tasks"
-		onclick={() => (wide ? (railSlid = false) : (railOpen = false))}
+		onclick={() => (railOpen = false)}
 	></button>
 	<div
-		class="fixed inset-y-0 z-50 w-[min(24rem,90vw)] bg-panel shadow-xl {wide &&
-		homeLayout.side === 'right'
-			? 'right-0 border-l'
-			: 'left-0 border-r'}"
-		transition:fly={{
-			x: wide && homeLayout.side === 'right' ? 320 : -320,
-			opacity: 1,
-			duration: 220
-		}}
-		data-rail-slid={wide ? '' : undefined}
+		class="fixed inset-y-0 left-0 z-50 w-[min(24rem,90vw)] border-r bg-panel shadow-xl"
+		transition:fly={{ x: -320, opacity: 1, duration: 220 }}
 	>
-		{@render taskRailView(() => (wide ? (railSlid = false) : (railOpen = false)))}
+		{@render taskRailView(() => (railOpen = false))}
 	</div>
 {/if}
