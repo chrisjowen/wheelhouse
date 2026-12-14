@@ -91,6 +91,7 @@ import { resolveSessionBackend } from './sessions/choice';
 import { refuseUpgrade, TerminalServer, isTerminalUrl } from './sessions/terminal';
 import { CrewService } from './crew/service';
 import { spawnGeneration, WorkerFeeds } from './crew/feeds';
+import { CrewStructureReader } from './crewstructure/reader';
 import { DiscussionStore, discussionsFileFor } from './crew/store';
 import { ChatFeed, homeTranscripts, projectsDir } from './sessions/transcript';
 import { archiveDirFor, ChatArchive } from './chatarchive/archive';
@@ -207,6 +208,8 @@ export type Runtime =
 			crew: CrewService;
 			/** Each discussion's worker conversation, followed like the chat. */
 			workerFeeds: WorkerFeeds;
+			/** How each task's crew worked inside it (its Claude Code helpers), for the Timeline's crew lanes. */
+			crewStructure: CrewStructureReader;
 			/** Every chat record of every Firstmate session; null when the state directory is inside the home. */
 			archive: ChatArchive | null;
 			archiveSync: ArchiveSync | null;
@@ -528,6 +531,10 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		projectsDir: env.WHEELHOUSE_NO_USAGE === '1' ? null : projectsDir(env),
 		busy: (id) => !!collector.getFleet().tasks.find((t) => t.id === id)?.busy
 	});
+	const crewStructure = new CrewStructureReader({
+		homeDir: install.homeDir,
+		projectsDir: env.WHEELHOUSE_NO_USAGE === '1' ? null : projectsDir(env)
+	});
 	archiveSync?.start();
 	chat.keepArchiving();
 	// MCP apps render on loopback origins of their own, one for each MCP server (at the
@@ -634,6 +641,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		chat,
 		crew,
 		workerFeeds,
+		crewStructure,
 		archive,
 		archiveSync,
 		reactions: await openReactions(install, env),

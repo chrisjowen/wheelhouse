@@ -36,12 +36,14 @@
 		type TimelineItem
 	} from '$lib/tasktimeline';
 	import { PARTY_LABEL, type TalkEntry } from '$lib/buildlog';
+	import { crewAt, hasCrew, type CrewReport } from '$lib/crewstructure';
 	import type { PassageStep, TaskDetail, TaskSummary } from '$lib/types';
 	import ChangeRequests from '../ChangeRequests.svelte';
 	import LinkedText from '../LinkedText.svelte';
 	import QuestionList from '../QuestionList.svelte';
 	import { tone, textClass } from '../tone';
 	import TaskBrief from './TaskBrief.svelte';
+	import CrewLanes from './CrewLanes.svelte';
 
 	/**
 	 * The whole story of a task, oldest first, as compact rows: the
@@ -54,7 +56,9 @@
 	 * ends with what it produced (`evidence`, from the page), and the current
 	 * one with the worker's live console (`now`); while the worker is at it,
 	 * the current stage turns and says how long it has been working. Stages
-	 * fold; the filter shows one strand of the story.
+	 * fold; the filter shows one strand of the story. When the worker brought in
+	 * helpers (`crew`), the stage where the first joined holds the crew's lanes,
+	 * and the filter gains a Crew strand.
 	 */
 	let {
 		task,
@@ -64,7 +68,10 @@
 		evidence,
 		now,
 		onshot,
-		onpreview
+		onpreview,
+		crew = null,
+		widened = false,
+		onwiden
 	}: {
 		task: TaskSummary;
 		detail: TaskDetail;
@@ -74,9 +81,16 @@
 		now?: Snippet;
 		onshot: (url: string) => void;
 		onpreview: () => void;
+		/** How the worker's crew worked (lib/crewstructure.ts), once read. */
+		crew?: CrewReport | null;
+		/** The panel the Timeline is in is widened, and how to widen it (the home page's task panel). */
+		widened?: boolean;
+		onwiden?: () => void;
 	} = $props();
 
 	const talk = $derived(detail.build.conversation);
+	const crewShown = $derived(hasCrew(crew?.fold) ? crew : null);
+	const crewStart = $derived(crewShown ? crewAt(crewShown.fold) : null);
 	const tl = $derived(
 		taskTimeline({
 			steps: task.passage.steps,
@@ -85,7 +99,8 @@
 			shots,
 			validations: detail.validations,
 			runs: task.runs?.runs ?? [],
-			preview: task.preview ? { url: task.preview.url, at: task.preview.reportedAt } : null
+			preview: task.preview ? { url: task.preview.url, at: task.preview.reportedAt } : null,
+			crewAt: crewStart === null ? null : new Date(crewStart).toISOString()
 		})
 	);
 	const t = $derived(tone(task));
@@ -100,8 +115,15 @@
 		{ id: 'all', label: 'All', title: 'Everything' },
 		{ id: 'talk', label: 'Talk', title: 'The conversation' },
 		{ id: 'updates', label: 'Updates', title: 'The worker’s updates' },
-		{ id: 'checks', label: 'Checks', title: 'Checks and pull request' }
+		{ id: 'checks', label: 'Checks', title: 'Checks and pull request' },
+		{ id: 'crew', label: 'Crew', title: 'The worker and the helpers it brought in' }
 	];
+	const filters = $derived(FILTERS.filter((f) => f.id !== 'crew' || crewShown));
+	// The Crew strand goes with the crew: a task without one shows everything.
+	$effect(() => {
+		if (strand === 'crew' && crew && !crewShown) strand = 'all';
+	});
+	let crewOpen = $state(true);
 
 	// Every stage starts open, so the page reads as the whole story; one folds to a line. The
 	// instructions start folded to their first line.
@@ -139,17 +161,22 @@
 	 * Bring the Checks section or the live console (Now) into view, unfolding
 	 * the stage that holds it and showing everything when a filter hides it.
 	 */
-	export async function reveal(what: 'checks' | 'now') {
+	export async function reveal(what: 'checks' | 'now' | 'crew') {
 		const sec =
 			what === 'checks'
 				? tl.sections.find((x) => x.step.evidence.includes('validation'))
-				: lastSection;
+				: what === 'crew'
+					? tl.sections.find((x) => x.items.some((i) => i.kind === 'crew'))
+					: lastSection;
 		if (sec) toggled[`${task.id} ${sec.step.key}`] = true;
-		if (what === 'checks' ? strand === 'talk' || strand === 'updates' : strand !== 'all') {
+		if (what === 'crew') {
+			crewOpen = true;
+			if (strand !== 'all' && strand !== 'crew') strand = 'all';
+		} else if (what === 'checks' ? strand !== 'all' && strand !== 'checks' : strand !== 'all') {
 			strand = 'all';
 		}
 		await tick();
-		jump(what === 'checks' ? 'task-checks' : 'now');
+		jump(what === 'checks' ? 'task-checks' : what === 'crew' ? 'task-crew' : 'now');
 	}
 
 	/** What a stage's current state is, in a few words. */
@@ -436,6 +463,18 @@
 		<div data-entry="run">{@render row(RotateCcw, i.at, main, undefined, 'text-sea')}</div>
 	{:else if i.kind === 'talk'}
 		<div data-entry="talk" data-talk={i.entry.kind}>{@render talkItem(i.entry)}</div>
+	{:else if i.kind === 'crew' && crewShown}
+		<div id="task-crew" class="scroll-mt-28">
+			<CrewLanes
+				report={crewShown}
+				at={i.at}
+				bind:open={crewOpen}
+				focus={strand === 'crew'}
+				{widened}
+				{onwiden}
+				onconsole={now ? () => reveal('now') : undefined}
+			/>
+		</div>
 	{/if}
 {/snippet}
 
@@ -448,7 +487,7 @@
 				role="group"
 				aria-label="Show"
 			>
-				{#each FILTERS as f (f.id)}
+				{#each filters as f (f.id)}
 					<button
 						type="button"
 						class="rounded px-2.5 py-0.5 transition-colors max-md:min-h-9 {strand === f.id

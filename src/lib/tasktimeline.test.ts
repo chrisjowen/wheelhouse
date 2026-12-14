@@ -240,3 +240,29 @@ describe('strandOf', () => {
 		).toBe('updates');
 	});
 });
+
+describe('the crew in the timeline', () => {
+	it('sits in the stage where the first helper joined, on its own strand', () => {
+		const t = taskTimeline(
+			input({
+				steps: [step('queued', 'done'), step('building', 'current')],
+				history: [
+					{ at: at(0), kind: 'dispatched', state: null, text: 'Dispatched' },
+					{ at: at(9), kind: 'status', state: 'working', text: 'checking pages' }
+				],
+				crewAt: at(4)
+			})
+		);
+		const building = t.sections.find((s) => s.step.key === 'building')!;
+		expect(building.items.map((i) => [i.kind, i.at])).toEqual([
+			['event', at(0)],
+			['crew', at(4)],
+			['status', at(9)]
+		]);
+		expect(strandOf(building.items[1])).toBe('crew');
+	});
+
+	it('is not there for a worker that brought no one in', () => {
+		expect(timelineItems(input({ crewAt: null })).some((i) => i.kind === 'crew')).toBe(false);
+	});
+});
