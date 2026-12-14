@@ -32,6 +32,7 @@
 		"skills",
 		"!**/*.map",
 		"firstmate-extension",
+		"infinitary",
 		"NOTICE",
 		"packages/gateway/package.json",
 		"packages/gateway/dist",
@@ -67,13 +68,15 @@
 		"test:smoke": "npm run build && vitest run --project smoke"
 	},
 	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@simplewebauthn/server": "^14.1.0",
 		"commander": "^14.0.0",
 		"modern-screenshot": "^4.7.0",
 		"node-pty": "1.2.0-beta.15",
 		"pg": "^8.23.1",
 		"ws": "^8.22.0",
-		"yaml": "^2.9.1"
+		"yaml": "^2.9.1",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.39.0",

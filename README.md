@@ -140,6 +140,7 @@ There is one primary per Firstmate home. Concurrent workers can use different ha
 - [Guide](docs/guide.md): every page in detail, the Firstmate session, options and security. It also documents the retired Discord messaging integration and where its untouched configuration remains.
 - [Passage files](docs/passages.md): add steps such as **Deployed**, **Released** or a local deploy.
 - [The vault](docs/vault.md): `wh-vault`, secrets by name for the crew, and what it does not protect.
+- [Infinitary and your fleet](docs/infinitary.md): `wheelhouse fleet-bridge` joins Infinitary to a fleet both ways, with the Fleet panel in Infinitary's right rail.
 - [A gateway on this computer](docs/gateway.md): `wheelhouse gateway start` runs the gateway Fleetyard runs (sign-in, pairing, the relay, fleets) here, with no account anywhere; its settings are in `gateway.yaml`.
 - [Plugins](docs/plugins.md): the built-in and bundled plugins, how to write one, and how to install and update one from its own repository (`wheelhouse plugin install org/repo`, **Install plugin** on the Plugins page, or from a result in **Plugins** in the menu, after a review of what it is).
 - [Plugin registries](docs/plugin-registry.md): the registry manifest the **Plugins** search reads, and how to run a registry of your own.
