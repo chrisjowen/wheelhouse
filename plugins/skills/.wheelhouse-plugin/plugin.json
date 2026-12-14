@@ -1,0 +1,55 @@
+{
+	"$schema": "../../../packages/plugin-sdk/plugin.schema.json",
+	"name": "skills",
+	"displayName": "Skills",
+	"version": "0.1.0",
+	"description": "The skills your crew has, from where each harness keeps them; which each crew role is given; and which each task's agents used, and when, from their Claude Code transcripts.",
+	"author": { "name": "Chris Owen", "url": "https://github.com/chrisjowen" },
+	"repository": "https://github.com/chrisjowen/wheelhouse",
+	"license": "MIT",
+	"keywords": ["skills", "agents", "crew", "usage"],
+	"wheelhouse": {
+		"apiVersion": 1,
+		"server": "wheelhouse/server/index.js",
+		"ui": "wheelhouse/ui/index.js",
+		"enabledByDefault": false,
+		"perProject": false,
+		"contributions": [
+			{ "id": "skills", "slot": "nav.page", "icon": "wheelhouse/icon.svg" },
+			{ "id": "task", "slot": "task.section" }
+		],
+		"services": [],
+		"settings": {
+			"off": {
+				"title": "Turned off for the crew",
+				"description": "Skills no crew role is given.",
+				"type": "list",
+				"default": []
+			},
+			"notFirstmate": {
+				"title": "Not given to Firstmate",
+				"description": "Skills held back from Firstmate's own session.",
+				"type": "list",
+				"default": []
+			},
+			"notSecondmate": {
+				"title": "Not given to second mates",
+				"description": "Skills held back from second mates.",
+				"type": "list",
+				"default": []
+			},
+			"notShip": {
+				"title": "Not given to workers that ship",
+				"description": "Skills held back from workers that build and open a pull request.",
+				"type": "list",
+				"default": []
+			},
+			"notScout": {
+				"title": "Not given to scouts",
+				"description": "Skills held back from workers that research and report.",
+				"type": "list",
+				"default": []
+			}
+		}
+	}
+}

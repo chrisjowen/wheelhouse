@@ -53,11 +53,14 @@ export type SummaryResult =
 	| { ok: true; points: { text: string; points: string | null; from: number[] }[] }
 	| { ok: false; error: string };
 
+/** Whether the plugins file took the settings, or why not. */
+export type SettingsResult = { ok: true } | { ok: false; error: string };
+
 /**
  * What the page lets a plugin's element do: read and, on the captain's click,
- * start the plugin's own companion services, and, for a plugin with the
- * `feedback` capability, have the preview helper tidy a feedback list and send
- * Firstmate one. The plugin is the
+ * start the plugin's own companion services and save the plugin's own
+ * settings, and, for a plugin with the `feedback` capability, have the
+ * preview helper tidy a feedback list and send Firstmate one. The plugin is the
  * element's own, fixed when the host is made, and the page supplies the
  * session token, so the element need not handle it (it is not hidden: the
  * element runs with the page's permissions).
@@ -88,6 +91,14 @@ export interface PluginHost {
 	 * reason, otherwise, or when the helper cannot answer.
 	 */
 	summariseFeedback(list: FeedbackList): Promise<SummaryResult>;
+	/**
+	 * Save some of this plugin's own settings, the ones its manifest declares,
+	 * as its page in Settings → Plugins saves them: answers by key, as typed in
+	 * that form (a list with commas between its items; empty to clear). Only
+	 * from the captain's click; refused, with the reason, otherwise or when
+	 * an answer is not one the setting takes.
+	 */
+	saveSettings(answers: Record<string, string>): Promise<SettingsResult>;
 }
 
 export interface HostDeps {
@@ -113,6 +124,12 @@ export interface HostDeps {
 		body: { taskId: string; subject: string | null; items: FeedbackList['items'] },
 		token: string
 	) => Promise<SummaryResult>;
+	/** Save a plugin's settings (`POST /api/plugins/<id>/config` with `{ settings }`). */
+	settings?: (
+		plugin: string,
+		answers: Record<string, string>,
+		token: string
+	) => Promise<SettingsResult>;
 	/** Whether the captain has just clicked or pressed a key (the page's transient activation). */
 	clicked?: () => boolean;
 	/** The page's session token, read at the click. */
@@ -174,6 +191,21 @@ export function pluginHost(entry: SlotEntry, deps: HostDeps): PluginHost {
 			const body = listBody(list);
 			if (!body) return { ok: false, error: 'Name the task the feedback is about.' };
 			return deps.summarise(plugin, body, deps.token());
+		},
+		saveSettings: async (answers: Record<string, string>): Promise<SettingsResult> => {
+			// Settings change only on the captain's click, as on the plugin's own page.
+			if (!(deps.clicked ?? justClicked)()) {
+				return { ok: false, error: 'Settings are saved only when the captain clicks to.' };
+			}
+			if (!deps.settings) return { ok: false, error: 'This page cannot save settings.' };
+			const a = typeof answers === 'object' && answers !== null ? answers : {};
+			const clean: Record<string, string> = {};
+			for (const [k, v] of Object.entries(a)) {
+				if (typeof v !== 'string') return { ok: false, error: `Give ${k} as text.` };
+				clean[k] = v;
+			}
+			if (!Object.keys(clean).length) return { ok: false, error: 'Name a setting to save.' };
+			return deps.settings(plugin, clean, deps.token());
 		}
 	});
 }

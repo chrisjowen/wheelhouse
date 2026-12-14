@@ -94,6 +94,34 @@ export interface ExecRequest {
 export type ExecResult =
 	{ ok: true; stdout: string } | { ok: false; reason: string; stdout: string; stderr: string };
 
+/**
+ * A task's crew, folded (`wheelhouse-crew-structure.v1`): each agent (the
+ * worker is `main`), its steps and the skills it used, by step or outside one.
+ * Only the fields plugins read most are described; the rest are as
+ * Wheelhouse's docs/crew-structure.md says.
+ */
+export interface CrewReport {
+	schema: string;
+	fold: {
+		agents: {
+			id: string;
+			name: string;
+			parent: string | null;
+			type: string | null;
+			steps: { id: string; title: string | null; skills: CrewSkillUse[] }[];
+			skills: CrewSkillUse[];
+		}[];
+	};
+	live: boolean;
+}
+
+/** A skill an agent used: invoked (a Skill call), or read from its SKILL.md. */
+export interface CrewSkillUse {
+	skill: string;
+	via: 'invoked' | 'read';
+	at: number;
+}
+
 /** What a provider reads through. There is no way to write, message Firstmate or control workers. */
 export interface ProviderContext {
 	project: Project | null;
@@ -107,6 +135,20 @@ export interface ProviderContext {
 	): Promise<string | null>;
 	listDir(rel: string, o: { root: Root; project?: string }): Promise<string[] | null>;
 	changedFiles(taskId: string): Promise<string[] | null>;
+	/**
+	 * How one of `tasks` worked inside it: the worker and the helpers it brought
+	 * in, their steps and the skills each used, folded from the worker's
+	 * transcripts (`wheelhouse-crew-structure.v1`; Wheelhouse's
+	 * docs/crew-structure.md has the shape). Null when the task is not one of
+	 * `tasks`, or Wheelhouse cannot read crews.
+	 */
+	crewStructure(
+		taskId: string
+	): Promise<
+		| { available: true; value: CrewReport; source: string; observedAt: string | null }
+		| { available: false; reason: string }
+		| null
+	>;
 	/** The plugin's `settings` from the captain's plugins file. */
 	settings: Record<string, unknown>;
 	/**
@@ -352,7 +394,19 @@ export interface PluginHost {
 	 * (Claude Code not installed, say), so keep sending the list as it is possible.
 	 */
 	summariseFeedback(list: FeedbackList): Promise<SummaryResult>;
+	/**
+	 * Save some of this plugin's own settings, the ones its manifest declares,
+	 * as its page in Settings → Plugins saves them: answers by key, as typed in
+	 * that form (a list with commas between its items; empty to clear). Its
+	 * providers then read afresh with them. Must be called from the captain's
+	 * click; refused, with the reason, otherwise or when an answer is not one
+	 * the setting takes.
+	 */
+	saveSettings(answers: Record<string, string>): Promise<SettingsResult>;
 }
+
+/** Whether the plugins file took the settings, or why not. */
+export type SettingsResult = { ok: true } | { ok: false; error: string };
 
 /** A list tidied by `host.summariseFeedback`, or why it was not. */
 export type SummaryResult =
