@@ -19,3 +19,7 @@ skills/manage-wheelhouse/references/operations.md
 # Fleetyard's <fleet-comms> element, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
 plugins/fleet/wheelhouse/ui/fleet-comms.js
 plugins/fleet/wheelhouse/ui/fleet-comms.css
+
+# The gateway, imported from wheelhouse-cloud as it was (packages/gateway): kept byte for byte
+# while Fleetyard still builds from its old copy, so fixes port across cleanly.
+packages/gateway/

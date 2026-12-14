@@ -1,7 +1,7 @@
 // DNS writers for the DNS-01 challenges of machine origin certificates (protocol.md §12.2). Each
 // one writes only `_acme-challenge.<label>.m.<GATEWAY host>` TXT records, and refuses any other name,
 // so the credentials it holds can be scoped to those records alone.
-import { ChangeResourceRecordSetsCommand, GetChangeCommand, Route53Client } from '@aws-sdk/client-route-53';
+import type { ChangeResourceRecordSetsCommand, GetChangeCommand } from '@aws-sdk/client-route-53';
 import type { DnsAdapter } from './acme.js';
 
 /** The challenge record name of one machine label under `machineDomain`, or undefined for any other name. */
@@ -55,15 +55,11 @@ export interface Route53Like {
  * condition key), and `route53:GetChange`.
  */
 export class Route53Dns implements DnsAdapter {
-	private readonly client: Route53Like;
-
 	constructor(
 		private readonly zoneId: string,
-		client?: Route53Like,
+		private client?: Route53Like,
 		private readonly o: { ttl?: number; pollMs?: number; timeoutMs?: number } = {}
-	) {
-		this.client = client ?? (new Route53Client({}) as unknown as Route53Like);
-	}
+	) {}
 
 	async present(name: string, values: string[]): Promise<void> {
 		await this.change('UPSERT', name, values, true);
@@ -79,7 +75,10 @@ export class Route53Dns implements DnsAdapter {
 	}
 
 	private async change(action: 'UPSERT' | 'DELETE', name: string, values: string[], wait: boolean): Promise<void> {
-		const out = await this.client.send(
+		// The AWS SDK loads only here, so a gateway that issues no origin certificates never needs it.
+		const { ChangeResourceRecordSetsCommand, GetChangeCommand, Route53Client } = await import('@aws-sdk/client-route-53');
+		const client = (this.client ??= new Route53Client({}) as unknown as Route53Like);
+		const out = await client.send(
 			new ChangeResourceRecordSetsCommand({
 				HostedZoneId: this.zoneId,
 				ChangeBatch: {
@@ -94,7 +93,7 @@ export class Route53Dns implements DnsAdapter {
 		for (let status = out.ChangeInfo?.Status; status !== 'INSYNC'; ) {
 			if (!id || Date.now() > until) throw new Error('Route 53 did not apply the challenge record in time');
 			await new Promise((r) => setTimeout(r, this.o.pollMs ?? 2000));
-			status = (await this.client.send(new GetChangeCommand({ Id: id }))).ChangeInfo?.Status;
+			status = (await client.send(new GetChangeCommand({ Id: id }))).ChangeInfo?.Status;
 		}
 	}
 }

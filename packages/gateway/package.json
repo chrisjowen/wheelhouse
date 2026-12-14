@@ -1,9 +1,9 @@
 {
-  "name": "wheelhouse-cloud",
+  "name": "wheelhouse-gateway",
   "version": "0.1.0",
   "private": true,
   "license": "FSL-1.1-MIT",
-  "description": "Hosted gateway to the Wheelhouse running on your own machines.",
+  "description": "The Wheelhouse gateway: sign-in, pairing and the relay to the Wheelhouse running on your own machines. Ships inside @chrisjowen/wheelhouse.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -39,11 +39,11 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",
-    "@types/node": "^22.19.0",
+    "@types/node": "^22.20.5",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
-    "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
   }
 }

@@ -14,6 +14,8 @@ export default ts.config(
 			'**/.svelte-kit/',
 			'node_modules/',
 			'.serena/',
+			// The gateway type-checks with its own tsconfig (npm run check -w packages/gateway)
+			'packages/gateway/',
 			// Fleetyard's <fleet-comms> element, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
 			'plugins/fleet/wheelhouse/ui/fleet-comms.js'
 		]
