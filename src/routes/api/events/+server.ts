@@ -2,7 +2,9 @@ import {
 	currentCrew,
 	currentMessages,
 	fleetLaterOn,
+	fleetNotifyOn,
 	getRuntime,
+	localNotify,
 	unconfiguredFleet,
 	unconfiguredHealth
 } from '$lib/server/runtime';
@@ -16,6 +18,7 @@ import type { RequestHandler } from './$types';
 import { streamOpened } from '$lib/server/soundings/counters';
 import { localComms } from '$lib/server/cloud/local';
 import type { CommsStreamEvent } from '$lib/comms';
+import type { NotificationsView } from '$lib/notifications';
 
 const HEARTBEAT_MS = 15_000;
 
@@ -26,7 +29,8 @@ type StreamEvent =
 	| { type: 'crew'; data: CrewView }
 	| { type: 'soundings'; data: SoundingsChat }
 	| { type: 'events-status'; data: { paused: boolean } }
-	| { type: 'comms'; data: CommsStreamEvent };
+	| { type: 'comms'; data: CommsStreamEvent }
+	| { type: 'notifications'; data: NotificationsView };
 
 /**
  * Each pushed event's data, serialised once for every open stream rather than
@@ -63,6 +67,8 @@ export const GET: RequestHandler = async ({ request }) => {
 	const messages = await currentMessages();
 	const crew = await currentCrew();
 	const comms = (await fleetLaterOn()) ? localComms() : null;
+	// Fleet notifications (cloud/notifications.ts): the whole view, whenever it changes.
+	const notify = (await fleetNotifyOn()) ? localNotify().notify : null;
 	const encoder = new TextEncoder();
 	let cleanup = () => {};
 
@@ -103,6 +109,14 @@ export const GET: RequestHandler = async ({ request }) => {
 			const uncomms = comms
 				? comms.tail.subscribe((fleet, r) => event({ type: 'comms', data: { fleet, ...r } }))
 				: () => {};
+			const unnotify = notify
+				? notify.subscribe((data) => event({ type: 'notifications', data }))
+				: () => {};
+			if (notify)
+				void notify
+					.view()
+					.then((data) => event({ type: 'notifications', data }))
+					.catch(() => {});
 			const unsound = runtime.configured
 				? runtime.soundings.subscribe((data) => event({ type: 'soundings', data }))
 				: () => {};
@@ -132,6 +146,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				uncrew();
 				unring();
 				uncomms();
+				unnotify();
 				unsound();
 				try {
 					controller.close();

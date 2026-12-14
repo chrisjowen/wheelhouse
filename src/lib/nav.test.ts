@@ -19,12 +19,14 @@ describe('the main sections', () => {
 		expect(sections.map((s) => s.label)).toEqual([
 			...SHIP,
 			'Fleet',
+			'Alerts',
 			'Activity',
 			'Improvements',
 			'Plugins'
 		]);
 		expect(sections.map((s) => s.group)).toEqual([
 			...SHIP.map(() => 'ship'),
+			'fleet',
 			'fleet',
 			'fleet',
 			'plugins',
@@ -73,6 +75,7 @@ describe('the main sections', () => {
 		expect(here('/fleet')).toEqual(['Fleet']);
 		expect(here('/fleet/new')).toEqual(['Fleet']);
 		expect(here('/fleetwood')).toEqual([]);
+		expect(here('/fleet/alerts')).toEqual(['Alerts']);
 		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
 		expect(activity).toMatchObject({ soon: true, on: false });
 		expect(FLEET_LOCKED).toContain('Connect this Mac in Fleet');

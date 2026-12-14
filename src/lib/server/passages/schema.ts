@@ -1,6 +1,13 @@
 import { parseDocument } from 'yaml';
 import { EVIDENCE_WORDS, FACT_WORDS, OUTCOMES } from '../../passage-meta';
 import type { Track } from '../../types';
+import {
+	isNotifyKind,
+	parseRecipients,
+	SENDABLE_KINDS,
+	type NotifyKind,
+	type NotifyTo
+} from '../../notifications';
 
 /**
  * The passage file format (`.wheelhouse.yaml`, version 1) and its validator.
@@ -108,6 +115,14 @@ export interface StageSpec {
 	/** Stop checking after this long (from landing, else from the first check), e.g. `24h`. */
 	give_up_after?: string;
 	note?: Note;
+	/** Notify the fleet: a task reaching this step tells them (docs/notifications.md). */
+	notify?: StageNotify;
+}
+
+/** A step's `notify:` — who hears (`fleet`, logins, `team:<slug>`) and as what kind. */
+export interface StageNotify {
+	to: NotifyTo;
+	as: NotifyKind;
 }
 
 export interface PassageFile {
@@ -670,8 +685,24 @@ const STAGE_FIELDS = [
 	'evidence',
 	'primary_link',
 	'give_up_after',
-	'note'
+	'note',
+	'notify'
 ] as const;
+
+/** `notify: { to: fleet, as: fyi }`: who a task reaching the step tells, and as what. */
+function stageNotify(p: Problems, where: string, v: unknown): StageNotify | undefined {
+	if (!isObject(v)) {
+		p.add(where, 'must be a mapping with to and as');
+		return undefined;
+	}
+	fields(p, where, v, ['to', 'as']);
+	const to = typeof v.to === 'string' ? parseRecipients(v.to) : null;
+	if (!to) p.add(`${where}.to`, 'must be fleet, logins (maya, jonas) or team:<slug>');
+	const as = v.as ?? 'fyi';
+	const kind = isNotifyKind(as) && SENDABLE_KINDS.includes(as) ? as : null;
+	if (!kind) p.add(`${where}.as`, `must be one of ${SENDABLE_KINDS.join(', ')}`);
+	return to && kind ? { to, as: kind } : undefined;
+}
 
 function stage(p: Problems, where: string, v: unknown): StageSpec | undefined {
 	if (!isObject(v)) {
@@ -714,6 +745,7 @@ function stage(p: Problems, where: string, v: unknown): StageSpec | undefined {
 	);
 	set('give_up_after', duration(p, `${at}.give_up_after`, v.give_up_after, 60_000, MAX_GIVE_UP_MS));
 	set('note', note(p, `${at}.note`, v.note));
+	if (v.notify !== undefined) set('notify', stageNotify(p, `${at}.notify`, v.notify));
 	return id ? s : undefined;
 }
 

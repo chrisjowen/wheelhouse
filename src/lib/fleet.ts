@@ -31,10 +31,11 @@ export const GATEWAY_SELF_HOST = 'https://github.com/chrisjowen/wheelhouse';
 export const pairingKeyPage = (gateway: string) => `${gateway}/pair`;
 
 /**
- * Fleet's pages in its first version: one, Fleet (`/fleet`), where this Mac connects, its crew,
- * remote control and what it shares with its fleets all are.
+ * Fleet's pages in its first version: Fleet (`/fleet`), where this Mac connects, its crew,
+ * remote control and what it shares with its fleets all are; and Alerts (`/fleet/alerts`), what
+ * this ship's events tell the fleet (docs/notifications.md).
  */
-export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet'];
+export const FLEET_FIRST_PAGES: readonly string[] = ['/fleet', '/fleet/alerts'];
 
 /**
  * The tabs of Fleet's side rail: what members' ships sent, what this ship shares with its

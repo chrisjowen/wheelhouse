@@ -3,6 +3,7 @@ import type { FleetView, Health, MessagesView, ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
 import type { SoundingsChat } from '$lib/soundings';
 import type { CommsStreamEvent } from '$lib/comms';
+import type { NotificationsView } from '$lib/notifications';
 import { watchedStream, type Connection } from './stream';
 
 /**
@@ -47,6 +48,8 @@ type StreamEvent =
 	| { type: 'server'; data: { id: string } }
 	/** A line of a fleet's comms log (Fleet → Comms). */
 	| { type: 'comms'; data: CommsStreamEvent }
+	/** Fleet notifications, for the chat's Fleet thread and the rail (lib/notifications.ts). */
+	| { type: 'notifications'; data: NotificationsView }
 	| AlertEvent;
 
 type ChannelMessage =
@@ -76,6 +79,8 @@ export class Live {
 		clearedAt: null,
 		dismissed: []
 	});
+	/** Fleet notifications; null until the stream says (none while Fleet's notifications are off). */
+	notifications = $state.raw<NotificationsView | null>(null);
 	/** Our own connection to the Wheelhouse server (not Firstmate's state). */
 	connection = $state<Connection>('connecting');
 	/** Ticks every 15 s so relative times stay current. */
@@ -108,6 +113,7 @@ export class Live {
 		messages?: MessagesView;
 		crew?: CrewView;
 		soundings?: SoundingsChat;
+		notifications?: NotificationsView;
 		server?: { id: string };
 	} = {};
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -215,6 +221,7 @@ export class Live {
 			on('messages', (data) => ({ type: 'messages', data: data as MessagesView }));
 			on('crew', (data) => ({ type: 'crew', data: data as CrewView }));
 			on('soundings', (data) => ({ type: 'soundings', data: data as SoundingsChat }));
+			on('notifications', (data) => ({ type: 'notifications', data: data as NotificationsView }));
 			on('alert', (data) => ({
 				type: 'alert',
 				data: data as ShipAlert,
@@ -262,6 +269,8 @@ export class Live {
 		if (this.latest.crew) this.post({ t: 'event', e: { type: 'crew', data: this.latest.crew } });
 		if (this.latest.soundings)
 			this.post({ t: 'event', e: { type: 'soundings', data: this.latest.soundings } });
+		if (this.latest.notifications)
+			this.post({ t: 'event', e: { type: 'notifications', data: this.latest.notifications } });
 		if (this.latest.server)
 			this.post({ t: 'event', e: { type: 'server', data: this.latest.server } });
 		const alerts = [...this.recentAlerts.values()].map((alert) => ({ alert, fresh: false }));
@@ -289,6 +298,9 @@ export class Live {
 				break;
 			case 'soundings':
 				this.soundings = ev.data;
+				break;
+			case 'notifications':
+				this.notifications = ev.data;
 				break;
 			case 'comms':
 				for (const fn of this.commsListeners) fn(ev.data);

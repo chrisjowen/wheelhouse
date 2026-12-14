@@ -4,6 +4,7 @@
 	import { currentFleet, currentMessages, live } from '$lib/client/live.svelte';
 	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
 	import { healthTidy } from '$lib/client/healththread';
+	import { byTask, fleetSummary, isFleetTopic, markYours, senderRows } from '$lib/notifications';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
@@ -12,6 +13,7 @@
 	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
 	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
+	import TellFleet from '$lib/components/firstmate/TellFleet.svelte';
 	import ResizableRail from '$lib/components/wh/ResizableRail.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import { composerBus } from '$lib/components/firstmate/bus.svelte';
@@ -115,6 +117,18 @@
 				}
 			: null
 	);
+	// Fleet's notifications (lib/notifications.ts): a Fleet row, each sender's, and those about a task under it.
+	const fleetRail = $derived.by(() => {
+		const v = live.notifications;
+		if (!v?.on) return null;
+		const list = markYours(v.notifications, tasks);
+		return {
+			...fleetSummary(list, live.now),
+			toSend: v.asks.length,
+			senders: senderRows(list, live.now),
+			byTask: byTask(list, live.now)
+		};
+	});
 	$effect(() => aliases.load());
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
 
@@ -263,6 +277,9 @@
 		if (decision) untrack(() => showCall({ id: decision }));
 	});
 
+	/** Tell the fleet, from the focused task. */
+	let tellFleet = $state(false);
+
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
@@ -329,6 +346,12 @@
 		onCall={showCall}
 		{health}
 		healthActive={!focus && thread === HEALTH}
+		fleet={fleetRail}
+		fleetActive={!focus && isFleetTopic(thread) ? thread : null}
+		onFleet={(topic) => {
+			pickThread(thread === topic && !focus ? null : topic);
+			if (!wide) railOpen = false;
+		}}
 		onHealth={() => {
 			pickThread(thread === HEALTH && !focus ? null : HEALTH);
 			if (!wide) railOpen = false;
@@ -355,6 +378,7 @@
 			{fresh}
 			onTab={pickTab}
 			onBack={() => focusOn(null)}
+			onTellFleet={live.notifications?.on ? () => (tellFleet = true) : undefined}
 		/>
 	{/if}
 {/snippet}
@@ -417,6 +441,8 @@
 		</ResizableRail>
 	{/if}
 </main>
+
+<TellFleet bind:open={tellFleet} task={focusTask} token={data.sessionToken} />
 
 {#if railOpen && !wide}
 	<button

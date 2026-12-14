@@ -67,7 +67,8 @@
 		threads = [],
 		talkArea = null,
 		onvault,
-		onclear
+		onclear,
+		onnotify
 	}: {
 		/** session: typed into Wheelhouse's session; inbox: Firstmate's inbox; null: nowhere. */
 		via: 'session' | 'inbox' | null;
@@ -91,6 +92,8 @@
 		onvault?: () => void;
 		/** Clear the chat's view; with it, /clear typed alone does this instead of reaching Firstmate. */
 		onclear?: () => void;
+		/** With it, `/notify …` goes to the fleet instead of Firstmate; true once it is sent. */
+		onnotify?: (text: string) => Promise<boolean>;
 	} = $props();
 
 	type ThreadOption = { topic: string; name: string; hue: number | null };
@@ -354,6 +357,17 @@
 			empty = true;
 			menu = null;
 			onclear();
+			return;
+		}
+		// "/notify <who> <message>" tells the fleet (lib/notifications.ts): never sent to Firstmate.
+		const typed = editor ? compose(pieces(editor, editor)).trim() : '';
+		if (editor && onnotify && /^\/notify(\s|$)/i.test(typed)) {
+			if (await onnotify(typed)) {
+				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
+				editor.innerHTML = '';
+				empty = true;
+				menu = null;
+			}
 			return;
 		}
 		if (!editor || (empty && !attachments.ready) || !canSend || held || attachments.uploading)

@@ -101,6 +101,7 @@ describe('the left-hand menu', () => {
 			'Logbook',
 			'Health',
 			'Fleet',
+			'Alerts',
 			'Improvements',
 			'Plugins'
 		]);

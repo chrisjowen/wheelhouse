@@ -16,6 +16,10 @@
 	 * calls are answered in the chat, not here (lib/taskrail.ts sorts it).
 	 * While Soundings is on, a Health row under All conversation reads its
 	 * own thread, with how many of its findings are still open (`onHealth`).
+	 * While Fleet's notifications are on, a Fleet row under it reads the Fleet
+	 * thread, and under it each member (or event source) with notifications
+	 * open reads theirs (`onFleet`); one about a task of the captain's sits
+	 * under that task's row instead (lib/notifications.ts).
 	 */
 	import {
 		ArrowLeftRight,
@@ -26,8 +30,18 @@
 		MonitorPlay,
 		PanelLeftClose,
 		PanelRightClose,
+		RadioTower,
+		Webhook,
 		X
 	} from '@lucide/svelte';
+	import {
+		FLEET,
+		KIND_WORDS,
+		senderOf,
+		senderTopic,
+		type FleetNotification,
+		type SenderRow
+	} from '$lib/notifications';
 	import { ago } from '$lib/format';
 	import type { InboxCard } from '$lib/inbox';
 	import { DECISION_STATE, shortAge } from '$lib/ondeck';
@@ -51,6 +65,9 @@
 		health = null,
 		healthActive = false,
 		onHealth,
+		fleet = null,
+		fleetActive = null,
+		onFleet,
 		onClose,
 		side = 'left',
 		onSwap,
@@ -69,6 +86,19 @@
 		/** Whether the Health thread is what is read. */
 		healthActive?: boolean;
 		onHealth?: () => void;
+		/** Fleet's notifications while they are on: the count, each sender's row, and those about the captain's tasks; null hides them. */
+		fleet?: {
+			open: number;
+			asking: number;
+			names: string[];
+			/** Sends of the captain's own alerts waiting on Ask me first. */
+			toSend?: number;
+			senders: SenderRow[];
+			byTask: Map<string, FleetNotification[]>;
+		} | null;
+		/** The Fleet thread read (`fleet`, or one sender's), or null. */
+		fleetActive?: string | null;
+		onFleet?: (topic: string) => void;
 		/** As a sheet (a narrow screen): put it away. */
 		onClose?: () => void;
 		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
@@ -113,6 +143,15 @@
 		muted: 'bg-muted-foreground/60',
 		success: 'bg-teal',
 		quiet: 'bg-muted-foreground/40'
+	};
+
+	const TONE: Record<string, string> = {
+		sea: 'text-sea',
+		gold: 'text-gold',
+		warning: 'text-warning',
+		danger: 'text-danger',
+		teal: 'text-teal',
+		muted: 'text-muted-foreground'
 	};
 
 	const projectOf = (id: string) =>
@@ -236,6 +275,26 @@
 				</span>
 			</span>
 		</button>
+		{#each fleet?.byTask.get(t.id) ?? [] as n (`${n.fleet}/${n.id}`)}
+			{@const who = senderOf(n)}
+			<button
+				type="button"
+				class="rail-fleet"
+				data-rail-fleet={n.id}
+				title="{who.name}, {KIND_WORDS[n.kind].chip}: {n.title}"
+				onclick={() => onFocus(t.id)}
+			>
+				<span class="rail-avatar" aria-hidden="true"
+					>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
+							0,
+							1
+						)}{/if}</span
+				><span class="min-w-0 truncate"
+					><span class="font-semibold text-foreground">{who.name}</span>
+					<span class={TONE[KIND_WORDS[n.kind].tone]}>{KIND_WORDS[n.kind].chip}</span></span
+				>
+			</button>
+		{/each}
 	{/if}
 {/snippet}
 
@@ -315,7 +374,7 @@
 		<button
 			type="button"
 			class="rail-row"
-			aria-current={focused === null && !healthActive ? 'true' : undefined}
+			aria-current={focused === null && !healthActive && !fleetActive ? 'true' : undefined}
 			data-rail-card="all"
 			title="Everything with Firstmate, every task (⌥0)"
 			onclick={() => onFocus(null)}
@@ -352,6 +411,63 @@
 					>
 				</span>
 			</button>
+		{/if}
+
+		{#if fleet && onFleet}
+			<button
+				type="button"
+				class="rail-row"
+				aria-current={fleetActive === FLEET ? 'true' : undefined}
+				data-rail-card="fleet"
+				title="Notifications from your fleet: reviews asked of you, questions, blockers, alerts"
+				onclick={() => onFleet(FLEET)}
+			>
+				<RadioTower
+					class="size-[1.15rem] shrink-0 {fleet.asking ? 'text-gold' : 'text-muted-foreground'}"
+					aria-hidden="true"
+				/>
+				<span class="rail-body">
+					<span class="rail-top"><span class="rail-title">Fleet</span></span>
+					<span class="rail-line"
+						>{#if fleet.open}<span class="rail-flag text-gold" data-fleet-open={fleet.open}
+								>{fleet.open} new{fleet.asking ? ` · ${fleet.asking} for you` : ''}</span
+							><span class="min-w-0 truncate">{fleet.names.slice(0, 3).join(', ')}</span
+							>{:else if !fleet.toSend}<span class="text-muted-foreground">All handled</span
+							>{/if}{#if fleet.toSend}<span class="rail-flag text-brass" data-fleet-to-send
+								>{fleet.toSend} to send</span
+							>{/if}</span
+					>
+				</span>
+			</button>
+			{#each fleet.senders as r (r.sender.key)}
+				{@const topic = senderTopic(r.sender.key)}
+				<button
+					type="button"
+					class="rail-row rail-sub"
+					aria-current={fleetActive === topic ? 'true' : undefined}
+					data-rail-card="fleet:{r.sender.key}"
+					title="{r.sender.name}: {r.lead?.title ?? ''}"
+					onclick={() => onFleet(topic)}
+				>
+					{#if r.sender.type === 'source'}
+						<span class="rail-avatar" aria-hidden="true"><Webhook class="size-3" /></span>
+					{:else}
+						<span class="rail-avatar" aria-hidden="true">{r.sender.name.slice(0, 1)}</span>
+					{/if}
+					<span class="rail-body">
+						<span class="rail-top"
+							><span class="rail-title">{r.sender.name}</span>{#if r.sender.sub}<span
+									class="rail-tag">{r.sender.sub}</span
+								>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
+						>
+						{#if r.lead}<span class="rail-line"
+								><span class="rail-flag {TONE[KIND_WORDS[r.lead.kind].tone]}"
+									>{KIND_WORDS[r.lead.kind].chip}</span
+								><span class="min-w-0 truncate">{r.lead.title}</span></span
+							>{/if}
+					</span>
+				</button>
+			{/each}
 		{/if}
 
 		{#if rail.needs.length}
@@ -506,6 +622,45 @@
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		color: var(--muted-foreground);
+	}
+	.rail-sub {
+		padding-left: 1.6rem;
+	}
+	.rail-avatar {
+		display: flex;
+		width: 1.15rem;
+		height: 1.15rem;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: 9999px;
+		background: color-mix(in oklab, var(--sea), transparent 85%);
+		font-size: 0.65rem;
+		font-weight: 600;
+		color: var(--sea);
+	}
+	.rail-fleet {
+		display: flex;
+		width: calc(100% - 1.6rem);
+		margin: -0.1rem 0 0.25rem 1.6rem;
+		cursor: pointer;
+		align-items: center;
+		gap: 0.4rem;
+		border-left: 2px solid var(--gold);
+		border-radius: 0 0.3rem 0.3rem 0;
+		background: color-mix(in oklab, var(--gold), transparent 92%);
+		padding: 0.25rem 0.5rem;
+		font-size: 0.72rem;
+		text-align: left;
+		color: var(--muted-foreground);
+	}
+	.rail-fleet:hover {
+		background: color-mix(in oklab, var(--gold), transparent 85%);
+	}
+	@media (max-width: 767px) {
+		.rail-fleet {
+			min-height: 2.75rem;
+		}
 	}
 	.rail-rule {
 		height: 1px;

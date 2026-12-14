@@ -102,12 +102,13 @@ describe('Fleet, one page: connecting and the fleets', () => {
 		return calls;
 	};
 
-	it('is Fleet in the menu’s Fleet group, beside Activity (soon)', () => {
+	it('is Fleet in the menu’s Fleet group, beside Alerts and Activity (soon)', () => {
 		const fleet = mainSections('/fleet', [], 0, false, ['fleet/menu']).filter(
 			(s) => s.group === 'fleet'
 		);
 		expect(fleet.map((s) => [s.label, s.href, s.on, !!s.soon])).toEqual([
 			['Fleet', '/fleet', true, false],
+			['Alerts', '/fleet/alerts', false, false],
 			['Activity', '/fleet/activity', false, true]
 		]);
 	});

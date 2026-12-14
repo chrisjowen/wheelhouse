@@ -211,6 +211,7 @@ export function sessionContext(inputs: ContextInputs): string {
 		'- Write plain outcomes, not internals.',
 		'- Answer a note Wheelhouse relayed with `fm-inbox.sh reply <note-id> -`.',
 		"- File replies to a `Soundings (Wheelhouse's health check)` note under `<!-- project: health -->`.",
+		'- A `A fleet notification from` note: start the task it asks for; reply naming its task id. Propose a fleet alert only as a `fleet-alert` block.',
 		`- Review surface: ${reviewSurfaceLine(inputs.reviewSurface)}`,
 		...knowledgeContextLine(inputs.knowledge),
 		'Load the manage-wheelhouse, wheelhouse-preview or wheelhouse-passage skill when its trigger applies.'
