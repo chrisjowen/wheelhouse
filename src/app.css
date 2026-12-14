@@ -21,6 +21,7 @@
  * at length (a brief, a document) stays in Newsreader. shadcn semantic tokens on top.
  */
 :root {
+	color-scheme: light;
 	--radius: 0.5rem;
 	--background: #f6f4ee;
 	--foreground: #121a23;
@@ -95,6 +96,7 @@
 }
 
 .dark {
+	color-scheme: dark;
 	/* Night watch: near-black navy, lifting a step per layer. */
 	--background: #0b1118;
 	--foreground: #eef1f3;
@@ -229,7 +231,8 @@
 		@apply border-border outline-ring/50;
 	}
 	html {
-		@apply font-sans;
+		/* Under the phone's bars and past an overscroll, the page's own colour, not white. */
+		@apply bg-background font-sans;
 	}
 	body {
 		@apply bg-background text-foreground antialiased;
