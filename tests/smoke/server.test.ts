@@ -860,10 +860,14 @@ describe('wheelhouse open', () => {
 			expect(readFileSync(retiredGatewaySettings, 'utf8')).toBe(retiredGatewaySettingsContents);
 		});
 
-		it('does not register the retired Discord CLI command', () => {
+		it('does not register the retired Discord CLI command: `gateway` is the Wheelhouse gateway now', () => {
 			const help = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
 			expect(help.status).toBe(0);
-			expect(help.stdout).not.toMatch(/^ {2}gateway\s/m);
+			expect(help.stdout).not.toMatch(/discord/i);
+			const gateway = spawnSync(process.execPath, [CLI, 'gateway', '--help'], { encoding: 'utf8' });
+			expect(gateway.status).toBe(0);
+			expect(gateway.stdout).toMatch(/^ {2}start\b/m);
+			expect(gateway.stdout).not.toMatch(/discord/i);
 		});
 
 		it('takes a file attached in the chat, up past the adapter’s default body limit', async () => {
