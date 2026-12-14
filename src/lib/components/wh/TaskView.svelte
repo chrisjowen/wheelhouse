@@ -46,6 +46,8 @@
 	import ChecksSection from '$lib/components/wh/timeline/ChecksSection.svelte';
 	import TaskTimeline from '$lib/components/wh/timeline/TaskTimeline.svelte';
 	import type { Strand } from '$lib/tasktimeline';
+	import { crewReads } from '$lib/client/crewstructure.svelte';
+	import { homeLayout } from '$lib/client/layout.svelte';
 	import DocsPanel from '$lib/components/wh/buildlog/DocsPanel.svelte';
 	import TimeBar from '$lib/components/wh/insights/TimeBar.svelte';
 	import TimeLegend from '$lib/components/wh/insights/TimeLegend.svelte';
@@ -223,6 +225,11 @@
 			})
 			.catch(() => {});
 	});
+
+	// How the worker's crew worked (its helpers), for the Timeline's lanes and the overview's line.
+	const crew = $derived(crewReads.reports[id] ?? null);
+	const crewReason = $derived(crewReads.reasons[id] ?? null);
+	$effect(() => crewReads.watch(id));
 
 	// Plugin entries for this task (task.section and step.evidence slots).
 	const pluginEntries = $derived(slots.entries(slotKey.task(id), seed.slots, seed.slotsAt));
@@ -428,8 +435,8 @@
 		timeTop?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 	}
 
-	/** Bring the Checks or the live console into view, on the Timeline tab. */
-	async function jump(what: 'checks' | 'now') {
+	/** Bring the Checks, the crew or the live console into view, on the Timeline tab. */
+	async function jump(what: 'checks' | 'now' | 'crew') {
 		if (active !== TIMELINE) show(TIMELINE);
 		await tick();
 		timeline?.reveal(what);
@@ -1233,6 +1240,10 @@
 									now={consoleInImage(task) ? nowBlock : undefined}
 									onshot={(url) => (shotIndex = shotAt(url))}
 									onpreview={() => (reviewLive ? openPreview(undefined) : show('preview'))}
+									{crew}
+									{crewReason}
+									widened={bare && homeLayout.panelWidened}
+									onwiden={bare ? () => homeLayout.widenPanel(!homeLayout.panelWidened) : undefined}
 								/>
 								{#if unseen}
 									<!-- On a phone it clears the call bar. -->
@@ -1256,6 +1267,8 @@
 									consoleSample={consoleSample?.id === task.id ? consoleSample.sample : null}
 									onpreview={(from) => openPreview(from)}
 									ontime={revealTime}
+									{crew}
+									oncrew={() => jump('crew')}
 								/>
 								{#if hasTime(task, detail)}
 									<div class="mt-6 border-t pt-5" bind:this={timeTop} data-time>
@@ -1323,6 +1336,8 @@
 							consoleSample={consoleSample?.id === task.id ? consoleSample.sample : null}
 							onpreview={(from) => openPreview(from)}
 							ontime={revealTime}
+							{crew}
+							oncrew={() => jump('crew')}
 						/>
 						{#if hasTime(task, detail)}
 							<PhoneFold

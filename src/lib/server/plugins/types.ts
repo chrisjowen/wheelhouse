@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Capability, Render, Role, Scope, ServiceSpec, Slot } from '../../plugins/types';
 import type { HostedView } from '../../hosted';
+import type { CrewReport } from '../../crewstructure';
 import type { Available, Project, TaskSummary } from '../../types';
 
 /**
@@ -223,6 +224,14 @@ export interface ProviderContext {
 	 * Wheelhouse cannot tell (no worktree, or not one of `tasks`).
 	 */
 	changedFiles(taskId: string): Promise<string[] | null>;
+	/**
+	 * How one of `tasks` worked inside it (`wheelhouse-crew-structure.v1`,
+	 * docs/crew-structure.md): the worker and the helpers it brought in, their
+	 * steps and the skills each used, folded from the worker's transcripts, as
+	 * the task page reads it (`GET /api/tasks/:id/crew-structure`); null when
+	 * the task is not one of `tasks`, or Wheelhouse cannot read crews.
+	 */
+	crewStructure(taskId: string): Promise<Available<CrewReport> | null>;
 	/** The plugin's `settings` from the captain's plugins file (empty when it has none). */
 	settings: Record<string, unknown>;
 	/**

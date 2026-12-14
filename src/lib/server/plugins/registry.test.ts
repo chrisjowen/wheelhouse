@@ -618,13 +618,14 @@ describe('provider context', () => {
 		expect(out[4]).toMatchObject({ ok: false, reason: expect.stringContaining('timed out') });
 	});
 
-	it('hands a provider its settings, and changed files for its own tasks only', async () => {
+	it('hands a provider its settings, and changed files and crews for its own tasks only', async () => {
 		const seen: unknown[] = [];
 		const p = simple('s', {
 			fetch: async (c) => {
 				seen.push({ ...c.settings });
 				c.settings.mutated = true;
 				seen.push(await c.changedFiles('a-1'), await c.changedFiles('b-1'));
+				seen.push(await c.crewStructure('a-1'), await c.crewStructure('b-1'));
 				seen.push(
 					await c.exec({
 						argv: ['sh', '-c', 'echo oops >&2; exit 3'],
@@ -645,12 +646,15 @@ describe('provider context', () => {
 					tasks: [task('a-1', 'alpha'), task('b-1', 'beta')]
 				}),
 				changedFiles: async (id) => [`${id}.ts`],
+				crewStructure: async (id) => ({ available: false, reason: `no crew for ${id}` }),
 				config: async () => ({ config: { plugins: { s: { settings } } }, error: null })
 			})
 		).slots({ scope: 'project', projectId: 'alpha' });
 		expect(seen).toEqual([
 			{ bin: '/x/docket' },
 			['a-1.ts'],
+			null,
+			{ available: false, reason: 'no crew for a-1' },
 			null,
 			{ ok: false, reason: 'exited with code 3', stdout: '', stderr: 'oops\n' }
 		]);

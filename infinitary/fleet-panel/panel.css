@@ -1,0 +1,622 @@
+/* The Fleet panel's layout. Every color, size, radius and shadow is one of the app's tokens. */
+.fp {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	font-family: var(--font-ui);
+	font-size: var(--text-sm);
+	color: var(--fg-2);
+}
+.fp b {
+	color: var(--fg-1);
+	font-weight: var(--weight-medium);
+}
+.fp .mono {
+	font-family: var(--font-mono);
+}
+.fp a {
+	color: var(--accent);
+	text-decoration: none;
+}
+.fp-view {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--space-1) 2px var(--space-4);
+}
+.fp-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--space-3);
+	border-bottom: 1px solid var(--line-1);
+	flex: none;
+}
+.fp-tab {
+	background: none;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
+	padding: 6px 0 7px;
+	font: inherit;
+	color: var(--fg-2);
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+.fp-tab:hover {
+	color: var(--fg-1);
+}
+.fp-tab[aria-selected='true'] {
+	color: var(--fg-1);
+	border-bottom-color: var(--accent);
+}
+.fp-n {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+}
+.fp-n.lit {
+	color: var(--fg-1);
+}
+.fp-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: var(--space-3) 0 var(--space-2);
+}
+.fp-chip {
+	border: 1px solid var(--line-1);
+	background: none;
+	border-radius: var(--radius-pill);
+	padding: 1px 10px;
+	font: inherit;
+	color: var(--fg-2);
+	cursor: pointer;
+}
+.fp-chip[aria-pressed='true'] {
+	background: var(--accent-dim);
+	color: var(--fg-1);
+	border-color: transparent;
+}
+.fp-chip.away {
+	opacity: 0.6;
+}
+.fp-sendbar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	margin: var(--space-3) 0 0;
+	padding: var(--space-2) var(--space-3);
+	border: 0;
+	border-radius: var(--radius-m);
+	background: var(--accent);
+	color: var(--on-accent);
+	font: inherit;
+	font-weight: var(--weight-medium);
+	text-align: left;
+	cursor: pointer;
+}
+.fp-sendbar:hover {
+	background: var(--accent-strong);
+}
+.fp-sendbar .sub {
+	display: block;
+	font-weight: var(--weight-regular);
+	font-size: var(--text-xs);
+	opacity: 0.8;
+}
+.fp-sendbar .arrow {
+	margin-left: auto;
+	font-family: var(--font-mono);
+}
+.fp-sendbar.done {
+	background: var(--bg-3);
+	color: var(--fg-2);
+	cursor: default;
+}
+.fp-sendbar[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: default;
+}
+.fp-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-pill);
+	background: var(--fg-3);
+	flex: none;
+}
+.fp-dot.ok {
+	background: var(--ok);
+}
+.fp-dot.warn {
+	background: var(--warn);
+}
+.fp-dot.danger {
+	background: var(--danger);
+}
+.fp-dot.captain {
+	background: var(--captain);
+}
+.fp-dot.idle {
+	background: var(--idle);
+}
+.fp-dot.accent {
+	background: var(--accent);
+}
+.fp-av {
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-pill);
+	flex: none;
+	display: grid;
+	place-items: center;
+	font-size: var(--text-xs);
+	font-weight: var(--weight-semibold);
+	background: var(--bg-3);
+	color: var(--fg-2);
+	position: relative;
+}
+.fp-av.me {
+	background: var(--captain-dim);
+	color: var(--captain);
+}
+.fp-av .pres {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-pill);
+	border: 2px solid var(--bg-0);
+	background: var(--idle);
+}
+.fp-av .pres.on {
+	background: var(--ok);
+}
+.fp-ev {
+	display: grid;
+	grid-template-columns: 6px 22px 1fr auto;
+	gap: 2px var(--space-2);
+	align-items: start;
+	padding: 6px var(--space-2);
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.fp-ev:hover {
+	background: var(--bg-3);
+}
+.fp-ev.open {
+	background: var(--accent-dim);
+}
+.fp-ev .fp-dot {
+	margin-top: 8px;
+}
+.fp-ev .body {
+	min-width: 0;
+	color: var(--fg-2);
+	line-height: var(--leading-body);
+}
+.fp-ev .quote {
+	display: block;
+	color: var(--fg-1);
+	margin-top: 2px;
+}
+.fp-meta {
+	display: block;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.fp-ev .side {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--space-1);
+}
+.fp-age {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	flex: none;
+}
+.fp-ev .more {
+	grid-column: 3 / 5;
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	padding-top: var(--space-1);
+	border-top: 1px solid var(--line-1);
+	margin-top: var(--space-1);
+}
+.fp-fm {
+	font: inherit;
+	font-size: var(--text-xs);
+	white-space: nowrap;
+	cursor: pointer;
+	border-radius: var(--radius-pill);
+	padding: 1px 8px;
+	border: 1px solid var(--accent-dim);
+	background: var(--accent-dim);
+	color: var(--accent);
+}
+.fp-fm:hover {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+.fp-fm.sent {
+	background: none;
+	border-color: transparent;
+	color: var(--fg-3);
+	cursor: default;
+}
+.fp-fm[aria-disabled='true'] {
+	opacity: 0.45;
+	cursor: default;
+}
+.fp-mem {
+	padding: var(--space-2);
+	border-radius: var(--radius-m);
+	display: grid;
+	grid-template-columns: 22px 1fr;
+	gap: 2px var(--space-2);
+	align-items: center;
+}
+.fp-mem .nm {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	color: var(--fg-1);
+	font-weight: var(--weight-medium);
+}
+.fp-mem .you {
+	font-weight: var(--weight-regular);
+	color: var(--fg-3);
+}
+.fp-tool {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-s);
+	padding: 0 6px;
+	white-space: nowrap;
+	font-weight: var(--weight-regular);
+}
+.fp-mem .sub {
+	grid-column: 2;
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	font-family: var(--font-mono);
+}
+.fp-mem .tasks {
+	grid-column: 1 / 3;
+	padding-left: 22px;
+}
+.fp-card {
+	background: var(--bg-2);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-m);
+	padding: var(--space-3);
+	margin: var(--space-2) 0;
+	box-shadow: var(--shadow-1);
+}
+.fp-card.read {
+	opacity: 0.72;
+}
+.fp-card .top {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	min-width: 0;
+}
+.fp-card .src {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+	font-family: var(--font-mono);
+}
+.fp-card .top .fp-age {
+	margin-left: auto;
+}
+.fp-card h4 {
+	margin: 6px 0 2px;
+	font-size: var(--text-base);
+	font-weight: var(--weight-medium);
+	line-height: var(--leading-tight);
+	color: var(--fg-1);
+}
+.fp-card p {
+	margin: 0;
+	color: var(--fg-2);
+	line-height: var(--leading-body);
+}
+.fp-card .why {
+	margin-top: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+}
+.fp-card .past {
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	margin-top: var(--space-2);
+}
+.fp-acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: var(--space-3);
+}
+.fp-prline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	margin-top: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+}
+.fp-prline .k {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.fp-diff {
+	display: inline-flex;
+	gap: 1px;
+}
+.fp-diff i {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-xs);
+	background: var(--bg-3);
+}
+.fp-diff i.a {
+	background: var(--ok);
+}
+.fp-diff i.d {
+	background: var(--danger);
+}
+.fp-add {
+	color: var(--ok);
+}
+.fp-del {
+	color: var(--danger);
+}
+.fp-composer {
+	margin-top: var(--space-2);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.fp-hint {
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+}
+.fp-lbl {
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	margin: var(--space-3) 0 var(--space-1);
+}
+.fp-preview {
+	border: 1px dashed var(--line-2);
+	border-radius: var(--radius-m);
+	padding: var(--space-2) var(--space-3);
+	margin-top: var(--space-2);
+}
+.fp-strip {
+	margin-top: var(--space-2);
+	flex: none;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	padding: 6px var(--space-2);
+	border-radius: var(--radius-s);
+	background: var(--bg-1);
+	border: 1px solid var(--line-1);
+}
+.fp-strip .fp-dot {
+	margin-top: 5px;
+}
+.fp-strip.lost {
+	background: var(--warn-dim);
+	border-color: transparent;
+}
+.fp-strip.new {
+	background: var(--accent-dim);
+	border-color: transparent;
+}
+.fp-strip button {
+	margin-left: auto;
+	flex: none;
+	background: none;
+	border: 0;
+	font: inherit;
+	color: var(--fg-3);
+	cursor: pointer;
+	padding: 0 2px;
+}
+.fp-strip button.go {
+	color: var(--accent);
+	font-weight: var(--weight-medium);
+}
+.fp-toast {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 56px;
+	margin: 0 auto;
+	width: max-content;
+	max-width: 92%;
+	display: flex;
+	gap: var(--space-3);
+	align-items: center;
+	background: var(--bg-2);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-m);
+	padding: 6px var(--space-3);
+	box-shadow: var(--shadow-2);
+	color: var(--fg-1);
+}
+.fp-toast button {
+	background: none;
+	border: 0;
+	font: inherit;
+	color: var(--accent);
+	cursor: pointer;
+	padding: 0;
+}
+/* First run: the four steps */
+.fp-intro {
+	margin: var(--space-3) 0 var(--space-2);
+	line-height: var(--leading-body);
+}
+.fp-track {
+	display: flex;
+	gap: var(--space-1);
+	margin: var(--space-2) 0 var(--space-3);
+}
+.fp-track i {
+	flex: 1;
+	height: 3px;
+	border-radius: var(--radius-xs);
+	background: var(--line-1);
+}
+.fp-track i.on {
+	background: var(--accent);
+}
+.fp-step {
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-m);
+	margin: 0 0 var(--space-2);
+	background: var(--bg-1);
+}
+.fp-step.now {
+	background: var(--bg-2);
+	border-color: var(--line-2);
+	box-shadow: var(--shadow-1);
+}
+.fp-step-h {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	color: var(--fg-2);
+}
+.fp-step.now .fp-step-h {
+	color: var(--fg-1);
+	font-weight: var(--weight-medium);
+}
+.fp-num {
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-pill);
+	display: grid;
+	place-items: center;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	border: 1px solid var(--line-2);
+	color: var(--fg-3);
+	flex: none;
+}
+.fp-step.now .fp-num {
+	background: var(--accent);
+	color: var(--on-accent);
+	border-color: transparent;
+}
+.fp-step.done .fp-num {
+	background: var(--ok-dim);
+	color: var(--ok);
+	border-color: transparent;
+}
+.fp-doneline {
+	flex: 1 0 100%;
+	padding-left: 26px;
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+	font-weight: var(--weight-regular);
+}
+.fp-step-b {
+	padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 26px);
+	line-height: var(--leading-body);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.fp-step-b p {
+	margin: 0;
+}
+.fp-cmd {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	background: var(--bg-0);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-s);
+	padding: 5px var(--space-2);
+	color: var(--fg-1);
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+.fp-opts {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+.fp-opt {
+	display: flex;
+	gap: var(--space-2);
+	align-items: flex-start;
+	padding: 6px var(--space-2);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.fp-opt:has(input:checked) {
+	border-color: var(--accent);
+	background: var(--accent-dim);
+}
+.fp-opt input {
+	margin-top: 3px;
+	accent-color: var(--accent);
+}
+.fp-opt .sub {
+	display: block;
+	font-size: var(--text-xs);
+	color: var(--fg-3);
+}
+.fp-code {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	background: var(--bg-0);
+	border: 1px solid var(--line-1);
+	border-radius: var(--radius-s);
+	padding: var(--space-2);
+}
+.fp-code .big {
+	font-family: var(--font-mono);
+	font-size: var(--text-lg);
+	color: var(--fg-1);
+}
+.fp-okline {
+	font-size: var(--text-xs);
+	color: var(--ok);
+}
+.fp-warnline {
+	font-size: var(--text-xs);
+	color: var(--warn);
+}

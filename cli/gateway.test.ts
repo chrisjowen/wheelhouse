@@ -4,6 +4,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -82,7 +83,8 @@ describe('gateway.yaml', () => {
 		expect(parseGatewaySettings(DEFAULT_CONFIG)).toEqual({
 			port: 8787,
 			store: { kind: 'sqlite', urlEnv: 'DATABASE_URL' },
-			auth: { passkeys: 'required' }
+			auth: { passkeys: 'required' },
+			fleets: { console: 'v1', events: true }
 		});
 		expect(parseGatewaySettings('')).toEqual(parseGatewaySettings(DEFAULT_CONFIG));
 	});
@@ -96,6 +98,8 @@ describe('gateway.yaml', () => {
 			['store: { kind: postgres, urlEnv: "not a name" }', 'store.urlEnv'],
 			['auth: { passkeys: never }', 'auth.passkeys'],
 			['auth: optional', 'auth must be a mapping'],
+			['fleets: { console: v2 }', 'fleets.console'],
+			['fleets: { events: maybe }', 'fleets.events'],
 			['- a list', 'mapping']
 		])
 			expect(() => parseGatewaySettings(text), text).toThrow(why);
@@ -106,6 +110,15 @@ describe('gateway.yaml', () => {
 			passkeys: 'optional'
 		});
 		expect(parseGatewaySettings('auth: {}').auth).toEqual({ passkeys: 'required' });
+	});
+
+	it('reads the fleets console and events, on or off', () => {
+		expect(parseGatewaySettings('fleets: { console: classic, events: off }').fleets).toEqual({
+			console: 'classic',
+			events: false
+		});
+		expect(parseGatewaySettings('fleets: { events: false }').fleets.events).toBe(false);
+		expect(parseGatewaySettings('fleets: {}').fleets).toEqual({ console: 'v1', events: true });
 	});
 });
 
@@ -118,7 +131,8 @@ describe('gatewayEnv', () => {
 				{
 					port: 8787,
 					store: { kind: 'pglite', urlEnv: 'DATABASE_URL' },
-					auth: { passkeys: 'required' }
+					auth: { passkeys: 'required' },
+					fleets: { console: 'v1', events: false }
 				},
 				'/gw',
 				env
@@ -134,6 +148,9 @@ describe('gatewayEnv', () => {
 			WHC_SIGNUP: 'invite',
 			WHC_DEV_INVITE: '1',
 			WHC_PASSKEYS: 'required',
+			WHC_CONSOLE: 'v1',
+			WHC_HOOKS_HOST: undefined,
+			WHC_HOOKS_SEAL_KEY: undefined,
 			// The captain's own DATABASE_URL never picks the store.
 			DATABASE_URL: undefined,
 			WHC_PGLITE_DIR: '/gw/data/pglite',
@@ -153,13 +170,25 @@ describe('gatewayEnv', () => {
 			{
 				port: 1,
 				store: { kind: 'postgres', urlEnv: 'GATEWAY_DB' },
-				auth: { passkeys: 'required' }
+				auth: { passkeys: 'required' },
+				fleets: { console: 'classic', events: true }
 			},
 			'/gw',
 			env
 		);
 		expect(e.DATABASE_URL).toBe('postgres://gw@db/gw');
 		expect(e.WHC_PGLITE_DIR).toBeUndefined();
+	});
+
+	it('gives fleets a capture host with the seal key only while events are on', () => {
+		const key = 'k'.repeat(48);
+		const on = gatewayEnv(parseGatewaySettings(''), '/gw', env, key);
+		expect(on.WHC_HOOKS_HOST).toBe('hooks.cloud.localhost');
+		expect(on.WHC_HOOKS_SEAL_KEY).toBe(key);
+		expect(on.WHC_CONSOLE).toBe('v1');
+		const off = gatewayEnv(parseGatewaySettings('fleets: { events: off }'), '/gw', env, key);
+		expect(off.WHC_HOOKS_HOST).toBeUndefined();
+		expect(off.WHC_HOOKS_SEAL_KEY).toBeUndefined();
 	});
 
 	it('passes auth.passkeys on as WHC_PASSKEYS', () => {
@@ -198,6 +227,17 @@ describe('wheelhouse gateway start', () => {
 		await run(['start']);
 		expect(launched).toHaveLength(1);
 		expect(out.at(-1)).toContain('already running');
+	});
+
+	it('gives its fleets a capture host, sealing sources with a key it keeps', async () => {
+		configure(`port: ${port}\nstore:\n  kind: pglite\n`);
+		await run(['start']);
+		const env = launched[0]!.env;
+		expect(env.WHC_CONSOLE).toBe('v1');
+		expect(env.WHC_HOOKS_HOST).toBe('hooks.cloud.localhost');
+		const file = path.join(gwDir(), 'hooks-seal.key');
+		expect(readFileSync(file, 'utf8').trim()).toBe(env.WHC_HOOKS_SEAL_KEY);
+		expect(statSync(file).mode & 0o777).toBe(0o600);
 	});
 
 	it('--use switches this Wheelhouse to it', async () => {

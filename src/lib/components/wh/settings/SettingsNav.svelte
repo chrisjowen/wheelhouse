@@ -6,7 +6,6 @@
 		{ href: '/settings/firstmate', label: 'Firstmate' },
 		{ href: '/settings/plugins', label: 'Plugins' },
 		{ href: '/settings/material', label: 'Agent material' },
-		{ href: '/settings/layout', label: 'Layout' },
 		{ href: '/settings/chat', label: 'Chat history' },
 		{ href: '/settings/voice', label: 'Voice' },
 		{ href: '/settings/headroom', label: 'Headroom' },

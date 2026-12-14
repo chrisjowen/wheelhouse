@@ -85,7 +85,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		source: { via },
 		...(typeof b.re === 'string' ? { re: b.re.slice(0, 80) } : {})
 	};
-	const got = await on.local.rules.deliver(fleet, out);
+	const got = await on.local.rules.deliver(
+		fleet,
+		out,
+		view.fleets.find((f) => f.slug === fleet)?.name
+	);
 	return got.ok
 		? json({ ...got.value, fleet }, { headers: NO_STORE })
 		: notifyRefuse(got.message, got.status || 502);
