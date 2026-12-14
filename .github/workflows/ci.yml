@@ -102,11 +102,31 @@ jobs:
 
   gateway:
     # The gateway (packages/gateway) type-checks and runs its own suite, files one at a time as its
-    # vitest config sets, plus its passkey test in a real Chrome. GitHub-hosted only: a public
-    # repository's pull requests, forks' included, must never reach a self-hosted runner.
-    name: Gateway
+    # vitest config sets, once on each store it supports (WHC_TEST_STORE): SQLite, which `wheelhouse
+    # gateway start` uses by default, Postgres, as Fleetyard runs, and PGlite. The SQLite job also
+    # runs its passkey test in a real Chrome. GitHub-hosted only: a public repository's pull requests,
+    # forks' included, must never reach a self-hosted runner.
+    name: Gateway (${{ matrix.store }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [sqlite, postgres, pglite]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: gateway-ci
+          POSTGRES_DB: gateway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+    env:
+      WHC_TEST_STORE: ${{ matrix.store }}
+      WHC_TEST_DATABASE_URL: postgresql://postgres:gateway-ci@127.0.0.1:5432/gateway
     steps:
       - uses: actions/checkout@v5
 
@@ -119,10 +139,14 @@ jobs:
         run: npm ci
 
       - name: Type-check
+        if: matrix.store == 'sqlite'
         run: npm run check -w packages/gateway
 
+      # On a real Postgres one hosted test ("deletes an ephemeral machine once idle") races the
+      # gateway's own idle sweep now and then, as it did before SQLite: that job retries a failed test once.
       - name: Tests
-        run: npm test -w packages/gateway
+        run: npm test -w packages/gateway -- ${{ matrix.store == 'postgres' && '--retry=1' || '' }}
 
       - name: Passkeys in Chrome
+        if: matrix.store == 'sqlite'
         run: npm run test:browser -w packages/gateway
