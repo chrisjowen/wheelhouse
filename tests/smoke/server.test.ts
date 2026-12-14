@@ -338,13 +338,15 @@ describe('wheelhouse open', () => {
 		expect(homeHtml).not.toContain('data-lanes');
 		expect(homeHtml).not.toContain('rail-tab-under');
 		// Focused on the task (wide, as the server draws it): its header over the chat about it, and
-		// beside the chat its panel, the Logbook open, with the task page's views as tabs down its strip.
+		// beside the chat its panel, the Overview open, with the task page's views as tabs across its top.
 		const focused = await (await fetch(`${base}/?task=wh-1`)).text();
 		expect(focused).toContain('data-task-focus="wh-1"');
 		expect(focused).toContain('data-task-panel="passage"');
 		expect(focused).toContain('data-logbook-passage');
-		for (const tab of ['passage', 'overview', 'timeline', 'chat', 'changes'])
+		for (const tab of ['passage', 'timeline', 'chat', 'changes'])
 			expect(focused, tab).toContain(`data-panel-tab="${tab}"`);
+		// The Overview stands in for the task page's own.
+		expect(focused).not.toContain('data-panel-tab="overview"');
 		expect(focused).not.toContain('data-focus-sheet');
 		// A task's page is that focus now, its tab kept.
 		const taskPage = await fetch(`${base}/tasks/wh-1?tab=changes`, { redirect: 'manual' });

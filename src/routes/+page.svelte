@@ -56,10 +56,11 @@
 	 * rail's Health row reads Soundings' thread (`?thread=health`).
 	 *
 	 * On a wide screen a focused task splits the page: the chat stays on the
-	 * left, never covered, and beside it a panel of tabs down a strip on its
-	 * chat side: the Logbook (the passage, with what happened at each step)
-	 * first, then the task's views; the panel resizes, widens and folds to its
-	 * strip. The rail meanwhile folds to a strip of icons, slides out only on asking, or
+	 * left, never covered, and beside it a panel with tabs across its top: the
+	 * Overview (what the task is doing, what waits, its pull request and preview
+	 * at a glance, and its passage, with what happened at each step) first, then
+	 * the Timeline and the task's views; the panel resizes, widens and folds to a
+	 * spine. The rail meanwhile folds to a strip of icons, slides out only on asking, or
 	 * stays in full (Settings → Layout). Narrower, the switches sit under the
 	 * task as tabs in place of the chat, the logbook among them as Passage.
 	 */
@@ -303,9 +304,10 @@
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
-	// Wide and focused: the chat, and beside it the task's panel, its tab the switch (the Logbook by default).
+	// Wide and focused: the chat, and beside it the task's panel, its tab the switch (the Overview,
+	// the logbook, by default; it stands in for the task's own overview there too).
 	const split = $derived(wide && !!focus);
-	const panelTab = $derived(tab === FIRSTMATE_TAB ? PASSAGE_TAB : tab);
+	const panelTab = $derived(tab === FIRSTMATE_TAB || tab === 'overview' ? PASSAGE_TAB : tab);
 	const panelSwitches = $derived(focusTask ? panelTabs(switches) : []);
 	// The rail while a task is focused (Settings → Layout): in full, a strip, or slid out on asking.
 	const railMode = $derived(split ? homeLayout.focusRail : 'full');
@@ -326,11 +328,6 @@
 	function showPanel(next: string) {
 		if (panelFolded) foldPanel(false);
 		pickTab(next === PASSAGE_TAB ? FIRSTMATE_TAB : next);
-	}
-	/** A tab picked on the strip: the open one folds the panel. */
-	function pickPanel(next: string) {
-		if (!panelFolded && next === panelTab) foldPanel(true);
-		else showPanel(next);
 	}
 	$effect(() => {
 		if (!split) railSlid = false;
@@ -479,7 +476,7 @@
 		{fresh}
 		folded={panelFolded}
 		widened={homeLayout.panelWidened}
-		onTab={pickPanel}
+		onTab={showPanel}
 		onFold={foldPanel}
 		onWiden={(w) => homeLayout.widenPanel(w)}
 	/>
@@ -489,7 +486,7 @@
 	{#if focus && seed}
 		<div
 			bind:this={coverScroller}
-			class="no-scrollbar h-full overflow-y-auto"
+			class="[container-type:size] no-scrollbar h-full overflow-y-auto"
 			data-focus-switch={tab}
 		>
 			{#if tab === PASSAGE_TAB}{@render logbook(true)}{/if}
@@ -525,7 +522,7 @@
 			/>
 		</div>
 		{#if split && focusTask}
-			<!-- The task's panel: its tab strip on the chat side, the open tab beside it; folded, the strip alone. -->
+			<!-- The task's panel: its tabs across the top, the open tab under them; folded, a spine of them. -->
 			{#if panelFolded}
 				<div class="h-full shrink-0 border-l" data-task-panel="folded">{@render panelStrip()}</div>
 			{:else}
@@ -538,7 +535,7 @@
 					widened={homeLayout.panelWidened ? 'max(30rem, calc(100% - 22.5rem))' : null}
 					onwiden={() => homeLayout.widenPanel(!homeLayout.panelWidened)}
 				>
-					<div class="flex h-full min-h-0" data-task-panel={panelTab}>
+					<div class="flex h-full min-h-0 flex-col" data-task-panel={panelTab}>
 						{@render panelStrip()}
 						<section
 							id="panel-view"
@@ -546,19 +543,15 @@
 							aria-label="The task's {panelSwitches.find((s) => s.id === panelTab)?.label ??
 								'view'}"
 						>
-							<h2
-								class="flex h-11 shrink-0 items-center border-b px-5 font-title text-[1.3rem] leading-none font-normal"
-							>
-								{panelSwitches.find((s) => s.id === panelTab)?.label ?? 'Logbook'}
-							</h2>
 							<div class="min-h-0 flex-1" hidden={panelTab !== PASSAGE_TAB}>
 								{@render logbook()}
 							</div>
-							<!-- The task's views stay drawn behind the Logbook, so a live preview keeps running. -->
+							<!-- The task's views stay drawn behind the Overview, so a live preview keeps running.
+							     Sized as a container, so a view can fill it (the live preview). -->
 							{#if seed}
 								<div
 									bind:this={coverScroller}
-									class="no-scrollbar min-h-0 flex-1 overflow-y-auto"
+									class="[container-type:size] no-scrollbar min-h-0 flex-1 overflow-y-auto"
 									hidden={panelTab === PASSAGE_TAB}
 									data-focus-switch={panelTab}
 								>

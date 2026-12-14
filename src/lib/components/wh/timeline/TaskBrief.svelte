@@ -46,38 +46,38 @@
 	<p class="text-sm text-muted-foreground" data-brief="none">{brief.reason}</p>
 {:else}
 	{@const b = brief.value}
-	<div class="max-w-[90ch] overflow-hidden rounded-xl border bg-panel" data-brief>
+	<div class="max-w-[90ch] overflow-hidden rounded-lg border bg-panel" data-brief>
 		{#if b.intent}
-			<div class="border-b px-5 py-4">
+			<div class="border-b px-3.5 py-2.5">
 				<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 					Captain’s intent
 				</p>
 				<blockquote
-					class="mt-2 border-l-2 border-brass pl-4 font-reading text-lg leading-relaxed whitespace-pre-line"
+					class="mt-1.5 border-l-2 border-brass pl-3 font-reading text-[0.95rem] leading-relaxed whitespace-pre-line"
 				>
 					{b.intent}
 				</blockquote>
 			</div>
 		{/if}
 		{#if b.spec}
-			<div class="border-b px-5 py-4">
+			<div class="border-b px-3.5 py-2.5">
 				{@render fold('spec', 'Firstmate’s spec')}
-				{#if open('spec')}<div id="brief-spec" class="mt-3">{@render md(b.spec)}</div>{/if}
+				{#if open('spec')}<div id="brief-spec" class="mt-2">{@render md(b.spec)}</div>{/if}
 			</div>
 		{/if}
 		{#if b.rest}
-			<div class="px-5 py-3">
+			<div class="px-3.5 py-2">
 				{@render fold(
 					'rest',
 					b.intent || b.spec ? 'The rest of the brief' : 'The brief, as the worker got it'
 				)}
 				{#if open('rest')}
-					<div id="brief-rest" class="mt-3 max-h-[32rem] overflow-y-auto">{@render md(b.rest)}</div>
+					<div id="brief-rest" class="mt-2 max-h-[32rem] overflow-y-auto">{@render md(b.rest)}</div>
 				{/if}
 			</div>
 		{/if}
 		<div
-			class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-card px-5 py-2 text-xs text-muted-foreground"
+			class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-card px-3.5 py-1.5 text-xs text-muted-foreground"
 		>
 			{#if b.mate}
 				<span class="font-mono">{b.path}</span>

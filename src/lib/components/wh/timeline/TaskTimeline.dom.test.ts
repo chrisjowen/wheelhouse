@@ -154,7 +154,15 @@ describe('the task timeline', () => {
 	it('starts with the instructions, then the stages reached, then what is still to come', () => {
 		render();
 		expect(stages()).toEqual(['brief', 'queued', 'building', 'checks', 'upcoming']);
+		// The instructions start folded to their first line; the whole brief opens in place.
+		const row = document.querySelector('[data-stage="brief"] button[aria-expanded]')!;
+		expect(row.getAttribute('aria-expanded')).toBe('false');
+		expect(row.textContent).toContain('let people search the docs');
 		const brief = document.querySelector('[data-brief]')!;
+		expect(brief.closest('[hidden]')).not.toBeNull();
+		(row as HTMLButtonElement).click();
+		flushSync();
+		expect(brief.closest('[hidden]')).toBeNull();
 		expect(brief.querySelector('blockquote')?.textContent).toContain('let people search the docs');
 		expect(brief.textContent).toContain('Index the docs.');
 		// The rest of the brief starts folded; its file opens in the reader.
@@ -205,7 +213,7 @@ describe('revealing part of the timeline', () => {
 		await (app as unknown as { reveal: (w: 'checks' | 'now') => Promise<void> }).reveal('checks');
 		flushSync();
 		expect(checks().getAttribute('data-open')).toBe('true');
-		expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe('Everything');
+		expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe('All');
 		expect(checks().querySelector('[data-evidence="checks"]')).not.toBeNull();
 		scrolled.mockRestore();
 	});

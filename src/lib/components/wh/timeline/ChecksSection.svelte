@@ -110,20 +110,20 @@
 
 {#snippet icon(r: CheckRow)}
 	{#if r.tone === 'done'}<CheckIcon
-			class="size-4 shrink-0 {r.key === 'ci' ? 'text-success' : 'text-muted-foreground'}"
+			class="size-3.5 shrink-0 {r.key === 'ci' ? 'text-success' : 'text-muted-foreground'}"
 			aria-label="Done"
 		/>
-	{:else if r.tone === 'failed'}<X class="size-4 shrink-0 text-danger" aria-label="Failed" />
+	{:else if r.tone === 'failed'}<X class="size-3.5 shrink-0 text-danger" aria-label="Failed" />
 	{:else if r.tone === 'waiting'}<CirclePause
-			class="size-4 shrink-0 text-warning"
+			class="size-3.5 shrink-0 text-warning"
 			aria-label="Waiting on Firstmate"
 		/>
 	{:else if r.tone === 'skipped'}<Minus
-			class="size-4 shrink-0 text-muted-foreground"
+			class="size-3.5 shrink-0 text-muted-foreground"
 			aria-label="Skipped"
 		/>
 	{:else}<LoaderCircle
-			class="size-4 shrink-0 {task.busy ? 'motion-safe:animate-spin' : ''}"
+			class="size-3.5 shrink-0 text-teal {task.busy ? 'motion-safe:animate-spin' : ''}"
 			aria-label={r.tone === 'fixing' ? 'Fixing' : 'Under way'}
 		/>{/if}
 {/snippet}
@@ -246,13 +246,13 @@
 	{/if}
 {/snippet}
 
-<section class="rounded-xl border bg-card" aria-labelledby="checks-{task.id}" data-checks>
-	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
-		<ShieldCheck class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-		<h3 id="checks-{task.id}" class="font-medium">Checks</h3>
+<section class="rounded-lg border bg-card" aria-labelledby="checks-{task.id}" data-checks>
+	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2">
+		<ShieldCheck class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+		<h3 id="checks-{task.id}" class="text-sm font-medium">Checks</h3>
 		{#if line}
 			<p
-				class="tabular min-w-0 text-sm {line.startsWith('All checks passed')
+				class="tabular min-w-0 text-xs {line.startsWith('All checks passed')
 					? 'text-success'
 					: 'text-muted-foreground'}"
 			>
@@ -261,7 +261,7 @@
 		{/if}
 		{#if rows.length}
 			<!-- The strip the cards show, one segment per step. -->
-			<div class="ml-auto flex w-full gap-0.5 sm:w-48" aria-hidden="true">
+			<div class="ml-auto flex w-full gap-0.5 sm:w-40" aria-hidden="true">
 				{#each rows as r (r.key)}
 					<span
 						class="h-1.5 flex-1 rounded-full {SEGMENT[r.tone]} {r.current && task.busy
@@ -281,7 +281,7 @@
 				<li data-check-step={r.key}>
 					<button
 						type="button"
-						class="grid w-full grid-cols-[1.25rem_minmax(0,7rem)_minmax(0,1fr)_auto_1rem] items-start gap-x-3 px-4 py-2 text-left enabled:hover:bg-accent/40 disabled:cursor-default"
+						class="grid w-full grid-cols-[1rem_minmax(0,6.5rem)_minmax(0,1fr)_auto_0.875rem] items-start gap-x-2.5 px-3 py-1 text-left enabled:hover:bg-accent/40 disabled:cursor-default"
 						disabled={!more}
 						aria-expanded={more ? open : undefined}
 						aria-controls={more ? `check-${task.id}-${r.key}` : undefined}
@@ -289,12 +289,17 @@
 					>
 						<span class="flex h-6 items-center">{@render icon(r)}</span>
 						<span class="truncate leading-6 {r.current ? 'font-medium' : ''}">{r.label}</span>
+						<!-- The step under way shimmers while the worker is at it. -->
 						<span
 							class="leading-6 {failing(r)
 								? 'text-danger'
 								: r.tone === 'waiting'
 									? 'text-warning'
-									: 'text-muted-foreground'}">{summary(r)}</span
+									: 'text-muted-foreground'} {r.current &&
+							task.busy &&
+							(r.tone === 'active' || r.tone === 'fixing')
+								? 'wh-shimmer'
+								: ''}">{summary(r)}</span
 						>
 						<span class="tabular text-right text-xs leading-6 text-muted-foreground"
 							>{took(r) ?? ''}</span
@@ -307,28 +312,28 @@
 							/>{:else}<span></span>{/if}
 					</button>
 					{#if open}
-						<div id="check-{task.id}-{r.key}" class="space-y-4 px-4 pt-1 pb-4 pl-12">
+						<div id="check-{task.id}-{r.key}" class="space-y-3 px-3 pt-1 pb-3 pl-9">
 							{@render found(r)}
 						</div>
 					{/if}
 				</li>
 			{/each}
 			{#if later.length}
-				<li class="flex items-center gap-3 px-4 py-2 text-muted-foreground">
-					<CircleDashed class="size-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+				<li class="flex items-center gap-2.5 px-3 py-1.5 text-xs text-muted-foreground">
+					<CircleDashed class="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
 					Still to come: {later.map((r) => r.label).join(', ')}
 				</li>
 			{/if}
 		</ol>
 	{:else}
-		<p class="px-4 py-3 text-sm text-muted-foreground">
+		<p class="px-3 py-2 text-sm text-muted-foreground">
 			{#if validation?.available}{plainStatus(task.current?.state, validation.value.detail)}
 			{:else if !checks.available}{checks.reason}
 			{:else}No checks have run yet.{/if}
 		</p>
 	{/if}
 
-	<div class="space-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
+	<div class="space-y-1 border-t px-3 py-1.5 text-xs text-muted-foreground">
 		{#if validation?.available}
 			<RawDetails
 				raw={validation.value.detail}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logLine, panelTabs, PASSAGE_TAB, stageLines } from './tasklogbook';
+import { logLine, panelTabs, PASSAGE_TAB, stageLines, underWay } from './tasklogbook';
 import type { TimelineItem } from './tasktimeline';
 
 const status = (at: string, text: string): TimelineItem => ({
@@ -50,7 +50,7 @@ describe('the logbook beside a focused task', () => {
 });
 
 describe("the focused task's panel", () => {
-	it('puts the Logbook first, then what the work shows, then the rest in their order', () => {
+	it('puts the Overview first, then the Timeline and what the work shows, then the rest in their order', () => {
 		const views = [
 			{ id: 'overview', label: 'Overview' },
 			{ id: 'timeline', label: 'Timeline' },
@@ -64,16 +64,32 @@ describe("the focused task's panel", () => {
 		];
 		expect(panelTabs(views).map((t) => t.id)).toEqual([
 			PASSAGE_TAB,
+			'timeline',
 			'preview',
 			'changes',
 			'chat',
 			'docs',
 			'screenshots',
-			'timeline',
-			'overview',
 			'plugin:a',
 			'plugin:b'
 		]);
-		expect(panelTabs(views)[2].count).toBe(11);
+		expect(panelTabs(views)[0].label).toBe('Overview');
+		expect(panelTabs(views)[3].count).toBe(11);
+	});
+});
+
+describe('how long something has been under way', () => {
+	const at = '2026-12-14T10:00:00Z';
+	const after = (ms: number) => Date.parse(at) + ms;
+	it('says it in a few words, coarser as it grows', () => {
+		expect(underWay(at, after(20_000))).toBe('under a minute');
+		expect(underWay(at, after(12 * 60_000 + 30_000))).toBe('12m');
+		expect(underWay(at, after(65 * 60_000))).toBe('1h 5m');
+		expect(underWay(at, after(2 * 3_600_000))).toBe('2h');
+		expect(underWay(at, after(51 * 3_600_000))).toBe('2d 3h');
+	});
+	it('has nothing to say without a start', () => {
+		expect(underWay(null, Date.now())).toBeNull();
+		expect(underWay('not a time', Date.now())).toBeNull();
 	});
 });

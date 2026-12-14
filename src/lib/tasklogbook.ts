@@ -10,18 +10,19 @@ import type { TimelineItem } from './tasktimeline';
  */
 
 /**
- * The logbook's own switch: on a narrow screen a tab beside the task's views,
- * on a wide one the focused task's panel's first tab (the Logbook).
+ * The logbook's own switch: on a narrow screen a tab beside the task's views
+ * (Passage), on a wide one the focused task's panel's first tab (Overview).
  */
 export const PASSAGE_TAB = 'passage';
 
-/** The views the work shows first, in the panel's order; the rest keep theirs after them. */
-const PANEL_FIRST = ['preview', 'changes', 'chat', 'docs', 'screenshots', 'timeline', 'overview'];
+/** The views in the panel's order, after its Overview; the rest keep theirs after them. */
+const PANEL_FIRST = ['timeline', 'preview', 'changes', 'chat', 'docs', 'screenshots'];
 
 /**
- * The focused task's panel's tabs, down its strip: the Logbook, then what the
- * work shows (Live preview, Changes, Crew, Docs, Screenshots), the Timeline and
- * Overview, and each plugin's.
+ * The focused task's panel's tabs, across its top: the Overview (the logbook,
+ * which stands in for the task page's own overview), the Timeline, what the
+ * work shows (Live preview, Changes, Crew, Docs, Screenshots) and each
+ * plugin's.
  */
 export function panelTabs(views: TaskTab[]): TaskTab[] {
 	const rank = (id: string) => {
@@ -29,12 +30,30 @@ export function panelTabs(views: TaskTab[]): TaskTab[] {
 		return i < 0 ? PANEL_FIRST.length : i;
 	};
 	return [
-		{ id: PASSAGE_TAB, label: 'Logbook' },
+		{ id: PASSAGE_TAB, label: 'Overview' },
 		...views
+			.filter((t) => t.id !== 'overview')
 			.map((t, i) => ({ t, i }))
 			.sort((a, b) => rank(a.t.id) - rank(b.t.id) || a.i - b.i)
 			.map((x) => x.t)
 	];
+}
+
+/**
+ * How long something has been under way, from when it started to `now`
+ * (epoch ms), in the few words a live line needs: "under a minute", "12m",
+ * "1h 5m", "2d 3h". Null when the start is unknown.
+ */
+export function underWay(since: string | null, now: number): string | null {
+	const t = since ? Date.parse(since) : NaN;
+	if (Number.isNaN(t)) return null;
+	const m = Math.floor(Math.max(0, now - t) / 60_000);
+	if (m < 1) return 'under a minute';
+	if (m < 60) return `${m}m`;
+	const h = Math.floor(m / 60);
+	if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+	const d = Math.floor(h / 24);
+	return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
 /** One entry of the logbook: when, what, and the task view it opens, when one shows it better. */
