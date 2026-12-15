@@ -1,8 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { NO_STORE, readJson } from '$lib/server/http';
 import { notifyOn, notifyRefuse } from '$lib/server/cloud/notify-route';
+import { FLEET_COOKIE } from '$lib/fleets';
+import { currentFleets } from '$lib/server/runtime';
 import {
 	defaultActions,
+	handFleet,
 	isNotifyKind,
 	line,
 	SENDABLE_KINDS,
@@ -20,9 +23,10 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
  * - `GET`: every fleet's, as the chat's Fleet thread and the rail read them, after asking
  *   Fleetyard what changed.
  * - `POST { fleet?, clientId, kind, to, title, body?, about?, via: 'manual' | 'slash', re? }`:
- *   one sent by hand, from Tell the fleet on a task or `/notify` in the chat, as the
+ *   one sent by hand, from an `@` mention or `/notify` in the chat, as the
  *   captain, from their own browser session (Origin and session token are checked in
- *   hooks.server.ts). Without `fleet`, to the captain's one fleet.
+ *   hooks.server.ts). Without `fleet`, to the captain's one team fleet, or the current one
+ *   while it is a team fleet; with several and neither, refused with their names.
  *
  * Not there while Fleet is off.
  */
@@ -33,7 +37,7 @@ export const GET: RequestHandler = async () => {
 	return json(await on.local.notify.view(), { headers: NO_STORE });
 };
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, cookies }) => {
 	const on = await notifyOn();
 	if (!on.ok) return on.response;
 	const read = await readJson(request, 16 * 1024);
@@ -67,13 +71,15 @@ export const POST: RequestHandler = async ({ request }) => {
 			...(line(pr.title, 300) ? { title: line(pr.title, 300)! } : {})
 		};
 	const view = await on.local.notify.view();
-	const fleet =
-		typeof b.fleet === 'string' ? b.fleet : view.fleets.length === 1 ? view.fleets[0].slug : null;
-	if (!fleet || !view.fleets.some((f) => f.slug === fleet))
-		return notifyRefuse(
-			view.fleets.length ? 'Name one of your fleets.' : 'This computer is in no team fleet yet.',
-			400
-		);
+	const picked = typeof b.fleet === 'string' ? b.fleet : null;
+	// The fleet Fleet's pages look at, asked only when it decides between several.
+	const current =
+		!picked && view.fleets.length > 1
+			? ((await currentFleets(cookies.get(FLEET_COOKIE) ?? null)).current?.slug ?? null)
+			: null;
+	const chosen = handFleet(view.fleets, picked, current);
+	if (!chosen.ok) return notifyRefuse(chosen.why, 400);
+	const fleet = chosen.slug;
 	const out: OutgoingNotification = {
 		clientId: b.clientId,
 		kind: b.kind,

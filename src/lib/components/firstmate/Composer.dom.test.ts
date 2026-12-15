@@ -793,6 +793,53 @@ describe('@ mentioning the fleet', () => {
 		expect(document.querySelector('[data-fleet-mention]')).toBeNull();
 	});
 
+	it('asks which fleet when the captain is in several, starting at the current one', async () => {
+		unmount(app);
+		document.body.innerHTML = '';
+		app = mount(Composer, {
+			target: document.body,
+			props: {
+				via: 'session',
+				reason: null,
+				working: false,
+				token: 't',
+				commands: [],
+				ontellfleet: told,
+				fleets: [
+					{ slug: 'org_core', name: 'Core Wheelhouse' },
+					{ slug: 'org_test', name: 'Test' }
+				],
+				fleetIn: 'org_test'
+			}
+		});
+		flushSync();
+		type('@');
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		const which = document.querySelector<HTMLSelectElement>('[data-fleet-which]')!;
+		expect([...which.options].map((o) => o.textContent)).toEqual(['Core Wheelhouse', 'Test']);
+		expect(which.value).toBe('org_test');
+		which.value = 'org_core';
+		which.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+		type('shipping today');
+		click(send());
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told).toHaveBeenCalledWith({
+			to: { fleet: true },
+			kind: 'note',
+			words: 'shipping today',
+			fleet: 'org_core'
+		});
+	});
+
+	it('asks no fleet of a captain in one', () => {
+		type('@');
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('[data-fleet-which]')).toBeNull();
+	});
+
 	it('leaves a message without a mention for Firstmate', async () => {
 		type('hello');
 		click(send());

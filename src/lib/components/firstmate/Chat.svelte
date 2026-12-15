@@ -822,6 +822,7 @@
 		title: string;
 		body: string;
 		via: 'manual' | 'slash';
+		fleet?: string;
 	}): Promise<boolean> {
 		const r = await sendNotification(
 			{ ...m, ...(focused ? { about: aboutTask(focused) } : {}) },
@@ -832,7 +833,7 @@
 			return false;
 		}
 		notifyNotice = null;
-		const sent = r.value as { recipients?: number | null } | undefined;
+		const sent = r.value as { recipients?: number | null; fleet?: string } | undefined;
 		sentToFleet.list = [
 			...sentToFleet.list,
 			{
@@ -843,7 +844,8 @@
 				to: m.to,
 				title: m.title,
 				body: m.body,
-				recipients: sent?.recipients ?? null
+				recipients: sent?.recipients ?? null,
+				fleet: (fleetView?.fleets.length ?? 0) > 1 ? (sent?.fleet ?? m.fleet ?? null) : null
 			}
 		];
 		return true;
@@ -862,13 +864,20 @@
 		to: NotifyTo;
 		kind: NotifyKind;
 		words: string;
+		fleet?: string;
 	}): Promise<boolean> {
 		const said = fleetMessage(m.kind, m.words, focused?.shortTitle ?? null);
 		if (!said) {
 			notifyNotice = { text: 'Say something to send to the fleet.', tone: 'fail' };
 			return false;
 		}
-		return tellFleet({ to: m.to, kind: m.kind, ...said, via: 'manual' });
+		return tellFleet({
+			to: m.to,
+			kind: m.kind,
+			...said,
+			via: 'manual',
+			...(m.fleet ? { fleet: m.fleet } : {})
+		});
 	}
 	/** The fleet's people "@" offers: those who have sent this ship something. */
 	const fleetPeople = $derived.by(() => {
@@ -1711,7 +1720,9 @@
 				>
 				<span class="inline-flex min-w-0 items-center gap-1 text-brass"
 					><Megaphone class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate"
-						>{KIND_WORDS[m.kind].name} to {toWords(m.to)}{m.recipients
+						>{KIND_WORDS[m.kind].name} to {toWords(m.to)}{m.fleet
+							? ` in ${fleetView?.fleets.find((f) => f.slug === m.fleet)?.name ?? m.fleet}`
+							: ''}{m.recipients
 							? ` · ${m.recipients} ${m.recipients === 1 ? 'person' : 'people'}`
 							: ''}</span
 					></span
@@ -2754,6 +2765,8 @@
 			ontellfleet={fleetView?.on ? mentionFromBox : undefined}
 			{fleetPeople}
 			fleetKind={focused?.pr ? 'review' : 'note'}
+			fleets={fleetView?.fleets ?? []}
+			fleetIn={sentToFleet.list.findLast((m) => m.fleet)?.fleet ?? null}
 			context={sendContext}
 			hint={sendHint}
 		/>
