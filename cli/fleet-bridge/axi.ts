@@ -5,14 +5,12 @@ import path from 'node:path';
 /**
  * Infinitary's own command, `infinitary-axi` (Infinitary docs/axi-commands.md, "Infinitary
  * from your terminal"): the bridge's only way into Infinitary. It reads the published views
- * (`api inf:sql:query`) and drops notes into the Inbox (`note`, `receipts`), and nothing else:
- * the command acts as the person, with no narrower grant, so the bridge keeps to reads and
- * notes.
+ * (`api inf:sql:query`) and nothing else: the command acts as the person, with no narrower
+ * grant, so the bridge keeps to reads.
  *
  * Infinitary refuses the command to any program it started itself, directly or through
  * programs it started ("Never the crew's"), so the bridge that runs it is the person's own
- * program, started from their terminal, never by Infinitary: Infinitary's MCP connection is
- * a separate face (mcp.ts) that only talks to it.
+ * program, started from their terminal, never by Infinitary.
  */
 
 /** Why the command gave no answer, in a word the bridge and the panel act on. */
@@ -151,32 +149,5 @@ export class Axi {
 		if (!got.ok) return got;
 		const row = got.value[0] ?? {};
 		return { ok: true, value: { major: Number(row.major), minor: Number(row.minor) } };
-	}
-
-	/** One note in Infinitary's Inbox; the same request id again records it once. */
-	note(
-		words: string,
-		requestId: string,
-		source: string
-	): Promise<
-		AxiAnswer<{ event: string; recorded: boolean; duplicate?: boolean; listening: number }>
-	> {
-		return this.call(['note', words, '--request-id', requestId, '--source', source]);
-	}
-
-	/** Each note recorded and each one handled after a cursor, oldest first. */
-	receipts(after: number): Promise<
-		AxiAnswer<{
-			receipts: {
-				seq: number;
-				event: string;
-				state: 'recorded' | 'handled';
-				request_id?: string;
-			}[];
-			cursor: number;
-			more: boolean;
-		}>
-	> {
-		return this.call(['receipts', '--after', String(after)]);
 	}
 }

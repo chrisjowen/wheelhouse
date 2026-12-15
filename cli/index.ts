@@ -38,7 +38,7 @@ import { setRestart } from '../src/lib/server/restart';
 import { setAgentToken } from '../src/lib/server/agentauth';
 import { takeHandoff } from '../src/lib/server/upgrade/settings';
 import { addPluginAgentCommands, agentCommands, defaultAgentDeps } from './agent';
-import { fleetBridgeCommand } from './fleet-bridge';
+import { fleetBridgeCommand, fleetPanelCommand } from './fleet-bridge';
 import { gatewayCommand } from './gateway';
 import { bridgeCommand, knowledgeCommand } from './knowledge';
 import { pluginCommand } from './plugin';
@@ -618,6 +618,7 @@ export function program(): Command {
 	cli.addCommand(remoteCommand());
 	cli.addCommand(gatewayCommand());
 	cli.addCommand(fleetBridgeCommand());
+	cli.addCommand(fleetPanelCommand());
 	cli.addCommand(skillsCommand());
 	cli.addCommand(knowledgeCommand());
 	for (const c of agentCommands(agent)) cli.addCommand(c);

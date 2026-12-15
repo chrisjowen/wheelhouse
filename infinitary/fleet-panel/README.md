@@ -4,17 +4,19 @@ A panel for [Infinitary](https://getinfinitary.com) that shows a Wheelhouse flee
 
 It is an ordinary panel folder, written as Infinitary's own panels are (`docs/personal-panels.md` in Infinitary, "Panels for others"): `panel.tsx` and the files it imports, built from React and `@infinitary/ui` alone, with `manifest.json` naming what it reaches. It has no `server.ts` and fetches nothing: everything goes through two of the person's connections in Infinitary, under their rules in Settings → Integrations.
 
-| Connection                                       | Actions                                                                                                                                                               | For                                                                       |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| **Fleet bridge** (`wheelhouse fleet-bridge mcp`) | `bridge_status`, `bridge_sync`, `bridge_fleets`, `bridge_connect`, `bridge_setup`, `tell_fleet`, `notification_state`, `send_to_first_mate`; event `resource_changed` | Everything it shows, the first-run steps, and what the person sends       |
-| **GitHub**                                       | `read`, `write`                                                                                                                                                       | A pull request's size and checks, and the person's review, posted as them |
+| Connection                                               | Actions                                                                                                                                                                  | For                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| **Fleetyard** (the fleet MCP server, `<gateway>/v1/mcp`) | `fleet_list`, `fleet_feed`, `fleet_people`, `fleet_notifications`, `reviews_waiting`, `notification_state`, `tell_fleet`, `send_to_first_mate`; event `resource_changed` | Everything it shows, and what the person sends                            |
+| **GitHub**                                               | `read`, `write`                                                                                                                                                          | A pull request's size and checks, and the person's review, posted as them |
 
-| File        | What it draws                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| `panel.tsx` | The panel: not connected yet, connected, or connection lost; the tabs, the bridge strip and Undo |
-| `setup.tsx` | The four first-run steps                                                                         |
-| `views.tsx` | Feed, Members, For you, Reviews and Tell                                                         |
-| `bridge.ts` | The calls, and the shapes the bridge answers                                                     |
-| `panel.css` | Layout, in the app's tokens only                                                                 |
+It also uses two of the host's own pointers, each only on the person's click: `point.openSettings` (to open Integrations or Automation during setup) and `point.draft` (to put words for the first mate in the person's next message).
 
-`wheelhouse fleet-bridge panel --copy <dir>` puts a copy where Infinitary can add it from.
+| File        | What it draws                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `panel.tsx` | The panel: not connected yet, connected, or connection lost; the tabs, the strip and Undo |
+| `setup.tsx` | The three first-run steps                                                                 |
+| `views.tsx` | Feed, Members, For you, Reviews and Tell                                                  |
+| `fleet.ts`  | The calls, and the server's answers turned into what the views draw                       |
+| `panel.css` | Layout, in the app's tokens only                                                          |
+
+`wheelhouse fleet-panel --copy <dir>` puts a copy where Infinitary can add it from.
