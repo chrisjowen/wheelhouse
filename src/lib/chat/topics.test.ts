@@ -343,6 +343,30 @@ describe('tagChat', () => {
 	});
 });
 
+describe('the reserved Fleet thread', () => {
+	it('files chat marked or sent for the fleet under All conversation', () => {
+		const items = [
+			captain('u1', 0, '[project fleet] Cant clear this'),
+			reply('a1', 1, ['<!-- project: fleet -->\nWhich one won’t clear?']),
+			captain('u2', 2, '[project fleet~m:maya] thanks'),
+			reply('a2', 3, ['<!-- project: fleet -->\nNoted.\n<!-- project: orgcontrol -->\nIn review.'])
+		];
+		const tags = tagChat(items, tasks, projects, { a1: 'fleet' });
+		expect(tags.users.get('u1')?.topic).toBe(UNSORTED);
+		expect(tags.users.get('u2')?.topic).toBe(UNSORTED);
+		expect(tags.parts.get('a1-t0')?.[0].tag.topic).toBe(UNSORTED);
+		expect(tags.parts.get('a2-t0')?.map((x) => x.tag.topic)).toEqual([UNSORTED, 'orgcontrol']);
+	});
+
+	it('ignores a move into the Fleet thread', () => {
+		const items = [captain('u1', 0, '[project orgcontrol] how far?')];
+		expect(tagChat(items, tasks, projects, { u1: 'fleet' }).users.get('u1')?.topic).toBe(
+			'orgcontrol'
+		);
+		expect(cardTag('d1', 'orgcontrol', 'decision', { d1: 'fleet' }).topic).toBe('orgcontrol');
+	});
+});
+
 describe('cardTag', () => {
 	it('tags a card by its project unless the captain moved it', () => {
 		expect(cardTag('d1', 'orgcontrol', 'decision')).toEqual({

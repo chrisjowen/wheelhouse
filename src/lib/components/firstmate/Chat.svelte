@@ -1314,12 +1314,10 @@
 				{ topic: current ?? UNSORTED, task: currentTask },
 				'the task you’re focused on'
 			);
-		// One sender's Fleet thread files what is said in it under Fleet.
+		// The Fleet thread holds only the fleet's events: what is said there goes to All conversation.
+		if (current && isFleetTopic(current)) return null;
 		if (current && current !== UNSORTED)
-			return option(
-				{ topic: isFleetTopic(current) ? FLEET : current },
-				'the thread you’re reading'
-			);
+			return option({ topic: current }, 'the thread you’re reading');
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);

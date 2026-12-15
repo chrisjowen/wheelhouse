@@ -18,7 +18,7 @@ Start a reply, or each section of a round-up, with an invisible marker on its ow
 <!-- project: <project-id>/<task-id> -->
 ```
 
-The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`.
+The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`. Never use `fleet` as a marker: the chat's Fleet thread holds only the fleet's own cards, so a reply marked `fleet` (and a captain's message sent from that thread, which arrives with no `[project …]`) is filed under All conversation.
 
 ## Decision forms
 
@@ -72,7 +72,7 @@ Only `name` (required), `purpose` (one line) and `projects` (ids, comma or space
   send: auto
   ```
 
-  `on` is one of `ship.pr.raised`, `ship.pr.merged`, `ship.pr.closed`, `ship.preview.ready`, `ship.task.waiting`, `ship.task.step` (with `match: <step name>`, such as `Landed`) or `ship.document.added`; `projects` a comma list or `all`; `to` is `fleet`, logins (`maya, jonas`) or `team:<slug>`; `as` is `review`, `question`, `waiting`, `alert`, `fyi` or `note`; `send` is `auto` or `ask` (ask the captain first each time). File the reply under `<!-- project: fleet -->`. A step that should tell the fleet every time a task reaches it belongs in the project's passage instead (the wheelhouse-passage skill, a step's `notify:`).
+  `on` is one of `ship.pr.raised`, `ship.pr.merged`, `ship.pr.closed`, `ship.preview.ready`, `ship.task.waiting`, `ship.task.step` (with `match: <step name>`, such as `Landed`) or `ship.document.added`; `projects` a comma list or `all`; `to` is `fleet`, logins (`maya, jonas`) or `team:<slug>`; `as` is `review`, `question`, `waiting`, `alert`, `fyi` or `note`; `send` is `auto` or `ask` (ask the captain first each time). A step that should tell the fleet every time a task reaches it belongs in the project's passage instead (the wheelhouse-passage skill, a step's `notify:`).
 
 - **Live mode:** `Scout request from a Live mode discussion` asks for a scout on the quoted question; use the task id it names (`live-scout-<ref>`) when you can and keep its `Live scout ref: <ref>` line in the brief, so Wheelhouse brings the report back into the call. `Hand-off from a Live mode discussion` is a note the captain sent on from the call: act on it as the captain's own words.
 
