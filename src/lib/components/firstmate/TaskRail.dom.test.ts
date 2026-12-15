@@ -159,3 +159,59 @@ describe('the task rail', () => {
 		expect(onHealth).toHaveBeenCalled();
 	});
 });
+
+describe('New task on the rail', () => {
+	it('starts a conversation under All conversation, and lists each open one with its draft', () => {
+		const onNewTask = vi.fn();
+		const onSpec = vi.fn();
+		app = mount(TaskRail, {
+			target: document.body,
+			props: {
+				rail: taskRail(deckOf([], NOW, { shown: [], all: [] }), []),
+				labels: projectLabels([{ id: 'lumen', name: 'lumen' }]),
+				now: NOW,
+				onFocus: vi.fn(),
+				onCall: vi.fn(),
+				specs: [
+					{
+						id: 'spec-abc123',
+						title: 'Offline Logbook',
+						project: null,
+						createdAt: minsAgo(5),
+						filled: 2,
+						open: 1,
+						ready: false,
+						state: null
+					},
+					{
+						id: 'spec-def456',
+						title: 'Invoice export',
+						project: 'lumen',
+						createdAt: minsAgo(50),
+						filled: 5,
+						open: 0,
+						ready: true,
+						state: null
+					}
+				],
+				specActive: 'spec-abc123',
+				onSpec,
+				onNewTask
+			}
+		});
+		flushSync();
+		const order = [...document.querySelectorAll('[data-rail-card]')].map(
+			(c) => (c as HTMLElement).dataset.railCard
+		);
+		expect(order.slice(0, 4)).toEqual(['all', 'new-task', 'spec:spec-abc123', 'spec:spec-def456']);
+		expect(card('all').getAttribute('aria-current')).toBeNull();
+		expect(card('spec:spec-abc123').getAttribute('aria-current')).toBe('true');
+		expect(card('spec:spec-abc123').textContent).toContain('Draft 2/5');
+		expect(card('spec:spec-abc123').textContent).toContain('no project');
+		expect(card('spec:spec-def456').textContent).toContain('Ready to create');
+		card('new-task').click();
+		card('spec:spec-def456').click();
+		expect(onNewTask).toHaveBeenCalledOnce();
+		expect(onSpec).toHaveBeenCalledWith('spec-def456');
+	});
+});

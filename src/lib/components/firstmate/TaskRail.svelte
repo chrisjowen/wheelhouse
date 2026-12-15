@@ -20,6 +20,11 @@
 	 * thread, and under it each member (or event source) with notifications
 	 * open reads theirs (`onFleet`); one about a task of the captain's sits
 	 * under that task's row instead (lib/notifications.ts).
+	 *
+	 * New task, under All conversation, starts a conversation with Firstmate
+	 * that has no task yet (lib/chat/specs.ts), to talk an idea through for as
+	 * long as it takes (`onNewTask`); each one open sits under it, with how far
+	 * its draft spec has come and its project, and reads its own thread (`onSpec`).
 	 */
 	import {
 		ArrowLeftRight,
@@ -54,6 +59,8 @@
 		type TaskRail
 	} from '$lib/taskrail';
 	import StateIcon from './StateIcon.svelte';
+	import SpecIcon from './SpecIcon.svelte';
+	import type { SpecRow } from '$lib/chat/specs';
 
 	let {
 		rail,
@@ -71,7 +78,11 @@
 		onClose,
 		side = 'left',
 		onSwap,
-		onHide
+		onHide,
+		specs = null,
+		specActive = null,
+		onSpec,
+		onNewTask
 	}: {
 		rail: TaskRail;
 		/** Each project's tag and hue. */
@@ -105,6 +116,12 @@
 		side?: 'left' | 'right';
 		onSwap?: () => void;
 		onHide?: () => void;
+		/** The open New task conversations, newest first; null hides New task. */
+		specs?: SpecRow[] | null;
+		/** The conversation read, or null. */
+		specActive?: string | null;
+		onSpec?: (id: string) => void;
+		onNewTask?: () => void;
 	} = $props();
 
 	/** The heading's counts: what waits on the captain and stuck work stand out. */
@@ -374,7 +391,9 @@
 		<button
 			type="button"
 			class="rail-row"
-			aria-current={focused === null && !healthActive && !fleetActive ? 'true' : undefined}
+			aria-current={focused === null && !healthActive && !fleetActive && !specActive
+				? 'true'
+				: undefined}
 			data-rail-card="all"
 			title="Everything with Firstmate, every task (⌥0)"
 			onclick={() => onFocus(null)}
@@ -388,6 +407,72 @@
 				>
 			</span>
 		</button>
+
+		{#if specs && onNewTask}
+			<button
+				type="button"
+				class="rail-row"
+				data-rail-card="new-task"
+				title="Talk an idea through with Firstmate before it becomes a task (⌥N)"
+				onclick={onNewTask}
+			>
+				<SpecIcon kind="new" class="size-[1.15rem] shrink-0 text-gold" />
+				<span class="rail-body">
+					<span class="rail-top"
+						><span class="rail-title">New task</span><span class="rail-key" aria-hidden="true"
+							>⌥N</span
+						></span
+					>
+				</span>
+			</button>
+			{#each specs as s (s.id)}
+				{@const p = projectOf(s.project ?? '')}
+				<button
+					type="button"
+					class="rail-row rail-sub"
+					aria-current={specActive === s.id ? 'true' : undefined}
+					data-rail-card="spec:{s.id}"
+					data-rail-spec={s.id}
+					title="{s.title}: a New task conversation, no task yet"
+					onclick={() => onSpec?.(s.id)}
+				>
+					<SpecIcon kind="spec" class="mt-0.5 size-4 shrink-0 text-gold" />
+					<span class="rail-body">
+						<span class="rail-top"
+							><span class="rail-title rail-spec-title">{s.title}</span><span
+								class="rail-age"
+								title={ago(s.createdAt, now)}>{shortAge(s.createdAt, now)}</span
+							></span
+						>
+						<span class="rail-line">
+							{#if s.state === 'linked'}<span class="rail-flag text-teal">Task created</span>
+							{:else if s.state === 'asked'}<span class="rail-flag text-gold"
+									>Creating the task…</span
+								>
+							{:else if s.ready}<span class="rail-flag text-teal" data-spec-ready
+									>Ready to create</span
+								>
+							{:else}
+								<span
+									class="flex shrink-0 gap-[3px]"
+									role="img"
+									aria-label="Draft spec: {s.filled} of 5 parts"
+									data-spec-meter={s.filled}
+								>
+									{#each [0, 1, 2, 3, 4] as i (i)}<span
+											class="size-[5px] rounded-full {i < s.filled ? 'bg-gold' : 'bg-border'}"
+										></span>{/each}
+								</span>
+								<span class="shrink-0">Draft {s.filled}/5</span>
+								{#if s.open}<span class="rail-flag text-gold">{s.open} open</span>{/if}
+							{/if}
+							{#if p}{@render project(p)}{:else}<span class="rail-tag rail-none">no project</span
+								>{/if}
+						</span>
+					</span>
+				</button>
+			{/each}
+		{/if}
 
 		{#if health && onHealth}
 			<button
@@ -660,6 +745,17 @@
 		.rail-fleet {
 			min-height: 2.75rem;
 		}
+	}
+	.rail-spec-title {
+		font-family: var(--font-title);
+		font-size: 1.02rem;
+		font-style: italic;
+		font-weight: 400;
+	}
+	.rail-none {
+		border: 1px dashed var(--border);
+		border-radius: 0.25rem;
+		padding: 0 0.3rem;
 	}
 	.rail-rule {
 		height: 1px;

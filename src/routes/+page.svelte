@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { page } from '$app/state';
-	import { currentFleet, currentMessages, live } from '$lib/client/live.svelte';
+	import { currentFleet, currentHealth, currentMessages, live } from '$lib/client/live.svelte';
 	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
 	import { healthTidy } from '$lib/client/healththread';
 	import { byTask, fleetSummary, isFleetTopic, markYours, senderRows } from '$lib/notifications';
@@ -40,6 +40,25 @@
 	import { panelTabs, PASSAGE_TAB } from '$lib/tasklogbook';
 	import { taskEvents } from '$lib/chat/taskevents';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import {
+		carriedDraft,
+		createMessage,
+		DRAFT_MAX,
+		heardThisSession,
+		isSpecTopic,
+		parseDraft,
+		readiness,
+		specFiles,
+		specNews,
+		specTitle,
+		type SpecRow
+	} from '$lib/chat/specs';
+	import { withThread } from '$lib/chat/topics';
+	import { specs } from '$lib/client/specs.svelte';
+	import SpecHeader from '$lib/components/firstmate/SpecHeader.svelte';
+	import SpecDraftSheet from '$lib/components/firstmate/SpecDraftSheet.svelte';
+	import SpecCreate from '$lib/components/firstmate/SpecCreate.svelte';
+	import { Undo2, X } from '@lucide/svelte';
 
 	/**
 	 * The home page, the Bridge: one pane for talking to Firstmate and keeping
@@ -60,6 +79,12 @@
 	 * the Timeline and the task's views; the panel resizes, widens and folds to a
 	 * spine. The rail meanwhile stays in full beside the chat. Narrower, the switches sit under the
 	 * task as tabs in place of the chat, the logbook among them as Passage.
+	 *
+	 * New task on the rail (⌥N) starts a New task conversation (lib/chat/specs.ts), read as its
+	 * own thread (`?thread=spec-…`) with its header over the chat and its draft spec beside it
+	 * (over it on a narrow screen). Create task sends Firstmate one message there; when Firstmate
+	 * links the task it made, the conversation is removed (with Undo) or kept, as the captain chose,
+	 * and the page moves to the task.
 	 */
 	let { data } = $props();
 
@@ -142,6 +167,126 @@
 	});
 	$effect(() => aliases.load());
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
+
+	// ---- New task conversations (lib/chat/specs.ts) ----
+	const specId = $derived(!focus && isSpecTopic(thread) ? thread : null);
+	const spec = $derived(specs.get(specId));
+	const chatItems = $derived(firstmateChat.chat.items);
+	const news = $derived(specNews(chatItems));
+	/** A conversation's draft: the newest in the chat, else the one kept. */
+	function draftOf(id: string) {
+		const seen = news.drafts.get(id)?.body;
+		const body = seen ?? specs.get(id)?.draft ?? null;
+		return body ? parseDraft(body) : null;
+	}
+	const specDraft = $derived(specId ? draftOf(specId) : null);
+	const specReady = $derived(readiness(specDraft));
+	const specName = $derived(specTitle(spec, specDraft));
+	const specFilesNow = $derived(specId ? specFiles(chatItems, specId) : []);
+	const specProjects = $derived(
+		(fleet?.projects ?? [])
+			.filter((p) => p.registered)
+			.map((p) => ({ id: p.id, label: labels.get(p.id)?.label ?? p.name }))
+	);
+	const specRows = $derived<SpecRow[] | null>(
+		specs.available
+			? specs.open.map((s) => {
+					const r = readiness(draftOf(s.id));
+					return {
+						id: s.id,
+						title: specTitle(s, draftOf(s.id)),
+						project: s.project,
+						createdAt: s.createdAt,
+						filled: r.filled,
+						open: r.open,
+						ready: r.ready,
+						state: s.taskId ? 'linked' : s.askedAt ? 'asked' : null
+					};
+				})
+			: null
+	);
+	// Firstmate's session, as the chat sends to it: typed into it, else its inbox.
+	const fmSession = $derived(firstmateChat.session);
+	const via = $derived(
+		fmSession?.canSend
+			? ('session' as const)
+			: fmSession?.state === 'external' && currentHealth()?.messaging.available
+				? ('inbox' as const)
+				: null
+	);
+	// After Firstmate restarted, the draft so far goes with the next message in the conversation.
+	const sendContext = $derived(
+		specId && spec?.draft && !heardThisSession(chatItems, specId)
+			? carriedDraft(specId, spec.draft)
+			: null
+	);
+	let specCreating = $state(false);
+	let draftShown = $state(false);
+	async function newTask() {
+		const id = await specs.create(data.sessionToken);
+		if (!id) {
+			specs.say('A new task conversation could not be started.');
+			return;
+		}
+		draftShown = false;
+		pickThread(id);
+		if (!wide) railOpen = false;
+	}
+	async function sendCreate(ask: {
+		title: string;
+		project: string;
+		start: 'prototype' | 'build' | 'scout';
+		brief: string;
+		decisions: string[];
+		files: import('$lib/chat/attachments').Attachment[];
+		after: 'remove' | 'keep';
+	}): Promise<boolean> {
+		if (!specId || !via) return false;
+		const text = withThread(createMessage({ id: specId, ...ask }), specId);
+		const r = await firstmateChat.send(text, via, data.sessionToken, firstmateChat.working);
+		if (!r.ok) return false;
+		await specs.update(
+			specId,
+			{
+				askedAt: new Date().toISOString(),
+				after: ask.after,
+				project: ask.project,
+				title: ask.title
+			},
+			data.sessionToken
+		);
+		return true;
+	}
+	// Each conversation's newest draft is kept, so it survives Firstmate's restarts.
+	$effect(() => {
+		if (!specs.loaded) return;
+		for (const [id, d] of news.drafts) {
+			const s = untrack(() => specs.get(id));
+			if (!s || s.draft === d.body || (s.draftAt && s.draftAt >= d.at)) continue;
+			void specs.update(
+				id,
+				{ draft: d.body.slice(0, DRAFT_MAX), draftAt: d.at },
+				data.sessionToken
+			);
+		}
+	});
+	// Firstmate linked the task it made: removed (with Undo) or kept as the captain chose, and shown.
+	$effect(() => {
+		if (!specs.loaded) return;
+		for (const [id, task] of news.links) {
+			const s = untrack(() => specs.get(id));
+			if (!s || s.taskId) continue;
+			const remove = s.after === 'remove' && s.status === 'open';
+			void specs.update(
+				id,
+				{ taskId: task, ...(remove ? { status: 'removed' } : {}) },
+				data.sessionToken
+			);
+			if (remove)
+				specs.say('Conversation removed. Its spec, decisions and files are on the task.', id);
+			if (untrack(() => specId) === id) untrack(() => focusOn(task));
+		}
+	});
 
 	// The focused task: its card on the rail (its flag and call), else as the fleet has it.
 	const focusTask = $derived(focus ? (tasks.find((t) => t.id === focus) ?? null) : null);
@@ -337,6 +482,11 @@
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;
+		if (e.code === 'KeyN' && specs.available) {
+			e.preventDefault();
+			void newTask();
+			return;
+		}
 		const digit = /^Digit([0-9])$/.exec(e.code);
 		if (!digit) return;
 		const n = Number(digit[1]);
@@ -363,8 +513,12 @@
 		sync();
 		mq.addEventListener('change', sync);
 		const disconnect = firstmateChat.connect();
+		void specs.refresh();
+		const again = () => document.visibilityState === 'visible' && void specs.refresh();
+		document.addEventListener('visibilitychange', again);
 		return () => {
 			mq.removeEventListener('change', sync);
+			document.removeEventListener('visibilitychange', again);
 			disconnect();
 		};
 	});
@@ -395,11 +549,69 @@
 			pickThread(thread === HEALTH && !focus ? null : HEALTH);
 			if (!wide) railOpen = false;
 		}}
+		specs={specRows}
+		specActive={specId}
+		onSpec={(id) => {
+			draftShown = false;
+			pickThread(specId === id ? null : id);
+			if (!wide) railOpen = false;
+		}}
+		onNewTask={() => void newTask()}
 		{onClose}
 		side={homeLayout.side}
 		onSwap={onClose ? undefined : () => homeLayout.swap()}
 		onHide={onClose ? undefined : () => (railOpen = false)}
 	/>
+{/snippet}
+
+{#snippet specHeader()}
+	{#if spec}
+		<SpecHeader
+			{spec}
+			title={specName}
+			ready={specReady}
+			projects={specProjects}
+			{wide}
+			onRename={(title) => void specs.update(spec.id, { title }, data.sessionToken)}
+			onProject={(project) => void specs.update(spec.id, { project }, data.sessionToken)}
+			onCreate={() => (specCreating = true)}
+			onRemove={() => {
+				const id = spec.id;
+				void specs.remove(id, data.sessionToken).then((ok) => ok && pickThread(null));
+			}}
+			onRestore={() => void specs.update(spec.id, { status: 'open' }, data.sessionToken)}
+			onOpenTask={(id) => focusOn(id)}
+			onDraft={() => (draftShown = true)}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet specEmpty()}
+	<div class="max-w-xl py-14" data-spec-empty>
+		<h2 class="font-title text-[2rem] leading-tight">A new <em class="text-gold">task</em></h2>
+		<p class="mt-3 text-[0.95rem] leading-relaxed text-muted-foreground">
+			Talk an idea through with Firstmate before it becomes a task, for as long as it takes: come
+			back to it any time, and use skills here as in the rest of the chat, such as
+			<code>/brainstorming</code>. Firstmate keeps a draft spec beside the chat as you go. Nothing
+			starts until you press <b>Create task from this</b>; afterwards the conversation can go, and
+			what matters stays on the task.
+		</p>
+	</div>
+{/snippet}
+
+{#snippet draftSheet(onClose?: () => void)}
+	{#if spec}
+		<SpecDraftSheet
+			{spec}
+			draft={specDraft}
+			ready={specReady}
+			files={specFilesNow}
+			taskTitle={tasks.find((t) => t.id === spec.taskId)?.shortTitle ?? null}
+			onCreate={() => (specCreating = true)}
+			onOpenTask={(id) => focusOn(id)}
+			{onClose}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet focusHeader()}
@@ -505,8 +717,24 @@
 				taskEvents={focusEvents}
 				onTaskTab={split ? showPanel : pickTab}
 				onToggleRail={toggleRail}
+				header={specId ? specHeader : undefined}
+				threadEmpty={specId ? specEmpty : undefined}
+				sendContext={specId ? sendContext : null}
+				sendHint={specId ? 'Talk it through · / for skills like /brainstorming' : null}
 			/>
 		</div>
+		{#if wide && specId && spec}
+			<!-- The conversation's draft spec, beside the chat. -->
+			<ResizableRail
+				storageKey="wheelhouse-spec-draft-w"
+				label="Resize the draft spec"
+				defaultWidth={420}
+				side="right"
+				class="bg-panel"
+			>
+				{@render draftSheet()}
+			</ResizableRail>
+		{/if}
 		{#if split && focusTask}
 			<!-- The task's panel: its tabs across the top, the open tab under them; folded, a spine of them. -->
 			{#if panelFolded}
@@ -562,6 +790,52 @@
 		</ResizableRail>
 	{/if}
 </main>
+
+{#if spec}
+	<SpecCreate
+		bind:open={specCreating}
+		{spec}
+		title={specName}
+		draft={specDraft}
+		files={specFilesNow}
+		projects={specProjects}
+		canSend={via
+			? null
+			: 'Firstmate is not running here, so it cannot be asked to create the task.'}
+		onSend={sendCreate}
+	/>
+{/if}
+
+{#if !wide && specId && spec && draftShown}
+	<div class="fixed inset-0 z-40 bg-background" transition:fly={{ y: 40, duration: 200 }}>
+		{@render draftSheet(() => (draftShown = false))}
+	</div>
+{/if}
+
+{#if specs.toast}
+	{@const t = specs.toast}
+	<div
+		class="fixed bottom-24 left-1/2 z-50 flex w-[min(92vw,30rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-background px-4 py-3 text-sm shadow-xl"
+		role="status"
+		data-spec-toast
+	>
+		<span class="min-w-0 flex-1">{t.text}</span>
+		{#if t.undo}
+			<button
+				type="button"
+				class="flex shrink-0 cursor-pointer items-center gap-1.5 font-medium text-gold hover:underline"
+				onclick={() => void specs.undo(data.sessionToken)}
+				data-spec-undo><Undo2 class="size-4" aria-hidden="true" />Undo</button
+			>
+		{/if}
+		<button
+			type="button"
+			class="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+			aria-label="Dismiss"
+			onclick={() => (specs.toast = null)}><X class="size-4" /></button
+		>
+	</div>
+{/if}
 
 {#if railOpen && !wide}
 	<button

@@ -45,6 +45,7 @@ import { AnsweredLog, answeredFileFor } from './inbox/answered';
 import { FollowingLog, followingFileFor } from './inbox/following';
 import { ReactionStore, reactionsFileFor } from './firstmate/reactions';
 import { ClearedStore, clearedFileFor } from './firstmate/cleared';
+import { SpecStore, specsFileFor } from './firstmate/specs';
 import {
 	IssueWatcher,
 	WATCH_PLUGIN,
@@ -223,6 +224,8 @@ export type Runtime =
 			reactions: ReactionStore | null;
 			/** When the captain last cleared the chat's view; null when the state directory is inside the home. */
 			cleared: ClearedStore | null;
+			/** The New task conversations; null when the state directory is inside the home. */
+			specs: SpecStore | null;
 			terminals: TerminalServer;
 			passages: PassageService;
 			insights: InsightsService;
@@ -665,6 +668,7 @@ async function create(env: NodeJS.ProcessEnv, opts: CreateOptions = {}): Promise
 		archiveSync,
 		reactions: await openReactions(install, env),
 		cleared: await openCleared(install, env),
+		specs: await openSpecs(install, env),
 		terminals,
 		passages,
 		insights,
@@ -1079,6 +1083,16 @@ async function openCleared(
 	const stateDir = defaultStateDir(env);
 	if (isInside(stateDir, install.homeDir)) return null;
 	return ClearedStore.open(clearedFileFor(stateDir, install.homeDir), install.homeDir);
+}
+
+/** The New task conversations, beside the message store; none when the state directory is inside the home. */
+async function openSpecs(
+	install: FirstmateInstall,
+	env: NodeJS.ProcessEnv
+): Promise<SpecStore | null> {
+	const stateDir = defaultStateDir(env);
+	if (isInside(stateDir, install.homeDir)) return null;
+	return SpecStore.open(specsFileFor(stateDir, install.homeDir), install.homeDir);
 }
 
 /**

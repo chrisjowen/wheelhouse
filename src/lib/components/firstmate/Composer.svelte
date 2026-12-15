@@ -22,7 +22,8 @@
 	import { act, firstmateChat } from '$lib/client/chat.svelte';
 	import { chipLabel, compose, expandRef, type Piece, type Ref } from '$lib/chat/refs';
 	import { composeReply, type ReplyTo } from '$lib/chat/reply';
-	import { slugify, withThread } from '$lib/chat/topics';
+	import { commandInThread, slugify, withThread } from '$lib/chat/topics';
+	import { isSpecTopic } from '$lib/chat/specs';
 	import { commandGroup } from '$lib/chat/commands';
 	import type { SlashCommand } from '$lib/types';
 	import { dictation, editableTarget } from '$lib/voice/dictation.svelte';
@@ -64,7 +65,12 @@
 	 * or `[project <id>/<task>]` with its task, lib/chat/topics.ts), shown above
 	 * the box with why it goes there (a reply goes in the thread of the message
 	 * it answers); "#" also offers the threads, and picking one (or starting
-	 * with `#<thread>`) sends this message there instead.
+	 * with `#<thread>`) sends this message there instead. In a New task
+	 * conversation (lib/chat/specs.ts) a command of Firstmate's, the captain's
+	 * or a plugin's (a skill such as /brainstorming) names the conversation
+	 * after its own name, so it runs there with the conversation's context;
+	 * Claude Code's own commands still go as typed. `context` (the draft so far,
+	 * after Firstmate restarted) goes with the next message.
 	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
 	 * a message that mentions them goes to them, as the kind picked beside the mention
 	 * (a note, a review request, …), and never to Firstmate.
@@ -86,7 +92,9 @@
 		onnotify,
 		ontellfleet,
 		fleetPeople = [],
-		fleetKind = 'note'
+		fleetKind = 'note',
+		context = null,
+		hint = null
 	}: {
 		/** session: typed into Wheelhouse's session; inbox: Firstmate's inbox; null: nowhere. */
 		via: 'session' | 'inbox' | null;
@@ -118,6 +126,10 @@
 		fleetPeople?: { login: string; name: string }[];
 		/** The kind a mention starts as (a review request for a task with a PR). */
 		fleetKind?: NotifyKind;
+		/** What goes with the next message, after its words (not shown in its bubble). */
+		context?: string | null;
+		/** The box's placeholder in place of the usual one. */
+		hint?: string | null;
 	} = $props();
 
 	type ThreadOption = { topic: string; name: string; hue: number | null };
@@ -502,11 +514,25 @@
 		// before it would stop it running.
 		const command = /^\s*[/!]/.test(words);
 		if (command) words = words.trimStart();
-		const body = [words, ...attachments.take().map(expandAttachment)].filter(Boolean).join('\n');
+		// A skill or a command of Firstmate's run in a New task conversation runs in it.
+		const name = command ? (words.match(/^\/(\S+)/)?.[1] ?? null) : null;
+		const inSpec =
+			!!name &&
+			isSpecTopic(topic) &&
+			commands.find((c) => c.name.replace(/^\//, '') === name)?.source !== 'builtin';
+		const body = [
+			words,
+			...attachments.take().map(expandAttachment),
+			...(context && (!command || inSpec) ? [context] : [])
+		]
+			.filter(Boolean)
+			.join('\n');
 		if (!body) return;
-		const filed = command
-			? body
-			: withThread(body, topic, topic === thread?.topic ? thread?.task : null);
+		const filed = inSpec
+			? commandInThread(body, topic)
+			: command
+				? body
+				: withThread(body, topic, topic === thread?.topic ? thread?.task : null);
 		const text = reply && !command ? composeReply(reply, filed) : filed;
 		oncancelreply?.();
 		chosen = undefined;
@@ -570,19 +596,23 @@
 	}
 
 	const placeholder = $derived(
-		via === 'session'
-			? 'Message Firstmate · / for commands · # for a task or thread'
-			: via === 'inbox'
-				? 'Message Firstmate’s inbox · # for a task or thread'
-				: (reason ?? 'Firstmate is not running here.')
+		hint && via
+			? hint
+			: via === 'session'
+				? 'Message Firstmate · / for commands · # for a task or thread'
+				: via === 'inbox'
+					? 'Message Firstmate’s inbox · # for a task or thread'
+					: (reason ?? 'Firstmate is not running here.')
 	);
 	/** Phones have no room for the hints. */
 	const shortPlaceholder = $derived(
-		via === 'session'
-			? 'Message Firstmate'
-			: via === 'inbox'
-				? 'Message Firstmate’s inbox'
-				: (reason ?? 'Firstmate is not running here.')
+		hint && via
+			? 'Reply to Firstmate'
+			: via === 'session'
+				? 'Message Firstmate'
+				: via === 'inbox'
+					? 'Message Firstmate’s inbox'
+					: (reason ?? 'Firstmate is not running here.')
 	);
 	/** Phones show the mic until there is something to send, then Send in its place. */
 	const sendable = $derived(!empty || attachments.ready);
