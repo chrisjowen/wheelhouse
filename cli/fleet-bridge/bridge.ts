@@ -1,20 +1,8 @@
 import { platform, arch } from 'node:os';
 import { DEFAULT_GATEWAY } from '../../src/lib/cloud';
-import type { CommsEvent, CommsTopic } from '../../src/lib/comms';
-import type { FleetPeople, FleetsList } from '../../src/lib/fleets';
-import {
-	parseCommsEvent,
-	parseCommsPage,
-	parseCommsSnapshot
-} from '../../src/lib/server/cloud/comms';
+import type { FleetsList } from '../../src/lib/fleets';
 import { Connector, type ConnectorState } from '../../src/lib/server/cloud/connector';
-import { fetchFleet } from '../../src/lib/server/cloud/fleet';
-import {
-	fleetsCall,
-	parseFleetPeople,
-	parseFleetsList,
-	type FleetsAnswer
-} from '../../src/lib/server/cloud/fleets';
+import { fleetsCall, parseFleetsList, type FleetsAnswer } from '../../src/lib/server/cloud/fleets';
 import {
 	machineName,
 	pairingKey,
@@ -26,37 +14,22 @@ import {
 } from '../../src/lib/server/cloud/pairing';
 import { newDeviceKey, type DeviceKey } from '../../src/lib/server/cloud/protocol';
 import { Axi } from './axi';
-import {
-	feedItemOf,
-	lineWords,
-	noteOf,
-	noteWords,
-	requestId,
-	reviewsWaiting,
-	reviewWords,
-	type FeedItem,
-	type Note,
-	type Review
-} from './feed';
 import { sendTaskEvents, type SentOutcome } from './outbound';
 import { BridgeStore, type Settings, type Ship, type State } from './store';
 
 /**
- * The Fleet bridge: a ship of its own that joins Infinitary to a Wheelhouse fleet.
+ * The Fleet bridge: a ship of its own that shares what Infinitary's first mate does with a
+ * Wheelhouse fleet, as ship events (outbound.ts), without the first mate having to report it.
  *
- * - **Infinitary → the fleet** (outbound.ts): what Infinitary's first mate does, as ship
- *   events, while the person shares it.
- * - **The fleet → Infinitary**: the fleet's comms, people and the person's notifications,
- *   read on each tick and kept here for the panel; a notification, a feed line or a review the
- *   person sends to their first mate goes into Infinitary's Inbox as a note, and a
- *   notification is marked handed on the gateway only once Infinitary says its first mate
- *   handled the note.
- * - **The person's own changes**: a message to the fleet, a notification dismissed or open
- *   again, joining a fleet. Each is sent only when the person asked for it, in the panel.
+ * It is optional. The Infinitary Fleet panel, fleet notifications for the first mate and the
+ * first mate's own reports all go through the gateway's fleet MCP server (docs/infinitary.md);
+ * the bridge is only the one part that has to run on this computer: Infinitary's task history
+ * is behind its own local door, which it refuses to programs it started, so the bridge is the
+ * person's own program, started from their terminal.
  *
  * Every request to the gateway is signed with the bridge's own device key (protocol.md
- * §6.14) and counts against the ship's 120 requests in 10 minutes, so a tick asks for little:
- * the comms after its cursor, the notifications after their seq, the people every other tick.
+ * §6.14) and counts against the ship's 120 requests in 10 minutes; a tick sends at most four
+ * batches.
  *
  * While paired it also keeps the ship's one socket to the gateway open (Wheelhouse's own
  * connector, §4), so its person shows as connected in the fleet; it serves nothing through it:
@@ -66,18 +39,10 @@ import { BridgeStore, type Settings, type Ship, type State } from './store';
 export const TICK_MS = 30_000;
 /** "Sync now" runs a tick at most this often. */
 const SYNC_MIN_MS = 10_000;
-/** The comms events kept for the feed. */
-const KEEP_EVENTS = 400;
-/** The comms snapshot is read again at most this often, for the review topics. */
-const SNAPSHOT_MIN_MS = 2 * 60_000;
-
-export type Changed = 'status' | 'feed' | 'people' | 'notifications' | 'reviews';
 
 export interface BridgeDeps {
 	store: BridgeStore;
 	call?: typeof fleetsCall;
-	/** Who the bridge's person is (§6.11's fleet document). */
-	fleetDoc?: typeof fetchFleet;
 	/** The ship's socket, which keeps it connected; none in the tests. */
 	presence?:
 		| ((
@@ -105,7 +70,7 @@ interface Pairing {
 	abort: AbortController;
 }
 
-/** Where the bridge stands, for the panel's strip and its first-run steps. */
+/** Where the bridge stands, for `wheelhouse fleet-bridge status`. */
 export interface Status {
 	running: true;
 	version: string;
@@ -119,7 +84,7 @@ export interface Status {
 	} | null;
 	pairingError: string | null;
 	fleet: { slug: string; name: string } | null;
-	settings: { share: boolean; inbound: boolean; autoHand: boolean };
+	settings: { share: boolean };
 	infinitary: {
 		ok: boolean;
 		trouble: string | null;
@@ -130,7 +95,6 @@ export interface Status {
 	/** The ship's socket to the gateway: `online` while its person shows as connected. */
 	socket: ConnectorState | 'off';
 	problems: string[];
-	counts: { notifications: number; reviews: number; online: number; members: number };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -158,18 +122,6 @@ export class Bridge {
 	private pairingError: string | null = null;
 	private fleetName: string | null = null;
 
-	private events: CommsEvent[] = [];
-	private cursor: number | null = null;
-	private topics = new Map<string, CommsTopic>();
-	private me: string | null = null;
-	private myLogin: string | null = null;
-	private snapshotAt = 0;
-	private topicsStale = false;
-	private people: FleetPeople | null = null;
-	private notes = new Map<string, Note>();
-	/** Feed lines (`event:<cursor>`) and reviews (`review:<url>`) sent to the first mate, this run. */
-	private sent = new Set<string>();
-
 	private infinitary: Status['infinitary'] = {
 		ok: false,
 		trouble: null,
@@ -179,10 +131,8 @@ export class Bridge {
 	private problems = new Map<string, string>();
 	private lastSync: number | null = null;
 	private lastTick = 0;
-	private ticks = 0;
 	private ticking: Promise<void> | null = null;
 	private timer: ReturnType<typeof setInterval> | null = null;
-	private listeners = new Set<(changed: Changed[]) => void>();
 
 	private call: typeof fleetsCall;
 	private now: () => number;
@@ -247,17 +197,7 @@ export class Bridge {
 				'socket',
 				state === 'stopped' && why ? `The gateway closed the bridge's connection: ${why}` : null
 			);
-			this.changed('status', 'people');
 		});
-	}
-
-	onChange(listener: (changed: Changed[]) => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
-
-	private changed(...what: Changed[]) {
-		for (const l of this.listeners) l(what);
 	}
 
 	private problem(area: string, message: string | null) {
@@ -287,8 +227,6 @@ export class Bridge {
 	// --- status, pairing and the fleet --------------------------------------------------------
 
 	status(): Status {
-		const people = this.people?.people ?? [];
-		const open = [...this.notes.values()].filter((n) => n.state === 'open');
 		return {
 			running: true,
 			version: this.deps.version ?? '0',
@@ -312,21 +250,11 @@ export class Bridge {
 			fleet: this.settings.fleet
 				? { slug: this.settings.fleet, name: this.fleetName ?? this.settings.fleet }
 				: null,
-			settings: {
-				share: this.settings.share,
-				inbound: this.settings.inbound,
-				autoHand: this.settings.autoHand
-			},
+			settings: { share: this.settings.share },
 			infinitary: this.infinitary,
 			lastSync: this.lastSync,
 			problems: [...this.problems.values()],
-			socket: this.socket,
-			counts: {
-				notifications: open.length,
-				reviews: this.reviews().length,
-				online: people.filter((p) => p.online).length,
-				members: people.length
-			}
+			socket: this.socket
 		};
 	}
 
@@ -362,7 +290,6 @@ export class Bridge {
 		const abort = new AbortController();
 		const pairing: Pairing = { gateway, key, start: started.start, abort };
 		this.pairing = pairing;
-		this.changed('status');
 		void this.pairingFns
 			.poll(gateway, key, started.start, { signal: abort.signal })
 			.then(async (outcome) => {
@@ -370,7 +297,6 @@ export class Bridge {
 				this.pairing = null;
 				if (outcome.status === 'approved') await this.keep(gateway, key, outcome.device);
 				else this.pairingError = outcome.reason;
-				this.changed('status');
 			});
 		return this.status();
 	}
@@ -398,7 +324,6 @@ export class Bridge {
 		this.paired = { ship, key };
 		this.log(`paired with ${gateway} as ${ship.name} (${ship.deviceId})`);
 		this.connectSocket();
-		this.changed('status');
 	}
 
 	/** Forgets the pairing here and asks the gateway to forget it too. */
@@ -408,12 +333,11 @@ export class Bridge {
 		this.presence?.stop();
 		this.presence = null;
 		this.socket = 'off';
-		this.resetFleet();
+		this.fleetName = null;
 		await this.deps.store.forget();
 		this.state = await this.deps.store.state();
 		if (!p) return { revoked: false, error: null };
 		const told = await this.pairingFns.unpair(p.ship.gateway, p.key, p.ship.deviceId);
-		this.changed('status', 'feed', 'people', 'notifications', 'reviews');
 		return { revoked: told.ok, error: told.ok ? null : told.error };
 	}
 
@@ -427,16 +351,10 @@ export class Bridge {
 	}
 
 	/**
-	 * The person's choices: the fleet (by slug, or an invite link to join one), and what goes
-	 * each way. Picking a team fleet this ship is not in puts it in.
+	 * The person's choices: the fleet (by slug, or an invite link to join one), and whether to
+	 * share. Picking a team fleet this ship is not in puts it in.
 	 */
-	async setup(params: {
-		fleet?: string;
-		invite?: string;
-		share?: boolean;
-		inbound?: boolean;
-		autoHand?: boolean;
-	}): Promise<Status> {
+	async setup(params: { fleet?: string; invite?: string; share?: boolean }): Promise<Status> {
 		const next = { ...this.settings };
 		if (params.invite) {
 			const got = await this.fleets('POST', '/v1/fleets/join', { invite: params.invite });
@@ -460,18 +378,9 @@ export class Bridge {
 			next.fleet = f.slug;
 			this.fleetName = f.name;
 		}
-		for (const k of ['share', 'inbound', 'autoHand'] as const)
-			if (typeof params[k] === 'boolean') next[k] = params[k]!;
-		const moved = next.fleet !== this.settings.fleet;
+		if (typeof params.share === 'boolean') next.share = params.share;
 		this.settings = next;
 		await this.deps.store.saveSettings(next);
-		if (moved) {
-			this.resetFleet();
-			this.state.notifySeq = null;
-			this.state.handing = {};
-			await this.deps.store.saveState(this.state);
-		}
-		this.changed('status', 'feed', 'people', 'notifications', 'reviews');
 		void this.tick(true);
 		return this.status();
 	}
@@ -483,18 +392,6 @@ export class Bridge {
 		await this.deps.store.saveSettings(this.settings);
 		await this.tick(true);
 		return this.status();
-	}
-
-	private resetFleet() {
-		this.events = [];
-		this.cursor = null;
-		this.topics.clear();
-		this.me = null;
-		this.myLogin = null;
-		this.snapshotAt = 0;
-		this.people = null;
-		this.notes.clear();
-		this.fleetName = null;
 	}
 
 	// --- the tick ------------------------------------------------------------------------------
@@ -517,8 +414,6 @@ export class Bridge {
 
 	private async runTick() {
 		this.lastTick = this.now();
-		this.ticks++;
-		const changed = new Set<Changed>(['status']);
 		const axi = this.axi();
 		const version = await axi.viewsVersion();
 		this.infinitary = version.ok
@@ -532,23 +427,15 @@ export class Bridge {
 
 		if (this.paired && this.settings.fleet) {
 			try {
-				if (!this.me) await this.whoAmI();
 				if (this.settings.share && version.ok) await this.outbound(axi);
 				else this.problem('share', null);
-				if (await this.readComms()) changed.add('feed').add('reviews');
-				if (this.ticks % 2 === 1 || !this.people)
-					if (await this.readPeople()) changed.add('people');
-				if (this.settings.inbound) {
-					if (await this.readNotifications()) changed.add('notifications').add('reviews');
-					if (version.ok && (await this.readReceipts(axi))) changed.add('notifications');
-				}
 				this.lastSync = this.now();
+				this.problem('tick', null);
 			} catch (e) {
 				this.problem('tick', (e as Error).message);
 			}
 			await this.deps.store.saveState(this.state);
 		}
-		this.changed(...changed);
 	}
 
 	private async outbound(axi: Axi) {
@@ -575,403 +462,6 @@ export class Bridge {
 			'share',
 			sent.error ?? (sent.refused.length ? `Refused: ${sent.refused.slice(0, 3).join('; ')}` : null)
 		);
-	}
-
-	/** Who the bridge's person is, from the fleet document: the feed's "You". */
-	private async whoAmI() {
-		const p = this.paired;
-		if (!p) return;
-		const got = await (this.deps.fleetDoc ?? fetchFleet)(p.ship.gateway, p.ship.deviceId, p.key);
-		if (got.outcome === 'ok' && got.document) {
-			this.me = got.document.me.id;
-			this.myLogin = got.document.me.login;
-		}
-	}
-
-	private async snapshot(): Promise<boolean> {
-		const got = await this.fleets('GET', this.fleetPath('/comms/snapshot'));
-		if (!got.ok) {
-			this.problem('comms', got.message);
-			return false;
-		}
-		const snap = parseCommsSnapshot(got.value);
-		if (!snap) {
-			this.problem('comms', 'The fleet’s comms could not be read.');
-			return false;
-		}
-		const raw = got.value as Record<string, unknown>;
-		if (typeof raw.me === 'string') this.me = raw.me;
-		this.fleetName = snap.fleet.name;
-		this.topics = new Map(snap.topics.map((t) => [t.id, t]));
-		const ships = (Array.isArray(raw.ships) ? raw.ships : [])
-			.map(parseCommsEvent)
-			.filter((e): e is CommsEvent => e !== null);
-		const kept = new Map<number, CommsEvent>();
-		for (const e of [...this.events, ...snap.events, ...ships]) kept.set(e.cursor, e);
-		this.events = [...kept.values()].sort((a, b) => a.cursor - b.cursor).slice(-KEEP_EVENTS);
-		this.cursor = snap.cursor;
-		const mine = snap.people.find((p) => p.id === this.me);
-		this.myLogin = mine?.login ?? this.myLogin;
-		this.snapshotAt = this.now();
-		this.topicsStale = false;
-		this.problem('comms', null);
-		return true;
-	}
-
-	private async readComms(): Promise<boolean> {
-		if (
-			this.cursor === null ||
-			(this.topicsStale && this.now() - this.snapshotAt >= SNAPSHOT_MIN_MS)
-		)
-			return this.snapshot();
-		const got = await this.fleets('GET', this.fleetPath(`/comms?after=${this.cursor}`));
-		if (!got.ok) {
-			this.problem('comms', got.message);
-			return false;
-		}
-		const page = parseCommsPage(got.value);
-		if (!page) return false;
-		if (page.snapshotRequired) return this.snapshot();
-		this.problem('comms', null);
-		if (!page.events.length) {
-			this.cursor = page.cursor;
-			return false;
-		}
-		for (const e of page.events) {
-			if (e.kind.startsWith('topic.') || e.kind.startsWith('review.')) this.topicsStale = true;
-			const t = this.topics.get(e.topic);
-			if (t && e.kind === 'topic.state' && isObj(e.body) && typeof e.body.state === 'string')
-				t.state = e.body.state;
-		}
-		const kept = new Map(this.events.map((e) => [e.cursor, e]));
-		for (const e of page.events) kept.set(e.cursor, e);
-		this.events = [...kept.values()].sort((a, b) => a.cursor - b.cursor).slice(-KEEP_EVENTS);
-		this.cursor = page.cursor;
-		return true;
-	}
-
-	private async readPeople(): Promise<boolean> {
-		const got = await this.fleets('GET', this.fleetPath('/people'));
-		if (!got.ok) {
-			this.problem('people', got.message);
-			return false;
-		}
-		const people = parseFleetPeople(got.value);
-		if (!people) return false;
-		this.problem('people', null);
-		const before = JSON.stringify(this.people);
-		this.people = people;
-		return JSON.stringify(people) !== before;
-	}
-
-	private async readNotifications(): Promise<boolean> {
-		const seq = this.state.notifySeq;
-		const got = await this.fleets(
-			'GET',
-			this.fleetPath(
-				`/notifications${seq === null || this.notes.size === 0 ? '' : `?after=${seq}`}`
-			)
-		);
-		if (!got.ok) {
-			this.problem('notifications', got.message);
-			return false;
-		}
-		this.problem('notifications', null);
-		const v = isObj(got.value) ? got.value : {};
-		const list = Array.isArray(v.notifications) ? v.notifications : [];
-		let changed = false;
-		const fresh: Note[] = [];
-		for (const raw of list) {
-			const n = noteOf(raw);
-			if (!n) continue;
-			const was = this.notes.get(n.id);
-			if (!was && n.state === 'open') fresh.push(n);
-			if (this.state.handing[n.id]) n.handing = true;
-			this.notes.set(n.id, n);
-			changed = true;
-		}
-		if (typeof v.seq === 'number') this.state.notifySeq = v.seq;
-		const all = [...this.notes.values()].sort((a, b) => b.at - a.at);
-		for (const n of all.slice(300)) this.notes.delete(n.id);
-		if (this.settings.autoHand && seq !== null)
-			for (const n of fresh) if (n.kind !== 'fyi' && n.kind !== 'note') await this.handNote(n);
-		return changed;
-	}
-
-	/** Marks handed on the gateway each note Infinitary says its first mate handled. */
-	private async readReceipts(axi: Axi): Promise<boolean> {
-		const waiting = Object.entries(this.state.handing);
-		if (!waiting.length) return false;
-		const got = await axi.receipts(this.state.receiptsAfter ?? 0);
-		if (!got.ok) return false;
-		const handled = new Set(
-			got.value.receipts.filter((r) => r.state === 'handled').map((r) => r.event)
-		);
-		this.state.receiptsAfter = got.value.cursor;
-		let changed = false;
-		for (const [id, h] of waiting) {
-			if (!handled.has(h.event)) continue;
-			const set = await this.fleets(
-				'POST',
-				this.fleetPath(`/notifications/${encodeURIComponent(id)}/state`),
-				{
-					state: 'handed_to_firstmate'
-				}
-			);
-			if (set.ok || set.status === 404 || set.status === 409) {
-				delete this.state.handing[id];
-				const n = this.notes.get(id);
-				if (n) {
-					n.state = set.ok ? 'handed_to_firstmate' : n.state;
-					n.handing = false;
-				}
-				changed = true;
-			}
-		}
-		return changed;
-	}
-
-	// --- what the panel reads ------------------------------------------------------------------
-
-	private names(): Map<string, string> {
-		return new Map((this.people?.people ?? []).map((p) => [p.id, p.name]));
-	}
-
-	feed(params: { limit?: number } = {}): { fleet: string | null; items: FeedItem[] } {
-		const limit = Math.min(Math.max(Number(params.limit) || 100, 1), KEEP_EVENTS);
-		const items = this.events
-			.map((e) => feedItemOf(e, this.me, this.topics, this.myLogin))
-			.filter((x): x is FeedItem => x !== null)
-			.map((f) => ({ ...f, sent: this.sent.has(`event:${f.cursor}`) }));
-		return { fleet: this.settings.fleet, items: items.slice(-limit) };
-	}
-
-	peopleView() {
-		const myShip = this.paired?.ship.deviceId ?? null;
-		return {
-			fleet: this.settings.fleet,
-			me: this.me,
-			people: (this.people?.people ?? []).map((p) => ({
-				...p,
-				you: p.id === this.me,
-				current: (p.current ?? []).map((t) => ({
-					...t,
-					infinitary: !!t.ship && (t.ship.id === myShip || /infinitary/i.test(t.ship.name))
-				}))
-			}))
-		};
-	}
-
-	notifications(): { open: Note[]; done: Note[] } {
-		const all = [...this.notes.values()].sort((a, b) => b.at - a.at);
-		return {
-			open: all.filter((n) => n.state === 'open'),
-			done: all.filter((n) => n.state !== 'open').slice(0, 30)
-		};
-	}
-
-	reviews(): (Review & { sent: boolean })[] {
-		return reviewsWaiting(
-			[...this.topics.values()],
-			[...this.notes.values()],
-			this.me,
-			this.names()
-		).map((r) => ({ ...r, sent: r.handed || this.sent.has(`review:${r.pr.url}`) }));
-	}
-
-	// --- the person's changes ------------------------------------------------------------------
-
-	private requireFleet() {
-		if (!this.paired || !this.settings.fleet)
-			throw new Error('The bridge is not connected to a fleet yet.');
-	}
-
-	/**
-	 * A message from the person: to the whole fleet (its crew room, or a question topic), to
-	 * some of its people (a notification each), or a reply to a notification (in its topic,
-	 * else a note back to whoever sent it).
-	 */
-	async tell(params: {
-		text?: string;
-		to?: string[] | 'fleet';
-		kind?: 'note' | 'question';
-		re?: string;
-		clientId?: string;
-	}): Promise<{ sent: string }> {
-		this.requireFleet();
-		const text = (params.text ?? '').trim();
-		if (!text) throw new Error('Write something to send.');
-		if (text.length > 4000) throw new Error('That is more than 4,000 characters.');
-		const clientId = requestId(params.clientId ?? `inf-${this.now().toString(36)}`).replace(
-			/[^A-Za-z0-9_-]/g,
-			'_'
-		);
-		const me = this.names().get(this.me ?? '') ?? 'Someone';
-		let got: FleetsAnswer;
-		let sent: string;
-		if (params.re) {
-			const n = this.notes.get(params.re);
-			if (!n) throw new Error('That notification is not one of yours any more.');
-			if (n.topic) {
-				got = await this.fleets('POST', this.fleetPath('/comms'), {
-					text,
-					topic: n.topic,
-					clientId
-				});
-				sent = 'reply';
-			} else {
-				const login = this.loginOf(n.from);
-				if (!login) throw new Error(`There is nobody to reply to on “${n.title}”.`);
-				got = await this.fleets('POST', this.fleetPath('/notifications'), {
-					clientId,
-					kind: 'note',
-					to: { people: [login] },
-					title: `${me} replied`.slice(0, 120),
-					body: text.slice(0, 1000),
-					re: n.id,
-					source: { via: 'manual' }
-				});
-				sent = 'reply';
-			}
-		} else if (Array.isArray(params.to) && params.to.length) {
-			got = await this.fleets('POST', this.fleetPath('/notifications'), {
-				clientId,
-				kind: params.kind === 'question' ? 'question' : 'note',
-				to: { people: params.to.slice(0, 20) },
-				title: (params.kind === 'question'
-					? `${me} asks you a question`
-					: `A note from ${me}`
-				).slice(0, 120),
-				body: text.slice(0, 1000),
-				source: { via: 'manual' }
-			});
-			sent = 'notification';
-		} else if (params.kind === 'question') {
-			got = await this.fleets('POST', this.fleetPath('/comms/questions'), {
-				title: text.replace(/\s+/g, ' ').slice(0, 200),
-				...(text.length > 200 ? { text } : {}),
-				clientId
-			});
-			sent = 'question';
-		} else {
-			got = await this.fleets('POST', this.fleetPath('/comms'), { text, clientId });
-			sent = 'post';
-		}
-		if (!got.ok) throw new Error(got.message);
-		void this.tick(true);
-		return { sent };
-	}
-
-	private loginOf(name: string | null): string | null {
-		if (!name) return null;
-		return this.people?.people.find((p) => p.name === name)?.login ?? null;
-	}
-
-	/** The person's own copy of a notification: dismissed, or open again (Undo). */
-	async notificationState(params: { id?: string; state?: string }): Promise<Note | null> {
-		this.requireFleet();
-		if (!params.id) throw new Error('Name the notification.');
-		if (params.state !== 'open' && params.state !== 'dismissed')
-			throw new Error('A notification is dismissed, or open again.');
-		const got = await this.fleets(
-			'POST',
-			this.fleetPath(`/notifications/${encodeURIComponent(params.id)}/state`),
-			{ state: params.state }
-		);
-		if (!got.ok) throw new Error(got.message);
-		const n = isObj(got.value) ? noteOf(got.value.notification) : null;
-		if (n) this.notes.set(n.id, n);
-		this.changed('notifications', 'reviews', 'status');
-		return n;
-	}
-
-	private async handNote(n: Note) {
-		const fleet = this.settings.fleet ?? '';
-		const got = await this.axi().note(
-			noteWords(fleet, n),
-			requestId('wh-notify', n.id),
-			requestId(`fleet:${fleet}`)
-		);
-		if (got.ok) {
-			this.state.handing[n.id] = {
-				event: got.value.event,
-				requestId: requestId('wh-notify', n.id),
-				at: this.now()
-			};
-			n.handing = true;
-		}
-		return got;
-	}
-
-	/**
-	 * Notes in Infinitary's Inbox, one per thing the person sends their first mate: a
-	 * notification (marked handed once Infinitary says it was), a feed line, or a review.
-	 * The same thing sent twice is recorded once.
-	 */
-	async sendToFirstMate(params: {
-		items?: { notification?: string; event?: number; review?: string }[];
-	}): Promise<{
-		results: {
-			item: unknown;
-			ok: boolean;
-			recorded?: boolean;
-			listening?: number;
-			message?: string;
-		}[];
-	}> {
-		this.requireFleet();
-		const fleet = this.settings.fleet ?? '';
-		const items = (params.items ?? []).slice(0, 50);
-		if (!items.length) throw new Error('Name what to send.');
-		const results = [];
-		const axi = this.axi();
-		for (const item of items) {
-			let got;
-			if (item.notification) {
-				const n = this.notes.get(item.notification);
-				if (!n) {
-					results.push({ item, ok: false, message: 'That notification is not here any more.' });
-					continue;
-				}
-				got = await this.handNote(n);
-			} else if (typeof item.event === 'number') {
-				const e = this.events.find((x) => x.cursor === item.event);
-				const f = e ? feedItemOf(e, this.me, this.topics, this.myLogin) : null;
-				if (!f) {
-					results.push({ item, ok: false, message: 'That line is not in the feed any more.' });
-					continue;
-				}
-				got = await axi.note(
-					lineWords(fleet, f),
-					requestId('wh-fleet', fleet, f.cursor),
-					requestId(`fleet:${fleet}`)
-				);
-				if (got.ok) this.sent.add(`event:${f.cursor}`);
-			} else if (item.review) {
-				const r = this.reviews().find((x) => x.topic === item.review || x.pr.url === item.review);
-				if (!r) {
-					results.push({ item, ok: false, message: 'That review is not waiting any more.' });
-					continue;
-				}
-				got = await axi.note(
-					reviewWords(fleet, r),
-					requestId('wh-review', r.pr.repo, r.pr.number),
-					requestId(`fleet:${fleet}`)
-				);
-				if (got.ok) this.sent.add(`review:${r.pr.url}`);
-			} else {
-				results.push({ item, ok: false, message: 'Name a notification, a feed line or a review.' });
-				continue;
-			}
-			results.push(
-				got.ok
-					? { item, ok: true, recorded: got.value.recorded, listening: got.value.listening }
-					: { item, ok: false, message: got.message }
-			);
-		}
-		await this.deps.store.saveState(this.state);
-		this.changed('notifications', 'feed');
-		return { results };
 	}
 }
 
