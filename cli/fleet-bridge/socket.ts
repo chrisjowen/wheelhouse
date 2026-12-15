@@ -5,22 +5,16 @@ import net from 'node:net';
  * The running bridge's local door: newline-delimited JSON over a Unix socket in the bridge's
  * own 0700 directory, the socket itself 0600, so only this account's programs reach it, as
  * only they reach Infinitary's own door. A request is `{ id, method, params }` and is
- * answered `{ id, result }` or `{ id, error }`; `subscribe` asks for `{ changed: [...] }`
- * lines whenever what the bridge shows changes.
+ * answered `{ id, result }` or `{ id, error }`. The command line is its only client.
  */
 
 export type Handler = (method: string, params: unknown) => Promise<unknown>;
 
 /** Serves `handler` at `file`, replacing a stale socket; resolves once it listens. */
-export async function serveSocket(
-	file: string,
-	handler: Handler,
-	subscribers: Set<(changed: string[]) => void>
-): Promise<net.Server> {
+export async function serveSocket(file: string, handler: Handler): Promise<net.Server> {
 	await rm(file, { force: true });
 	const server = net.createServer((sock) => {
 		let buf = '';
-		let listener: ((changed: string[]) => void) | null = null;
 		const send = (m: unknown) => {
 			if (!sock.destroyed) sock.write(JSON.stringify(m) + '\n');
 		};
@@ -38,25 +32,13 @@ export async function serveSocket(
 					continue;
 				}
 				if (typeof m.method !== 'string') continue;
-				if (m.method === 'subscribe') {
-					if (!listener) {
-						listener = (changed) => send({ changed });
-						subscribers.add(listener);
-					}
-					send({ id: m.id, result: { subscribed: true } });
-					continue;
-				}
 				handler(m.method, m.params).then(
 					(result) => send({ id: m.id, result }),
 					(e: Error) => send({ id: m.id, error: e.message || String(e) })
 				);
 			}
 		});
-		const done = () => {
-			if (listener) subscribers.delete(listener);
-		};
-		sock.on('close', done);
-		sock.on('error', done);
+		sock.on('error', () => {});
 	});
 	await new Promise<void>((resolve, reject) => {
 		server.once('error', reject);
@@ -74,9 +56,6 @@ export class BridgeClient {
 		number,
 		{ resolve: (v: unknown) => void; reject: (e: Error) => void }
 	>();
-	private onChange: ((changed: string[]) => void) | null = null;
-	/** Called when a connection that was open closes: the bridge stopped or restarted. */
-	onLost: (() => void) | null = null;
 
 	constructor(private file: string) {}
 
@@ -95,14 +74,10 @@ export class BridgeClient {
 				while ((nl = buf.indexOf('\n')) >= 0) {
 					const line = buf.slice(0, nl);
 					buf = buf.slice(nl + 1);
-					let m: { id?: number; result?: unknown; error?: string; changed?: string[] };
+					let m: { id?: number; result?: unknown; error?: string };
 					try {
 						m = JSON.parse(line);
 					} catch {
-						continue;
-					}
-					if (Array.isArray(m.changed)) {
-						this.onChange?.(m.changed);
 						continue;
 					}
 					const w = m.id === undefined ? undefined : this.waiting.get(m.id);
@@ -113,10 +88,7 @@ export class BridgeClient {
 				}
 			});
 			const lost = (e?: Error) => {
-				if (this.sock === sock) {
-					this.sock = null;
-					this.onLost?.();
-				}
+				if (this.sock === sock) this.sock = null;
 				for (const w of this.waiting.values()) w.reject(e ?? new Error('The bridge closed.'));
 				this.waiting.clear();
 				reject(e ?? new Error('The bridge closed.'));
@@ -147,12 +119,6 @@ export class BridgeClient {
 			});
 			sock.write(JSON.stringify({ id, method, params: params ?? {} }) + '\n');
 		});
-	}
-
-	/** Hears what changed, on this connection; call again after a loss. */
-	async subscribe(onChange: (changed: string[]) => void): Promise<void> {
-		this.onChange = onChange;
-		await this.request('subscribe');
 	}
 
 	close() {

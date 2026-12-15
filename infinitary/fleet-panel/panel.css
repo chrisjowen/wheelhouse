@@ -571,6 +571,45 @@
 	overflow-wrap: anywhere;
 	user-select: all;
 }
+.fp-copyable {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-1);
+	user-select: auto;
+}
+.fp-copyable > span {
+	flex: 1;
+	min-width: 0;
+	user-select: all;
+}
+.fp-copyable button {
+	border: 1px solid var(--line-1);
+	background: none;
+	border-radius: var(--radius-pill);
+	padding: 0 8px;
+	font: inherit;
+	color: var(--fg-2);
+	cursor: pointer;
+}
+.fp-howto {
+	margin: 0;
+	padding-left: var(--space-4);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	line-height: var(--leading-body);
+}
+.fp-opt.info {
+	cursor: default;
+}
+.fp-opt.info .fp-cmd {
+	display: block;
+	margin-top: var(--space-1);
+}
+.fp-opt.info .fp-acts {
+	margin-top: var(--space-1);
+}
 .fp-opts {
 	display: flex;
 	flex-direction: column;

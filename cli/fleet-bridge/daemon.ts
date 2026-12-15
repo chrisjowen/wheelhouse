@@ -1,14 +1,13 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:net';
-import { Bridge, type Changed } from './bridge';
+import { Bridge } from './bridge';
 import { BridgeClient, serveSocket } from './socket';
 import { BridgeStore, pidPath, socketPath } from './store';
 
 /**
  * The running bridge: one per bridge directory, started by the person (`wheelhouse
  * fleet-bridge start`, or `run` in the foreground), never by Infinitary, whose command refuses
- * programs it started. It ticks, and answers its door (socket.ts) for the MCP face and the
- * command line.
+ * programs it started. It ticks, and answers its door (socket.ts) for the command line.
  */
 
 type P = Record<string, unknown>;
@@ -18,19 +17,8 @@ export function handlerFor(bridge: Bridge) {
 	return async (method: string, params: unknown): Promise<unknown> => {
 		const p = (typeof params === 'object' && params !== null ? params : {}) as P;
 		switch (method) {
-			case 'status': {
-				// The panel reads everything it draws in one request, so it asks the person once.
-				const include = Array.isArray(p.include) ? (p.include as string[]) : [];
-				return {
-					...bridge.status(),
-					...(include.includes('feed')
-						? { feed: bridge.feed({ limit: Number(p.limit) || 150 }) }
-						: {}),
-					...(include.includes('people') ? { people: bridge.peopleView() } : {}),
-					...(include.includes('notifications') ? { notifications: bridge.notifications() } : {}),
-					...(include.includes('reviews') ? { reviews: bridge.reviews() } : {})
-				};
-			}
+			case 'status':
+				return bridge.status();
 			case 'connect':
 				return bridge.connect(p as { gateway?: string; key?: string });
 			case 'cancelPairing':
@@ -45,20 +33,6 @@ export function handlerFor(bridge: Bridge) {
 				return bridge.sync();
 			case 'disconnect':
 				return bridge.disconnect();
-			case 'feed':
-				return bridge.feed(p as { limit?: number });
-			case 'people':
-				return bridge.peopleView();
-			case 'notifications':
-				return bridge.notifications();
-			case 'reviews':
-				return { reviews: bridge.reviews() };
-			case 'tell':
-				return bridge.tell(p as Parameters<Bridge['tell']>[0]);
-			case 'notificationState':
-				return bridge.notificationState(p as { id?: string; state?: string });
-			case 'sendToFirstMate':
-				return bridge.sendToFirstMate(p as Parameters<Bridge['sendToFirstMate']>[0]);
 			default:
 				throw new Error(`The bridge has no request called ${method}.`);
 		}
@@ -89,11 +63,7 @@ export async function runDaemon(opts: {
 	const store = new BridgeStore(opts.dir);
 	const bridge = new Bridge({ store, version: opts.version, log: opts.log });
 	await bridge.load();
-	const subscribers = new Set<(changed: string[]) => void>();
-	bridge.onChange((changed: Changed[]) => {
-		for (const s of subscribers) s(changed);
-	});
-	const server = await serveSocket(socketPath(opts.dir), handlerFor(bridge), subscribers);
+	const server = await serveSocket(socketPath(opts.dir), handlerFor(bridge));
 	await writeFile(pidPath(opts.dir), String(process.pid) + '\n', { mode: 0o600 });
 	bridge.start();
 	opts.log(`fleet bridge ${opts.version} running, door ${socketPath(opts.dir)}`);

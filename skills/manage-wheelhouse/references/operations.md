@@ -27,10 +27,11 @@ Commands:
                           (off until you start it in Fleet → Remote control, or `remote run`).
   gateway [options]       Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and
                           fleets, as Fleetyard runs them), with no account anywhere.
-  fleet-bridge [options]  The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship
-                          of its own, shares what Infinitary’s first mate does, and brings the
-                          fleet’s feed, people, notifications and reviews to the Infinitary Fleet
-                          panel (docs/infinitary.md).
+  fleet-bridge [options]  The Fleet bridge, optional: shares what Infinitary’s first mate does with
+                          a Wheelhouse fleet as it happens, without the first mate reporting it.
+                          Pairs as a ship of its own (docs/infinitary.md).
+  fleet-panel [options]   Where the Infinitary Fleet panel’s folder is, to add it in Infinitary;
+                          --copy puts a copy somewhere (docs/infinitary.md).
   skills [options]        The agent skills Wheelhouse installs for Firstmate and its crew: what is
                           installed, what changed, and settling local edits.
   knowledge [options]     This ship’s access to its teams’ knowledge (Docket) through its fleet:
@@ -536,9 +537,8 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge [options] [command]
 
-The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship of its own, shares what
-Infinitary’s first mate does, and brings the fleet’s feed, people, notifications and reviews to the
-Infinitary Fleet panel (docs/infinitary.md).
+The Fleet bridge, optional: shares what Infinitary’s first mate does with a Wheelhouse fleet as it
+happens, without the first mate reporting it. Pairs as a ship of its own (docs/infinitary.md).
 
 Options:
   --dir <dir>            the bridge's directory (default: $WHEELHOUSE_FLEET_BRIDGE_DIR, else
@@ -555,15 +555,11 @@ Commands:
   pair [options]         Pair the bridge with a gateway as a ship of its own: Fleetyard by default,
                          or --gateway <address>, or at once with a one-time --key whpk_…
   fleets                 The fleets you are in, and whether the bridge is in each.
-  use [options] [fleet]  Pick the fleet, and what goes each way.
+  use [options] [fleet]  Pick the fleet, and whether to share.
   infinitary [options]   Where Infinitary’s command is, when the bridge does not find it, and its
                          data folder for a copy that is not the release’s own.
-  sync                   Read the fleet again now.
+  sync                   Share what is new in Infinitary now.
   unpair                 Forget the pairing here, and ask the gateway to forget the bridge too.
-  mcp                    The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet
-                         bridge" connection.
-  panel [options]        Where the Infinitary Fleet panel’s folder is, to add it in Infinitary;
-                         --copy puts a copy somewhere.
   help [command]         display help for command
 ```
 
@@ -641,7 +637,7 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge use [options] [fleet]
 
-Pick the fleet, and what goes each way.
+Pick the fleet, and whether to share.
 
 Arguments:
   fleet            the fleet, by its slug
@@ -649,11 +645,7 @@ Arguments:
 Options:
   --invite <link>  join a fleet with an invite link
   --share          share what Infinitary’s first mate does, as ship events (the default)
-  --no-share       share nothing
-  --inbound        bring fleet notifications to Infinitary (the default)
-  --no-inbound     bring none
-  --auto-hand      hand each new notification that asks something to the first mate
-  --no-auto-hand   hand one only when you click (the default)
+  --no-share       share nothing for now
   -h, --help       display help for command
 ```
 
@@ -676,7 +668,7 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge sync [options]
 
-Read the fleet again now.
+Share what is new in Infinitary now.
 
 Options:
   -h, --help  display help for command
@@ -693,23 +685,13 @@ Options:
   -h, --help  display help for command
 ```
 
-### wheelhouse fleet-bridge mcp
+### wheelhouse fleet-panel
 
 ```text
-Usage: wheelhouse fleet-bridge mcp [options]
+Usage: wheelhouse fleet-panel [options]
 
-The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet bridge" connection.
-
-Options:
-  -h, --help  display help for command
-```
-
-### wheelhouse fleet-bridge panel
-
-```text
-Usage: wheelhouse fleet-bridge panel [options]
-
-Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere.
+Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere
+(docs/infinitary.md).
 
 Options:
   --copy <dir>  copy the panel folder here

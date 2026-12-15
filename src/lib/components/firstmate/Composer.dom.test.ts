@@ -731,6 +731,76 @@ describe('the / menu', () => {
 	});
 });
 
+describe('@ mentioning the fleet', () => {
+	let told: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
+	function type(text: string) {
+		const node = document.createTextNode(text);
+		editor().append(node);
+		const range = document.createRange();
+		range.setStart(node, text.length);
+		range.collapse(true);
+		window.getSelection()!.removeAllRanges();
+		window.getSelection()!.addRange(range);
+		editor().dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+	}
+	const options = () => [...document.querySelectorAll('[role="listbox"] [role="option"]')];
+
+	beforeEach(() => {
+		unmount(app);
+		document.body.innerHTML = '';
+		told = vi.fn<() => Promise<boolean>>(async () => true);
+		app = mount(Composer, {
+			target: document.body,
+			props: {
+				via: 'session',
+				reason: null,
+				working: false,
+				token: 't',
+				commands: [],
+				ontellfleet: told,
+				fleetPeople: [{ login: 'maya', name: 'Maya Chen' }],
+				fleetKind: 'review'
+			}
+		});
+		flushSync();
+	});
+
+	it('offers the fleet and its people, and sends a mentioning message to them as the kind picked', async () => {
+		type('@');
+		expect(options().map((o) => o.textContent?.trim().split(/\s+/)[0])).toEqual([
+			'@fleet',
+			'@maya'
+		]);
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(editor().querySelector('[data-mention]')?.textContent).toBe('@fleet');
+		const as = document.querySelector<HTMLSelectElement>('[data-fleet-kind]')!;
+		expect(as.value).toBe('review');
+		as.value = 'question';
+		as.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+		type('is staging up?');
+		click(send());
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told).toHaveBeenCalledWith({
+			to: { fleet: true },
+			kind: 'question',
+			words: 'is staging up?'
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(editor().textContent).toBe(''));
+		expect(document.querySelector('[data-fleet-mention]')).toBeNull();
+	});
+
+	it('leaves a message without a mention for Firstmate', async () => {
+		type('hello');
+		click(send());
+		await vi.waitFor(() => expect(sent()).toContain('hello'));
+		expect(told).not.toHaveBeenCalled();
+	});
+});
+
 describe('holding Space over the chat', () => {
 	beforeEach(() => {
 		unmount(app);
