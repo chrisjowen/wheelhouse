@@ -16,7 +16,6 @@
 	import TaskPanelTabs from '$lib/components/firstmate/TaskPanelTabs.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
 	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
-	import TellFleet from '$lib/components/firstmate/TellFleet.svelte';
 	import ResizableRail from '$lib/components/wh/ResizableRail.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import { composerBus } from '$lib/components/firstmate/bus.svelte';
@@ -295,9 +294,6 @@
 		if (decision) untrack(() => showCall({ id: decision }));
 	});
 
-	/** Tell the fleet, from the focused task. */
-	let tellFleet = $state(false);
-
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
@@ -422,7 +418,9 @@
 			{split}
 			onTab={pickTab}
 			onBack={() => focusOn(null)}
-			onTellFleet={live.notifications?.on ? () => (tellFleet = true) : undefined}
+			onTellFleet={live.notifications?.on
+				? () => (composerBus.mention = { fleet: true })
+				: undefined}
 		/>
 	{/if}
 {/snippet}
@@ -564,8 +562,6 @@
 		</ResizableRail>
 	{/if}
 </main>
-
-<TellFleet bind:open={tellFleet} task={focusTask} token={data.sessionToken} />
 
 {#if railOpen && !wide}
 	<button

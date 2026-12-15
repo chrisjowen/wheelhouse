@@ -60,7 +60,7 @@
 		split?: boolean;
 		onTab: (tab: string) => void;
 		onBack: () => void;
-		/** Tell the fleet about it (while Fleet's notifications are on). */
+		/** Tell the fleet about it (while Fleet's notifications are on): starts a message with @fleet. */
 		onTellFleet?: () => void;
 	} = $props();
 
@@ -174,7 +174,7 @@
 			<button
 				type="button"
 				class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-11"
-				title="Tell the fleet about this task: a review, a question, a blocker or a note"
+				title="Tell the fleet about this task: starts a message to @fleet, and you pick a review request, a question, a blocker or a note"
 				onclick={onTellFleet}
 				data-tell-fleet-open
 				><Megaphone class="size-4" aria-hidden="true" /><span class="sr-only @4xl:not-sr-only"

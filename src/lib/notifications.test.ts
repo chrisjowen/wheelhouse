@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	aboutTask,
 	byTask,
 	decide,
 	fleetAlerts,
+	fleetMessage,
 	fleetSummary,
 	handNote,
 	markYours,
+	mentionsTo,
 	parseNotification,
 	parseNotifyCommand,
 	ruleNotification,
@@ -168,6 +171,56 @@ describe('/notify', () => {
 		expect(parseNotifyCommand('hello')).toBeNull();
 		expect(parseNotifyCommand('/notify fleet')).toMatchObject({ ok: false });
 		expect(parseNotifyCommand('/notify team:!! hi')).toMatchObject({ ok: false });
+	});
+});
+
+describe('@ mentions in the chat', () => {
+	it('sends to the fleet if any mention names it, else the people, and a team only alone', () => {
+		expect(mentionsTo([{ people: ['maya'] }, { fleet: true }])).toEqual({ fleet: true });
+		expect(mentionsTo([{ people: ['maya'] }, { people: ['jonas', 'maya'] }])).toEqual({
+			people: ['maya', 'jonas']
+		});
+		expect(mentionsTo([{ team: 'platform' }])).toEqual({ team: 'platform' });
+		expect(mentionsTo([{ team: 'platform' }, { people: ['maya'] }])).toBeNull();
+		expect(mentionsTo([])).toBeNull();
+	});
+
+	it('titles a kind by the task, and a note (or no task) by its words', () => {
+		expect(fleetMessage('review', 'have a look', 'Login page')).toEqual({
+			title: 'Review: Login page',
+			body: 'have a look'
+		});
+		expect(fleetMessage('note', 'Shipping today\nafter lunch', 'Login page')).toEqual({
+			title: 'Shipping today',
+			body: 'after lunch'
+		});
+		expect(fleetMessage('question', 'Anyone on v1?', null)).toEqual({
+			title: 'Anyone on v1?',
+			body: ''
+		});
+		expect(fleetMessage('note', '  ', 'Login page')).toBeNull();
+	});
+
+	it('attaches the task, and its PR when on GitHub', () => {
+		expect(
+			aboutTask({
+				id: 'login',
+				shortTitle: 'Login page',
+				projectId: 'web',
+				pr: { url: 'https://github.com/acme/web/pull/42' }
+			})
+		).toEqual({
+			task: { id: 'login', title: 'Login page', project: 'web' },
+			pr: {
+				url: 'https://github.com/acme/web/pull/42',
+				repo: 'acme/web',
+				number: 42,
+				title: 'Login page'
+			}
+		});
+		expect(aboutTask({ id: 'x', shortTitle: 'X', projectId: 'unassigned', pr: null })).toEqual({
+			task: { id: 'x', title: 'X' }
+		});
 	});
 });
 
