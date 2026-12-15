@@ -30,7 +30,7 @@
 	 * time, a line between lanes for each handoff, result and message, and the
 	 * skills each step used. A lane opens a card with that agent's role, its
 	 * activity (tool calls, commands, edits, tokens) and its events in plain
-	 * words. Narrower than about 470px, the lanes become a nested list. `focus`
+	 * words. Narrower than about 400px, the lanes become a nested list. `focus`
 	 * (the Crew strand) opens it with the messages between the crew listed.
 	 */
 	let {
@@ -58,8 +58,8 @@
 	const f = $derived(report.fold);
 	const shown = $derived(open || focus);
 	let width = $state(0);
-	/** Below this, lanes have no room: a nested list instead. */
-	const NARROW = 440;
+	/** Below this (the card, about 470px of task panel), lanes have no room: a nested list instead. */
+	const NARROW = 400;
 	const narrow = $derived(width > 0 && width < NARROW);
 	let picked = $state<string | null>(null);
 	const selected = $derived(f.agents.find((a) => a.id === picked) ?? null);
@@ -99,8 +99,12 @@
 		...a.steps.flatMap((s) => s.skills)
 	];
 	const chips = $derived(f.agents.some((a) => skillsOf(a).length));
-	/** Lane height: room for a row of skill chips under the bars when any were used. */
-	const H = $derived(chips ? 46 : 34);
+	/**
+	 * Lane height: room for the label's two lines (its name, then its role or
+	 * type: 5 + 16 + 1 + 14 + 4px, `.llbl`), and for a row of skill chips under
+	 * the bars when any were used.
+	 */
+	const H = $derived(chips ? 46 : 40);
 	const row = $derived(new Map(f.agents.map((a, i) => [a.id, i])));
 	const nameOf = (id: string) =>
 		id === '*' ? 'everyone' : (f.agents.find((a) => a.id === id)?.name ?? id);
@@ -669,6 +673,7 @@
 		min-width: 0;
 		flex-direction: column;
 		gap: 1px;
+		overflow: hidden;
 		padding: 5px 8px 4px 12px;
 		border-right: 1px solid var(--hair);
 	}
@@ -681,6 +686,7 @@
 		white-space: nowrap;
 		font-size: 0.78125rem;
 		font-weight: 500;
+		line-height: 1rem;
 	}
 	.llbl .nm {
 		overflow: hidden;
@@ -698,6 +704,7 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 		font-size: 0.65625rem;
+		line-height: 0.875rem;
 		color: var(--muted-foreground);
 	}
 	.role {
@@ -1111,6 +1118,9 @@
 		gap: 6px;
 		text-align: left;
 		font-weight: 500;
+	}
+	.ah .prog {
+		margin-left: 0;
 	}
 	.ah .st {
 		flex-shrink: 0;
