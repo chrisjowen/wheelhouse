@@ -36,7 +36,7 @@ Every command, flag and HTTP route, with who may call it, is in the generated [o
 
 ## The captain's own calls
 
-The agent token refuses these, and so should you: approving passage consent or command checks, Cloud, gateway pairing and remote access, setup, secret values, answering inbox cards, and messages sent as the captain. Tell the captain what is waiting and give the page link the command printed. `wheelhouse inbox` lists what waits on the captain (read-only). `wheelhouse remote status` is read-only; everything else under `remote` exposes Wheelhouse beyond this computer and is the captain's.
+The agent token refuses these, and so should you: approving passage consent or command checks, Cloud, gateway pairing and remote access, setup, secret values, answering inbox cards, and messages sent as the captain. Tell the captain what is waiting and give the page link the command printed. `wheelhouse inbox` lists what waits on the captain (read-only). `wheelhouse remote status` is read-only; everything else under `remote` exposes Wheelhouse beyond this computer and is the captain's. So is sharing a live preview with the fleet (Review ▾ → Request feedback from fleet, confirmed with the captain's passkey on Fleetyard), extending or stopping it, and passing a fleet member's verdict on to you: never start, extend or stop one, and never call its routes.
 
 ## Notes Wheelhouse relays
 

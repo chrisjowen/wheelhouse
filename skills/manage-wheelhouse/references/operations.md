@@ -1429,6 +1429,13 @@ Options:
 | `/api/fleet/notifications/sample` | GET | read |
 | `/api/fleet/notifications/sample` | POST | page only |
 | `/api/fleet/notifications/state` | POST | page only |
+| `/api/fleet/preview-reviews` | GET | read |
+| `/api/fleet/preview-reviews` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]/panel` | GET | read |
+| `/api/fleet/preview-reviews/[id]/pass` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]/submit` | POST | page only |
+| `/api/fleet/preview-reviews/who` | GET | read |
 | `/api/fleet/share` | GET | read |
 | `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |

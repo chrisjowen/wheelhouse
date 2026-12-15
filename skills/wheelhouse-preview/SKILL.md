@@ -50,3 +50,5 @@ Read this before showing the captain anything to review, and before writing a br
 ## Feedback from the fleet
 
 On any live preview, the captain can use Review ▾ → **Request feedback from fleet** to ask fleet members to review it in Wheelhouse's own live review, relayed through the fleet's gateway (Fleet plugin on and this Mac paired). Their verdict comes back as a card in the Fleet thread, and the captain passes it to you. Starting it is the captain's call.
+
+What the captain passes on is the live review's own feedback note, in the reviewer's name: it starts `Preview feedback for <task> (<title>), from <name> on <fleet>, in a live review relayed through the fleet (<url>):`, and its screenshots and session file are on this computer. Pass it to that task's worker, the same task, as you would the captain's own pack. A fleet member's approval (`Preview approved for <task> … by <name> on <fleet>`) is their verdict for the captain, not the captain's go for the pull request: pass any notes on and wait for the captain.
