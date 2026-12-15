@@ -36,9 +36,9 @@
 	} from '@lucide/svelte';
 	import {
 		FLEET,
-		KIND_WORDS,
 		senderOf,
 		senderTopic,
+		wordsOf,
 		type FleetNotification,
 		type SenderRow
 	} from '$lib/notifications';
@@ -281,7 +281,7 @@
 				type="button"
 				class="rail-fleet"
 				data-rail-fleet={n.id}
-				title="{who.name}, {KIND_WORDS[n.kind].chip}: {n.title}"
+				title="{who.name}, {wordsOf(n).chip}: {n.title}"
 				onclick={() => onFocus(t.id)}
 			>
 				<span class="rail-avatar" aria-hidden="true"
@@ -291,7 +291,7 @@
 						)}{/if}</span
 				><span class="min-w-0 truncate"
 					><span class="font-semibold text-foreground">{who.name}</span>
-					<span class={TONE[KIND_WORDS[n.kind].tone]}>{KIND_WORDS[n.kind].chip}</span></span
+					<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
 				>
 			</button>
 		{/each}
@@ -461,8 +461,7 @@
 								>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
 						>
 						{#if r.lead}<span class="rail-line"
-								><span class="rail-flag {TONE[KIND_WORDS[r.lead.kind].tone]}"
-									>{KIND_WORDS[r.lead.kind].chip}</span
+								><span class="rail-flag {TONE[wordsOf(r.lead).tone]}">{wordsOf(r.lead).chip}</span
 								><span class="min-w-0 truncate">{r.lead.title}</span></span
 							>{/if}
 					</span>

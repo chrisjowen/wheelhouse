@@ -1315,7 +1315,11 @@ export class LiveReviewSession {
 			);
 		const notes = [...this.notes, ...loose];
 		this.notes = notes;
-		const mine = this.view(quickPack(notes, { title: this.title, duration }), 'notes', duration);
+		const mine = this.view(
+			quickPack(notes, { title: this.title, duration, who: this.fleet?.me }),
+			'notes',
+			duration
+		);
 		// With the scribe off for a fleet member, the pack is their notes as they are.
 		mine.tidying = this.remarks.length > 0 && (!this.fleet || this.fleet.scribe);
 		this.pack = mine;

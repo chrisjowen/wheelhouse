@@ -471,11 +471,17 @@ export const askedTheScribe = (text: string) =>
 		text.trim()
 	);
 
-/** The pack from the notes as they stand, before (or without) the scribe's tidier version. */
-export function quickPack(notes: Note[], session: { title: string; duration: number }): Pack {
+/**
+ * The pack from the notes as they stand, before (or without) the scribe's tidier version.
+ * `who` is whoever reviewed it: the captain, or a fleet member (lib/fleetreview.ts).
+ */
+export function quickPack(
+	notes: Note[],
+	session: { title: string; duration: number; who?: string }
+): Pack {
 	return {
 		summary: notes.length
-			? `The captain reviewed ${session.title} for ${mmss(session.duration)} and raised ${plural(notes.length, 'point')}.`
+			? `${session.who ?? 'The captain'} reviewed ${session.title} for ${mmss(session.duration)} and raised ${plural(notes.length, 'point')}.`
 			: 'Nothing was raised in this session, so there is nothing to pass on yet.',
 		issues: notes.map((n) => ({
 			title: shortTitle(n.text),

@@ -266,7 +266,12 @@ function about(v: unknown): NotifyAbout {
 	const topic = line(v.topic, 64);
 	if (topic) out.topic = topic;
 	if (v.yours === true) out.yours = true;
-	const pv = isObj(v.preview_review) ? v.preview_review : null;
+	// Fleetyard's `preview_review`, or `previewReview` as this Wheelhouse keeps it.
+	const pv = isObj(v.preview_review)
+		? v.preview_review
+		: isObj(v.previewReview)
+			? v.previewReview
+			: null;
 	const pvId = pv ? line(pv.id, 64) : null;
 	if (pv && pvId && /^prv_[A-Za-z0-9]{4,40}$/.test(pvId))
 		out.previewReview = { id: pvId, url: safeHref(pv.url) };
@@ -402,6 +407,19 @@ export const KIND_WORDS: Record<NotifyKind, KindWords> = {
 	health: { chip: 'wants a look', name: 'Health', tone: 'warning' }
 };
 
+/**
+ * A notification's words: its kind's, but for a request for feedback on a live preview
+ * (lib/fleetreview.ts), whose `review` asks you to look at someone's preview and whose
+ * `verdict` is a fleet member's on yours, not a first mate's on a PR.
+ */
+export function wordsOf(n: Pick<FleetNotification, 'kind' | 'about'>): KindWords {
+	if (n.about.previewReview && n.kind === 'review')
+		return { ...KIND_WORDS.review, chip: 'asks for your review of a live preview' };
+	if (n.about.previewReview && n.kind === 'verdict')
+		return { ...KIND_WORDS.verdict, chip: 'verdict on your live preview' };
+	return KIND_WORDS[n.kind];
+}
+
 /** The kinds a member can send (not `health`, which never leaves the computer, nor `verdict`, which is built in). */
 export const SENDABLE_KINDS: NotifyKind[] = [
 	'review',
@@ -507,7 +525,7 @@ export interface SenderRow {
 	sender: Sender;
 	open: number;
 	/** The newest open one's kind and title, for the row's second line. */
-	lead: Pick<FleetNotification, 'kind' | 'title' | 'at'> | null;
+	lead: Pick<FleetNotification, 'kind' | 'title' | 'at' | 'about'> | null;
 	last: number;
 }
 
@@ -522,7 +540,8 @@ export function senderRows(list: readonly FleetNotification[], now: number): Sen
 		const sender = senderOf(n);
 		const r = rows.get(sender.key) ?? { sender, open: 0, lead: null, last: 0 };
 		r.open++;
-		if (!r.lead || n.at >= r.lead.at) r.lead = { kind: n.kind, title: n.title, at: n.at };
+		if (!r.lead || n.at >= r.lead.at)
+			r.lead = { kind: n.kind, title: n.title, at: n.at, about: n.about };
 		r.last = Math.max(r.last, n.at);
 		rows.set(sender.key, r);
 	}
@@ -596,7 +615,7 @@ export function fleetAlert(n: FleetNotification) {
 		kind: 'fleet' as const,
 		taskId: null,
 		projectId: n.about.task?.project ?? null,
-		title: `${who.name} ${KIND_WORDS[n.kind].chip}`.slice(0, 120),
+		title: `${who.name} ${wordsOf(n).chip}`.slice(0, 120),
 		text: n.title,
 		captain: n.kind !== 'alert',
 		actions: [
@@ -642,7 +661,7 @@ export function handNote(n: FleetNotification): string {
 		who.type === 'source'
 			? `${who.name} (${who.sub ?? 'an event source'})`
 			: `${n.source.member?.name ?? who.name}${n.source.ship ? ` (their ship ${n.source.ship.name})` : ''}`;
-	const lines = [`A fleet notification from ${from}, ${KIND_WORDS[n.kind].chip}: ${n.title}`];
+	const lines = [`A fleet notification from ${from}, ${wordsOf(n).chip}: ${n.title}`];
 	if (n.body) lines.push(n.body);
 	if (n.about.pr)
 		lines.push(`PR: ${n.about.pr.url}${n.about.pr.title ? ` (${n.about.pr.title})` : ''}`);

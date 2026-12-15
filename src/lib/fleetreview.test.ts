@@ -147,3 +147,32 @@ describe('a fleet member’s pack, as Firstmate gets it', () => {
 		});
 	});
 });
+
+describe('a fleet verdict notification', () => {
+	it('keeps its review as Fleetyard sends it and as Wheelhouse keeps it', async () => {
+		const { parseNotification } = await import('./notifications');
+		const sent = {
+			id: 'ntf_8lq2wvmz4k1t',
+			kind: 'verdict',
+			title: 'Priya Shah requests changes on Booking page redesign',
+			source: {
+				type: 'member',
+				member: { id: 'u', name: 'Priya Shah', login: 'priya' },
+				via: 'rule'
+			},
+			about: { preview_review: { id: 'prv_4kx9tqa2mn7w', url: 'https://gw.test/r' } },
+			review: {
+				verdict: 'changes',
+				reviewer: { id: 'u', name: 'Priya Shah' },
+				summary: 'Nearly there.',
+				session: { kept_on: 'asker', id: 'fleet-prv_4kx9tqa2mn7w-u' }
+			}
+		};
+		const once = parseNotification(sent, 'tidewater')!;
+		expect(once.about.previewReview).toEqual({ id: 'prv_4kx9tqa2mn7w', url: 'https://gw.test/r' });
+		expect(once.review?.session.id).toBe('fleet-prv_4kx9tqa2mn7w-u');
+		const again = parseNotification(JSON.parse(JSON.stringify(once)), 'tidewater')!;
+		expect(again.about.previewReview).toEqual(once.about.previewReview);
+		expect(again.review).toEqual(once.review);
+	});
+});

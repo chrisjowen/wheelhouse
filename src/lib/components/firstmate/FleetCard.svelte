@@ -29,9 +29,9 @@
 	} from '$lib/client/notifications.svelte';
 	import {
 		isGone,
-		KIND_WORDS,
 		senderOf,
 		startedTask,
+		wordsOf,
 		type FleetNotification
 	} from '$lib/notifications';
 	import type { BridgeMessage, TaskSummary } from '$lib/types';
@@ -59,7 +59,7 @@
 	} = $props();
 
 	const who = $derived(senderOf(n));
-	const words = $derived(KIND_WORDS[n.kind]);
+	const words = $derived(wordsOf(n));
 	const gone = $derived(isGone(n, now));
 	const expired = $derived(n.state === 'expired' || (n.state === 'open' && gone));
 	const handed = $derived(n.state === 'handed_to_firstmate');
@@ -167,7 +167,7 @@
 		asked || verdict ? n.actions.filter((a) => a.kind !== 'hand_to_firstmate') : n.actions
 	);
 	$effect(() => {
-		if (verdict && n.about.task) void fleetFeedback.load(n.about.task.id);
+		if (verdict && n.about.task) void fleetFeedback.load(n.about.task.id, token);
 	});
 	const kept = $derived.by(() => {
 		if (!verdict || !n.about.previewReview) return null;

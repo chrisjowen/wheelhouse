@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ChevronDown, Copy, Mic, Users } from '@lucide/svelte';
 	import { fleetFeedback, type FeedbackTask } from '$lib/client/fleetfeedback.svelte';
 	import { reviewLive } from '$lib/fleetreview';
@@ -31,7 +32,7 @@
 	const out = $derived(fleet ? fleetFeedback.current(task.id) : null);
 
 	$effect(() => {
-		if (fleet) void fleetFeedback.load(task.id);
+		if (fleet) void fleetFeedback.load(task.id, (page.data.sessionToken as string) ?? '');
 	});
 
 	$effect(() => {

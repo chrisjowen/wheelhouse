@@ -36,6 +36,7 @@
 		if (got.ok) onpassed?.(v);
 	}
 
+	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 	const SEVERITY: Record<string, string> = {
 		must: 'Must fix',
 		should: 'Should fix',
@@ -53,13 +54,14 @@
 					>{v.verdict === 'approve' ? 'approves' : 'requests changes'}</span
 				>
 				<span class="text-xs text-muted-foreground"
-					>· {Math.max(1, Math.round(v.counts.seconds / 60))} min · {v.counts.remarks} remarks{v
-						.counts.screenshots
-						? ` · ${v.counts.screenshots} screenshots`
-						: ''}</span
+					>· {Math.max(1, Math.round(v.counts.seconds / 60))} min · {plural(
+						v.counts.remarks,
+						'remark'
+					)}{v.counts.screenshots ? ` · ${plural(v.counts.screenshots, 'screenshot')}` : ''}</span
 				>
 			</p>
-			{#if v.summary}<p class="mt-1 text-muted-foreground">{v.summary}</p>{/if}
+			<!-- On its fleet card the summary is the card's own body already. -->
+			{#if v.summary && !only}<p class="mt-1 text-muted-foreground">{v.summary}</p>{/if}
 			{#if v.verdict === 'changes' && v.points.length}
 				<ol class="mt-2 space-y-1">
 					{#each v.points as p, i (i)}
@@ -88,7 +90,7 @@
 				{:else}
 					<button
 						type="button"
-						class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-50"
+						class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary/85 disabled:opacity-50"
 						disabled={busy === v.reviewer.id}
 						onclick={() => pass(v)}
 						data-fleet-verdict-pass

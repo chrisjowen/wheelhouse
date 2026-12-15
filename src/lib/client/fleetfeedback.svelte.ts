@@ -60,6 +60,8 @@ class FleetFeedback {
 	sheet = $state<{ kind: 'request' | 'manage'; task: FeedbackTask } | null>(null);
 	people = $state<FleetPeople | null>(null);
 	private polls = new Map<string, ReturnType<typeof setTimeout>>();
+	/** The page's session token, which the refreshes this makes by itself carry. */
+	private token = '';
 
 	/** The request out for feedback on a task now: open, or waiting for the passkey. */
 	current(taskId: string): PreviewReview | null {
@@ -72,7 +74,8 @@ class FleetFeedback {
 		return this.reviews[taskId]?.[0] ?? null;
 	}
 
-	async load(taskId: string): Promise<void> {
+	async load(taskId: string, token: string): Promise<void> {
+		if (token) this.token = token;
 		const got = await call<{ reviews: PreviewReview[] }>(
 			`/api/fleet/preview-reviews?task=${encodeURIComponent(taskId)}`,
 			''
@@ -110,6 +113,7 @@ class FleetFeedback {
 		},
 		confirmTab: Window | null
 	): Promise<{ ok: true; review: PreviewReview } | { ok: false; error: string }> {
+		this.token = token;
 		const got = await call<PreviewReview>('/api/fleet/preview-reviews', token, a);
 		if (!got.ok) {
 			confirmTab?.close();
@@ -128,7 +132,7 @@ class FleetFeedback {
 		if (this.polls.has(r.id)) return;
 		const tick = async () => {
 			this.polls.delete(r.id);
-			const now = await this.act(r.id, '', { action: 'refresh' });
+			const now = await this.act(r.id, this.token, { action: 'refresh' });
 			if (now.ok && now.review.state === 'pending' && Date.now() - since < POLL_FOR_MS)
 				this.polls.set(r.id, setTimeout(tick, POLL_MS));
 		};
@@ -145,6 +149,7 @@ class FleetFeedback {
 			| { action: 'remove'; reviewer: string }
 			| { action: 'stop' }
 	): Promise<{ ok: true; review: PreviewReview } | { ok: false; error: string }> {
+		if (token) this.token = token;
 		const got = await call<PreviewReview>(`/api/fleet/preview-reviews/${id}`, token, body);
 		if (!got.ok) return got;
 		this.keep(got.value);

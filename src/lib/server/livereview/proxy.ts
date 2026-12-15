@@ -55,10 +55,15 @@ export interface ReviewFor {
 	fleet?: { review: string; away: string | null };
 }
 
-/** The origin a relayed request's page is shown at (the connector's X-Wheelhouse-Remote-Origin). */
+/**
+ * The origin a relayed request's page is shown at (the connector's X-Wheelhouse-Remote-Origin,
+ * which it sets after dropping any the browser sent): https, or http on a gateway run locally.
+ */
 function relayOrigin(v: string | string[] | undefined): string | null {
 	const u = typeof v === 'string' ? URL.parse(v) : null;
-	return u && u.protocol === 'https:' && u.origin === v ? u.origin : null;
+	return u && (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === v
+		? u.origin
+		: null;
 }
 
 /**
