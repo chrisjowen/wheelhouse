@@ -7,8 +7,8 @@
 	import PluginElement from './PluginElement.svelte';
 
 	/**
-	 * Plugins' buttons on one live preview (preview.action entries, such as the
-	 * Shared review plugin's Share for review), each its plugin's own element
+	 * Plugins' buttons on one live preview (preview.action entries, such as a
+	 * review plugin's own button), each its plugin's own element
 	 * given the preview it acts on. Only plugins that are on, and whose
 	 * provider answered, show one; with none, nothing is drawn. The entries are
 	 * the fleet's, which the layout keeps fresh on every page. The review

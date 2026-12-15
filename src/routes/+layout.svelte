@@ -26,6 +26,8 @@
 	import RemoteSessionNotice from '$lib/components/wh/RemoteSessionNotice.svelte';
 	import TaskLinks from '$lib/components/wh/TaskLinks.svelte';
 	import NotificationsSheet from '$lib/components/wh/bell/NotificationsSheet.svelte';
+	import FleetFeedbackSheet from '$lib/components/wh/fleet/FleetFeedbackSheet.svelte';
+	import { fleetFeedbackOn } from '$lib/client/fleetfeedback.svelte';
 	import LiveView from '$lib/components/firstmate/live/LiveView.svelte';
 	import { calls } from '$lib/client/calls.svelte';
 	import { liveCall } from '$lib/client/livecall.svelte';
@@ -58,7 +60,7 @@
 	);
 	$effect(() => {
 		void live.revision;
-		slots.refresh(slotKey.fleet, fleetSlotsAt);
+		if (!page.data.fleetReview) slots.refresh(slotKey.fleet, fleetSlotsAt);
 	});
 	const sections = $derived(
 		mainSections(
@@ -126,7 +128,10 @@
 
 	// Soundings (experimental): this page's trouble goes to the Health page, from when it is turned on.
 	$effect(() => {
-		if ((page.data.features as { soundings?: boolean } | undefined)?.soundings)
+		if (
+			(page.data.features as { soundings?: boolean } | undefined)?.soundings &&
+			!page.data.fleetReview
+		)
 			startBeacon(() => page.data.sessionToken as string | undefined);
 	});
 
@@ -137,6 +142,8 @@
 	});
 
 	onMount(() => {
+		// A fleet member's live review panel (lib/fleetreview.ts) reaches only its review: none of this.
+		if (page.data.fleetReview) return;
 		inbox.load();
 		calls.load();
 		const unremote = remoteSession.start(page.data.relayed === true);
@@ -225,6 +232,8 @@
 			</div>
 		</div>
 		<NotificationsSheet />
+		<!-- Request feedback from fleet, from any live preview's Review ▾ (lib/fleetreview.ts). -->
+		{#if fleetFeedbackOn(page.data)}<FleetFeedbackSheet />{/if}
 		<!-- A link to a task's page focuses the home page on the task. -->
 		<TaskLinks />
 	{/if}

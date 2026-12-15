@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign } 
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { version } from '../../package.json';
-import { localPreviewPorts } from '../../cli/remote';
+import { localPreviewPorts, localReviewGrants } from '../../cli/remote';
 import { keepDevice, pollPairing, startPairing } from '../../src/lib/server/cloud/pairing';
 import { fingerprint, newDeviceKey } from '../../src/lib/server/cloud/protocol';
 import { KnowledgeBridge } from '../../src/lib/server/cloud/knowledge-bridge';
@@ -250,6 +250,8 @@ async function relay(configDir: string, port: number) {
 		startedOnly: false,
 		appPort: () => port,
 		previewPorts: localPreviewPorts(() => port),
+		// Fleet members' reviews of a preview shared from here (lib/fleetreview.ts), as `wheelhouse open`.
+		reviews: localReviewGrants(() => port),
 		// Claude Code runs this helper for a team's Docket, registered in the preview's own
 		// CLAUDE_CONFIG_DIR by the real `claude` (the preview's PATH starts with a stand-in that fails).
 		knowledge: {

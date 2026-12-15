@@ -18,6 +18,7 @@ import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
 import { readKnowledgeChip } from '$lib/server/cloud/knowledge-setup';
 import { remoteView, viaRelay } from '$lib/server/cloud/remote';
+import { reviewToken } from '$lib/server/cloud/review-guard';
 import { sessionToken } from '$lib/server/session';
 import { featureSettings } from '$lib/server/features';
 import { readMateNames } from '$lib/server/matenames';
@@ -32,8 +33,18 @@ async function fleetChip(wanted: string | null): Promise<FleetsView | null> {
 	return Promise.race([currentFleets(wanted).catch(() => null), late]);
 }
 
-export const load: LayoutServerLoad = async ({ request, cookies }) => {
+export const load: LayoutServerLoad = async ({ request, cookies, locals }) => {
 	const features = await featureSettings();
+	// A fleet member's live review panel (lib/fleetreview.ts) gets none of the captain's data: only
+	// the switches, where previews open through the relay, and a token for that review alone.
+	if (locals.fleetReview)
+		return {
+			features,
+			remote: remoteView(request),
+			relayed: true,
+			fleetReview: true,
+			sessionToken: reviewToken(locals.fleetReview)
+		} as never;
 	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off.
 	const navSections = await currentNavSections();
 	const fleet = navSections.includes('fleet/menu');
@@ -78,6 +89,8 @@ export const load: LayoutServerLoad = async ({ request, cookies }) => {
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.
 		fleetyard: await fleetyardLink(request),
+		// A fleet member's live review panel, relayed (above): never this page.
+		fleetReview: false,
 		// Issued only to pages Wheelhouse serves; mutating requests must echo it.
 		sessionToken: sessionToken()
 	};

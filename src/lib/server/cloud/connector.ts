@@ -438,6 +438,8 @@ export class Connector {
 							...(this.opts.events.fleetChanged ? ['fleet'] : []),
 							...(this.opts.events.knowledge ? ['knowledge'] : []),
 							...(this.opts.events.comms ? ['comms', 'notify'] : []),
+							// Fleet members' review relay sessions, checked against the reviews open here.
+							...(this.opts.targets.reviews ? ['preview-review'] : []),
 							...(this.sealed ? ['sealed-origin'] : [])
 						],
 						pins: this.guard.credentials

@@ -13,6 +13,7 @@
 		preview={data.preview}
 		from={data.from}
 		back={data.back}
+		fleet={data.fleetPanel}
 	/>
 {:else}
 	<p class="p-6 text-sm text-muted-foreground">

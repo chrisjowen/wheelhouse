@@ -14,13 +14,13 @@ describe('previewNoteOf', () => {
 
 	it('reads a preview however the worker phrased it', () => {
 		const lines = [
-			'Preview ready for approval: review cards with live preview + passcode-in-link sign-in - http://127.0.0.1:4471/plugins/shared-review/reviews (also /tasks/demo-tides) via Wheelhouse',
+			'Preview ready for approval: review cards with live preview + passcode-in-link sign-in - http://127.0.0.1:4471/plugins/demo/reviews (also /tasks/demo-tides) via Wheelhouse',
 			'preview up — http://127.0.0.1:5344/signin (Nana Rose → Write)',
 			'three dense prototypes ready: A http://127.0.0.1:5288/a ; B http://127.0.0.1:5288/b',
 			'child wh-chat-thumbs-up done: committed on fm/wh-chat-thumbs-up; preview http://127.0.0.1:38607/ still running'
 		];
 		expect(lines.map((l) => previewNoteOf(l).preview)).toEqual([
-			'http://127.0.0.1:4471/plugins/shared-review/reviews',
+			'http://127.0.0.1:4471/plugins/demo/reviews',
 			'http://127.0.0.1:5344/signin',
 			'http://127.0.0.1:5288/a',
 			'http://127.0.0.1:38607/'

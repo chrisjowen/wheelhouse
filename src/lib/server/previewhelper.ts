@@ -58,7 +58,7 @@ import {
  *
  * The same run, with its own instructions and shape and no tools, tidies a
  * plugin's feedback list into points before the captain sends it
- * (`summariseFeedback`, for a shared review's comments, say).
+ * (`summariseFeedback`, for several reviewers' comments, say).
  *
  * `WHEELHOUSE_PREVIEW_CLAUDE` names Claude's binary (default: `claude` on
  * PATH). `WHEELHOUSE_PREVIEW_MODEL` names the model (Claude's default:

@@ -10,6 +10,7 @@ import {
 	tidyPack
 } from '$lib/server/livereview/scribe';
 import { framingOrigin } from '$lib/server/cloud/remote';
+import { reviewGrants } from '$lib/server/cloud/review-guard';
 import type { RequestHandler } from './$types';
 
 /** The pack's screenshots ride along when it is saved, so this is near the body limit. */
@@ -27,12 +28,26 @@ const MAX_REQUEST_BYTES = 24 * 1024 * 1024;
  *   goes to Firstmate (which the page sends, as any message).
  * Nothing here sends anything to Firstmate. Origin and session token are
  * checked in hooks.server.ts, and the feature's switch there too.
+ *
+ * A fleet member's panel, relayed (lib/fleetreview.ts), has the scribe's
+ * actions only while the captain left the scribe on for that review, and never
+ * `proxy` or `save`: their session is kept when they send it to the captain
+ * (`/api/fleet/preview-reviews/<id>/submit`).
  */
-export const POST: RequestHandler = async ({ params, request }) => {
+export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const read = await readJson(request, MAX_REQUEST_BYTES);
 	if (!read.ok) return read.response;
 	const req = readReviewRequest(read.body);
 	if (!req.ok) return json({ message: req.error }, { status: 400, headers: NO_STORE });
+	if (locals.fleetReview) {
+		const grant = (await reviewGrants()).find((g) => g.id === locals.fleetReview!.review);
+		const allowed = req.action === 'notes' || req.action === 'reply' || req.action === 'pack';
+		if (!grant || grant.task !== params.id || !allowed || !grant.scribe)
+			return json(
+				{ message: 'The scribe is off for this review: write your notes, then send them.' },
+				{ status: 403, headers: NO_STORE }
+			);
+	}
 	const found = await reviewContext(params.id);
 	if (!found.ok) return json({ message: found.error }, { status: found.status, headers: NO_STORE });
 	const { ctx } = found;

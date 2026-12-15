@@ -224,7 +224,7 @@ export function readReply(stdout: string): HelperReply | null {
 
 /**
  * The same helper, asked to tidy a feedback list before it is sent: a list a
- * plugin collected (a shared review's comment threads, say), one line per
+ * plugin collected (several reviewers' comment threads, say), one line per
  * item with what it points at, becomes a few clear points for the worker,
  * each naming the items it came from. The captain then reads, edits and picks
  * the points; nothing is sent by the helper, and the items themselves are
@@ -424,6 +424,9 @@ export function pointAt(
 
 const BATCH_HEAD =
 	/^Preview feedback for (\S+) \((.+)\), sent together from the Preview tab \(([^)\n]*)\):$/;
+/** A live review a fleet member did of the captain's preview (lib/livereview.ts `packMessage` with `from`). */
+const FLEET_HEAD =
+	/^Preview feedback for (\S+) \((.+)\), from (.+) on (.+), in a live review relayed through the fleet \(([^)\n]*)\):$/;
 const PLUGIN_HEAD =
 	/^Feedback for (\S+) \((.+)\), sent together from the “([^“”\n]+)” plugin \(([a-z][a-z0-9-]*)\)(?:, about (.+))?:$/;
 const BATCH_TAIL =
@@ -439,6 +442,8 @@ export interface Batch {
 	items: { text: string; points: string | null }[];
 	/** Sent from a live review session's pack (lib/livereview.ts `packMessage`). */
 	live?: boolean;
+	/** The fleet member whose live review it was, and their fleet, for one relayed through the fleet. */
+	from?: { name: string; fleet: string };
 }
 
 const itemLines = (items: { text: string; points?: string | null }[]) =>
@@ -485,9 +490,10 @@ export function pluginBatchText(
 /** A message back as the batch it carries; null when it is not one. */
 export function parseBatch(text: string): Batch | null {
 	const lines = text.replace(/\r\n?/g, '\n').split('\n');
-	const preview = BATCH_HEAD.exec(lines[0] ?? '');
-	const plugin = preview ? null : PLUGIN_HEAD.exec(lines[0] ?? '');
-	const head = preview ?? plugin;
+	const fleet = FLEET_HEAD.exec(lines[0] ?? '');
+	const preview = fleet ? null : BATCH_HEAD.exec(lines[0] ?? '');
+	const plugin = preview || fleet ? null : PLUGIN_HEAD.exec(lines[0] ?? '');
+	const head = fleet ?? preview ?? plugin;
 	if (!head) return null;
 	const items: Batch['items'] = [];
 	for (const line of lines.slice(1)) {
@@ -503,9 +509,10 @@ export function parseBatch(text: string): Batch | null {
 	return {
 		taskId: head[1],
 		title: head[2],
-		url: preview ? preview[3] : null,
+		url: fleet ? fleet[5] : preview ? preview[3] : null,
 		plugin: plugin ? { id: plugin[4], name: plugin[3], subject: plugin[5] ?? null } : null,
 		items,
-		...(lines[1]?.startsWith('Live review session:') ? { live: true } : {})
+		...(lines[1]?.startsWith('Live review session:') ? { live: true } : {}),
+		...(fleet ? { from: { name: fleet[3], fleet: fleet[4] } } : {})
 	};
 }

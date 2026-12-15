@@ -513,12 +513,6 @@ describe('wheelhouse open', () => {
 				repository: null,
 				commit: null
 			}),
-			expect.objectContaining({
-				id: 'shared-review',
-				state: 'loaded',
-				source: 'builtin',
-				enabledByDefault: false
-			}),
 			// Skills: one switch for the whole of Wheelhouse, off by default.
 			expect.objectContaining({
 				id: 'skills',

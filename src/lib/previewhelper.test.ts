@@ -238,7 +238,7 @@ describe('batchText and parseBatch', () => {
 describe('the summary of a feedback list', () => {
 	const req = {
 		task: { id: 'lumen-checkout', title: 'Checkout   page' },
-		subject: 'the shared review “Checkout” (3 comments)',
+		subject: 'the review “Checkout” (3 comments)',
 		items: [
 			{ text: 'Ana: Bigger button — Ben replied: Agreed', points: 'the “Pay now” button on /' },
 			{ text: 'Cy: Thanks!', points: null }
@@ -248,7 +248,7 @@ describe('the summary of a feedback list', () => {
 	it('gives the helper the task, what the list is about and the numbered items', () => {
 		const p = summaryPrompt(req);
 		expect(p).toContain('# The task\nCheckout page (lumen-checkout).');
-		expect(p).toContain('# What the list is about\nthe shared review “Checkout” (3 comments)');
+		expect(p).toContain('# What the list is about\nthe review “Checkout” (3 comments)');
 		expect(p).toContain(
 			'1. Ana: Bigger button — Ben replied: Agreed\n   Points at: the “Pay now” button on /\n2. Cy: Thanks!'
 		);
