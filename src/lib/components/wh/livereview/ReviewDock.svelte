@@ -19,6 +19,7 @@
 	} from '@lucide/svelte';
 	import ScribePanel from './ScribePanel.svelte';
 	import ReviewPack from './ReviewPack.svelte';
+	import type { FleetPanel } from '$lib/fleetreview';
 
 	/**
 	 * A live review's panel (the experimental `livereview` feature; see
@@ -42,14 +43,32 @@
 	 * `from` is the page's origin (the recording proxy's), the only window it
 	 * talks to. The session is kept in this tab, so it carries on when the page
 	 * loads again and the panel with it.
+	 *
+	 * `fleet` is a fleet member's review of the captain's preview, relayed
+	 * (lib/fleetreview.ts): the same panel, whose verdict goes to the captain who
+	 * asked (Send to <them>, Approve) instead of Firstmate, and whose way back is
+	 * the review on Fleetyard. With the scribe off for it, there is no live
+	 * discussion: notes, pointing and marking only.
 	 */
 	let {
 		taskId,
 		title,
 		preview,
 		from,
-		back
-	}: { taskId: string; title: string; preview: string; from: string; back: string } = $props();
+		back,
+		fleet = null
+	}: {
+		taskId: string;
+		title: string;
+		preview: string;
+		from: string;
+		back: string;
+		fleet?: FleetPanel | null;
+	} = $props();
+	// svelte-ignore state_referenced_locally
+	const asker = fleet ? (fleet.asker ?? 'the captain') : null;
+	// svelte-ignore state_referenced_locally
+	const scribe = !fleet || fleet.scribe;
 
 	// svelte-ignore state_referenced_locally
 	const key = `wh-live-review:${taskId}`;
@@ -81,6 +100,14 @@
 			(page.data.sessionToken as string) ?? ''
 		);
 		x.connect(window.parent, from, preview);
+		if (fleet)
+			x.fleet = {
+				review: fleet.id,
+				to: asker!,
+				me: fleet.reviewer,
+				fleet: fleet.fleet,
+				scribe: fleet.scribe
+			};
 		return x;
 	}
 	let s = $state.raw(fresh());
@@ -111,7 +138,7 @@
 		}
 	};
 	// svelte-ignore state_referenced_locally
-	s.sendAs = remembered.get('composer') === 'ask' ? 'ask' : 'note';
+	s.sendAs = remembered.get('composer') === 'ask' && scribe ? 'ask' : 'note';
 	const mode = $derived(s.sendAs);
 	const setMode = (m: 'ask' | 'note') => (s.sendAs = m);
 	$effect(() => remembered.set('composer', s.sendAs));
@@ -167,7 +194,11 @@
 	const finished = $derived(!!s.approved || !!s.pack?.sent);
 	$effect(() => {
 		if (!finished) return;
-		const t = setTimeout(() => tell({ type: 'leave', to: '/' }), RETURN_MS);
+		// A fleet member goes back to Fleetyard (the recorder knows where); the captain to the chat.
+		const t = setTimeout(
+			() => tell(fleet ? { type: 'leave' } : { type: 'leave', to: '/' }),
+			RETURN_MS
+		);
 		return () => clearTimeout(t);
 	});
 	// A notice shows for a while, then goes.
@@ -376,7 +407,7 @@
 	});
 	const comments = $derived(s.remarks.length);
 	const line = $derived.by((): [string, string] => {
-		if (s.pack) return ['Feedback pack', ' · check it, then send it to Firstmate'];
+		if (s.pack) return ['Feedback pack', ` · check it, then send it to ${asker ?? 'Firstmate'}`];
 		if (!s.on)
 			return comments
 				? [`${comments} comment${comments === 1 ? '' : 's'}`, ' · not recording']
@@ -422,16 +453,19 @@
 			</p>
 		</div>
 		<a
-			href={back}
+			href={fleet?.away ?? back}
 			target="_top"
 			class="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-			title="Close the preview and go back to Wheelhouse"
+			title={fleet
+				? 'Close the preview and go back to Fleetyard'
+				: 'Close the preview and go back to Wheelhouse'}
 			onclick={(e) => {
 				// The page closes its own tab (it opened in one); a link that still loads is the fallback.
 				e.preventDefault();
 				tell({ type: 'leave' });
 			}}
-			data-review-back><ArrowLeft class="size-3.5" aria-hidden="true" />Wheelhouse</a
+			data-review-back
+			><ArrowLeft class="size-3.5" aria-hidden="true" />{fleet ? 'Fleetyard' : 'Wheelhouse'}</a
 		>
 		<button
 			type="button"
@@ -573,7 +607,7 @@
 				>
 			</div>
 		</section>
-	{:else}
+	{:else if scribe}
 		<section class="shrink-0 border-b px-3 py-2.5" aria-label="Live discussion">
 			<button
 				type="button"
@@ -645,7 +679,9 @@
 				}}></textarea>
 			<div class="flex items-center gap-1 px-1.5 pb-1.5">
 				<div
-					class="inline-flex shrink-0 overflow-hidden rounded-md border text-xs"
+					class="inline-flex shrink-0 overflow-hidden rounded-md border text-xs {scribe
+						? ''
+						: 'hidden'}"
 					role="radiogroup"
 					tabindex="-1"
 					aria-label="Send as"
@@ -732,9 +768,13 @@
 					><Check class="size-4" aria-hidden="true" />Approved</b
 				>
 				<p class="mt-1 text-xs text-muted-foreground">
-					Sent to Firstmate as your go for this task’s pull request{s.approved.how === 'answer'
-						? ', answering its open question'
-						: ''}. Taking you back to the chat…
+					{#if fleet}
+						Sent to {asker} through {fleet.fleet}, as your verdict. Taking you back to Fleetyard…
+					{:else}
+						Sent to Firstmate as your go for this task’s pull request{s.approved.how === 'answer'
+							? ', answering its open question'
+							: ''}. Taking you back to the chat…
+					{/if}
 				</p>
 			</div>
 		{:else}

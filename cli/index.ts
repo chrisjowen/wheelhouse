@@ -42,7 +42,7 @@ import { fleetBridgeCommand } from './fleet-bridge';
 import { gatewayCommand } from './gateway';
 import { bridgeCommand, knowledgeCommand } from './knowledge';
 import { pluginCommand } from './plugin';
-import { localPreviewPorts, registerOpenGateway, remoteCommand } from './remote';
+import { localPreviewPorts, localReviewGrants, registerOpenGateway, remoteCommand } from './remote';
 import { newToken, removeRunning, restartHandler, RESTART_EXIT, writeRunning } from './running';
 import { skillsCommand } from './skills';
 import { supervise } from './supervise';
@@ -353,6 +353,7 @@ async function open(opts: OpenOptions): Promise<void> {
 		version,
 		appPort: () => serverPort,
 		previewPorts: localPreviewPorts(() => serverPort),
+		reviews: localReviewGrants(() => serverPort),
 		// Its teams' Docket, for Firstmate and its crews, through this install's `knowledge mcp`.
 		// None while the Fleet plugin, which brings it, is off in the plugins file.
 		knowledge: {

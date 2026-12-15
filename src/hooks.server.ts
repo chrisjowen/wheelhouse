@@ -8,6 +8,7 @@ import { cloudSignInPending } from '$lib/server/setup/cloud';
 import { featureForPath, featureSettings, fleetApi, fleetMoved } from '$lib/server/features';
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
+import { refuseReview, reviewRequest } from '$lib/server/cloud/review-guard';
 import { agentDecision } from '$lib/server/agentauth';
 import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
@@ -30,6 +31,22 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const host = event.request.headers.get('host') ?? '';
 	if (!acceptedHost(host)) {
 		return new Response('Misdirected request', { status: 421 });
+	}
+	// A fleet member's live review of a preview, relayed: only that review, never the captain's Wheelhouse.
+	const review = reviewRequest(event.request);
+	if (review) {
+		const refused = await refuseReview(
+			event.request,
+			event.url,
+			review,
+			servedOrigin(event.request)
+		);
+		if (refused) return json({ message: refused }, { status: 403 });
+		const flags = await featureSettings();
+		const feature = featureForPath(event.url.pathname);
+		if (feature && !flags[feature]) return new Response('Not found', { status: 404 });
+		event.locals.fleetReview = review;
+		return relayResponse(event.request, await resolve(event));
 	}
 	if (isMutating(event.request.method)) {
 		const origin = servedOrigin(event.request);

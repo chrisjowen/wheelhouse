@@ -33,7 +33,7 @@
 	 * has stopped, as one quiet line, and links to nothing that would not open.
 	 * A preview no task reported (one Firstmate linked: a server of its own, a
 	 * forwarded port, a review board) is a box of its own, with its address in
-	 * place of the task. Plugins' preview actions (Share for review) sit in the
+	 * place of the task. Plugins' preview actions sit in the
 	 * footer, given the address shown here.
 	 */
 	let {

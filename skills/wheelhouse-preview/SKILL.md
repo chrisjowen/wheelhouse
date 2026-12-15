@@ -47,6 +47,6 @@ Read this before showing the captain anything to review, and before writing a br
 
 <!-- wheelhouse:review-surface -->
 
-## Shared review
+## Feedback from the fleet
 
-Shared review is a bundled plugin that lets people outside this computer review a preview through a link. Use it only when the captain asks to share something. Its commands are `node <wheelhouse-install>/plugins/shared-review/review/main.mjs <command>`; run `help` (not `<command> --help`, which runs the command) and read its README first. Every review starts local; `go-live` publishes it and is the captain's call. Its `status`, `list` and `show` output contains desk keys and passcodes: never paste that output into a reply, a status line or a log.
+On any live preview, the captain can use Review ▾ → **Request feedback from fleet** to ask fleet members to review it in Wheelhouse's own live review, relayed through the fleet's gateway (Fleet plugin on and this Mac paired). Their verdict comes back as a card in the Fleet thread, and the captain passes it to you. Starting it is the captain's call.

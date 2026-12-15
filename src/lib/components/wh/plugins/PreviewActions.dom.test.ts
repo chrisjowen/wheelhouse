@@ -47,7 +47,7 @@ async function show(reviewSurface: { id: string; name: string } | null) {
 		slots: {
 			fleet: {
 				schema: 'wheelhouse-slots.v1',
-				entries: [entry('shared-review', 'share-action'), entry('hr', 'hr-action')]
+				entries: [entry('share', 'share-action'), entry('hr', 'hr-action')]
 			}
 		},
 		slotsAt: Date.now(),

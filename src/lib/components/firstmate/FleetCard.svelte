@@ -36,6 +36,8 @@
 	} from '$lib/notifications';
 	import type { BridgeMessage, TaskSummary } from '$lib/types';
 	import AskLine from './AskLine.svelte';
+	import FleetVerdicts from '$lib/components/wh/fleet/FleetVerdicts.svelte';
+	import { fleetFeedback } from '$lib/client/fleetfeedback.svelte';
 
 	let {
 		n,
@@ -150,6 +152,32 @@
 	const task = $derived(
 		n.task ?? (started ? { id: started.id, title: started.shortTitle || started.title } : null)
 	);
+
+	/*
+	 * Request feedback from fleet (lib/fleetreview.ts). A reviewer's `review` card opens the
+	 * live review on Fleetyard, and what they send goes to whoever asked, never to their own
+	 * Firstmate: no Hand to Firstmate. The asker's `verdict` card shows the verdict as it was
+	 * kept on this computer, with Pass to Firstmate, which sends the pack in the reviewer's name.
+	 */
+	const asked = $derived(n.kind === 'review' && !!n.about.previewReview);
+	const verdict = $derived(
+		n.kind === 'verdict' && n.about.previewReview && n.review ? n.review : null
+	);
+	const actions = $derived(
+		asked || verdict ? n.actions.filter((a) => a.kind !== 'hand_to_firstmate') : n.actions
+	);
+	$effect(() => {
+		if (verdict && n.about.task) void fleetFeedback.load(n.about.task.id);
+	});
+	const kept = $derived.by(() => {
+		if (!verdict || !n.about.previewReview) return null;
+		const id = n.about.previewReview.id;
+		for (const list of Object.values(fleetFeedback.reviews)) {
+			const r = list.find((x) => x.id === id);
+			if (r) return r;
+		}
+		return null;
+	});
 
 	const time = (at: number) => {
 		const d = new Date(at);
@@ -276,8 +304,29 @@
 				</p>
 				{#if status && !task}<div class="mt-1.5"><AskLine {status} /></div>{/if}
 			{:else if !gone}
+				{#if asked}
+					<p class="mb-2 text-xs text-muted-foreground" data-fleet-preview-review>
+						Wheelhouse’s own live review of {who.name}’s preview, relayed from their computer. What
+						you send goes to {who.name}, not to your Firstmate.
+					</p>
+				{/if}
+				{#if verdict}
+					{#if kept?.verdicts.some((v) => v.reviewer.id === verdict.reviewer.id)}
+						<div class="mb-2">
+							<FleetVerdicts
+								review={kept}
+								only={verdict.reviewer.id}
+								onpassed={() => void setNotifyState(n, 'handed_to_firstmate', token)}
+							/>
+						</div>
+					{:else}
+						<p class="mb-2 text-xs text-muted-foreground">
+							The pack is kept on the computer that asked for this review.
+						</p>
+					{/if}
+				{/if}
 				<div class="flex flex-wrap items-center gap-2">
-					{#each n.actions as a, i (`${a.kind}-${i}`)}
+					{#each actions as a, i (`${a.kind}-${i}`)}
 						{#if a.kind === 'hand_to_firstmate'}
 							<button
 								type="button"
@@ -314,7 +363,7 @@
 							>
 						{/if}
 					{/each}
-					{#if !n.actions.length}<span class="text-xs text-muted-foreground"
+					{#if !actions.length}<span class="text-xs text-muted-foreground"
 							>For your information</span
 						>{/if}
 				</div>

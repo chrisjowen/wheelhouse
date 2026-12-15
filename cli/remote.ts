@@ -7,6 +7,7 @@ import {
 	type CloudPasskeyView,
 	type CloudPendingPinsView
 } from '../src/lib/cloud';
+import { parseGrants, type ReviewGrant } from '../src/lib/fleetreview';
 import { resolveInstall } from '../src/lib/server/firstmate/install';
 import type { Keychain } from '../src/lib/server/keychain';
 import { cloudKeychain } from '../src/lib/server/cloud/local';
@@ -212,6 +213,33 @@ export function localPreviewPorts(appPort: () => number, ttlMs = 2000): () => Pr
 		})();
 		cached = { at: Date.now(), ports };
 		return ports;
+	};
+}
+
+/**
+ * The fleet reviews Wheelhouse has open now (lib/fleetreview.ts), which the connector checks a
+ * review relay session against, asked of the server on `appPort` and kept a second; none if it
+ * can't say.
+ */
+export function localReviewGrants(
+	appPort: () => number,
+	ttlMs = 1000
+): () => Promise<ReviewGrant[]> {
+	let cached: { at: number; grants: Promise<ReviewGrant[]> } | null = null;
+	return () => {
+		if (cached && Date.now() - cached.at < ttlMs) return cached.grants;
+		const grants = (async () => {
+			try {
+				const r = await fetch(`http://127.0.0.1:${appPort()}/api/cloud/previews`, {
+					signal: AbortSignal.timeout(1500)
+				});
+				return parseGrants(((await r.json()) as { reviews?: unknown }).reviews);
+			} catch {
+				return [];
+			}
+		})();
+		cached = { at: Date.now(), grants };
+		return grants;
 	};
 }
 
@@ -573,6 +601,7 @@ export function remoteCommand(over: Partial<RemoteCliDeps> = {}): Command {
 			startedOnly: false,
 			appPort: () => o.port,
 			previewPorts: localPreviewPorts(() => o.port),
+			reviews: localReviewGrants(() => o.port),
 			knowledge: {
 				command: bridgeCommand(() => fileURLToPath(import.meta.url), path.dirname(settings.dir)),
 				switchedOn: () =>

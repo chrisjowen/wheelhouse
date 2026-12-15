@@ -5,6 +5,8 @@ import { CommsLog, CommsTail } from './comms';
 import { FleetReviews, ghPr } from './fleet-reviews';
 import { FleetSync } from './fleet';
 import { MateReviews } from './mate-reviews';
+import { PreviewReviews } from './preview-reviews';
+import { saveFleetSession } from '../livereview/scribe';
 import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
 import { cloudDir, CloudSettings, CLOUD_KEYCHAIN_SERVICE } from './settings';
@@ -107,4 +109,30 @@ export function localMateReviews(env: NodeJS.ProcessEnv = process.env): MateRevi
 		};
 	}
 	return gm[MATES].mates;
+}
+
+const PREVIEWS = Symbol.for('wheelhouse.preview-reviews');
+const gp = globalThis as unknown as Record<
+	symbol,
+	{ file: string; reviews: PreviewReviews } | undefined
+>;
+
+/**
+ * The captain's requests for feedback from a fleet on a live preview, and the
+ * verdicts that came back (cloud/preview-reviews.ts), kept beside the comms logs
+ * (one per process).
+ */
+export function localPreviewReviews(env: NodeJS.ProcessEnv = process.env): PreviewReviews {
+	const file = path.join(cloudSettings(env).dir, 'comms', 'preview-reviews.json');
+	if (gp[PREVIEWS]?.file !== file) {
+		const fleets = localCloudFleets(env);
+		gp[PREVIEWS] = {
+			file,
+			reviews: new PreviewReviews(file, {
+				call: (method, p, body) => fleets.ask(method, p, body),
+				save: (task, folder, session, shots) => saveFleetSession(task, folder, session, shots, env)
+			})
+		};
+	}
+	return gp[PREVIEWS].reviews;
 }

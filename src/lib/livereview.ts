@@ -521,23 +521,33 @@ export const REVIEW_ANSWER_ID = 'review-';
  * preview batch's head and tail (so the chat shows it as a feedback card, see
  * `parseBatch`), the summary, each point with where it is, the captain's
  * words and its screenshot, what went wrong on the page, and the session file.
+ * `from` is the fleet member whose live review it was, when the captain asked
+ * the fleet for feedback (lib/fleetreview.ts): the pack is theirs, in their
+ * name, and the captain passes it on.
  */
 export function packMessage(
 	task: { id: string; title: string },
 	url: string,
 	session: { duration: number; remarks: number; clicks: number; pages: number },
 	pack: { summary: string; lines: PackLine[]; errors: string[]; openQuestions: string[] },
-	sessionFile: string | null
+	sessionFile: string | null,
+	from: { name: string; fleet: string } | null = null
 ): string {
+	const who = from ? tidy(from.name) : 'The captain';
 	const out = [
-		`Preview feedback for ${task.id} (${tidy(task.title)}), sent together from the Preview tab (${url}):`,
+		from
+			? `Preview feedback for ${task.id} (${tidy(task.title)}), from ${who} on ${tidy(from.fleet)}, in a live review relayed through the fleet (${url}):`
+			: `Preview feedback for ${task.id} (${tidy(task.title)}), sent together from the Preview tab (${url}):`,
 		`${SESSION_LEAD} ${mmss(session.duration)}, ${plural(session.remarks, 'remark')}, ${plural(session.clicks, 'click')}, ${plural(session.pages, 'page')}. ${tidy(pack.summary)}`,
-		'The captain requests these changes: the preview is not approved yet.'
+		`${who} requests these changes: the preview is not approved yet.`
 	];
 	pack.lines.forEach((l, i) => {
 		out.push(`${i + 1}. [${SEVERITY_WORDS[l.severity]}] ${tidy(l.title)}. ${tidy(l.detail)}`);
 		if (l.where) out.push(`   Points at: ${tidy(l.where)}`);
-		if (l.quote) out.push(`   Captain said${l.at ? ` (${l.at})` : ''}: “${tidy(l.quote)}”`);
+		if (l.quote)
+			out.push(
+				`   ${from ? `${who} said` : 'Captain said'}${l.at ? ` (${l.at})` : ''}: “${tidy(l.quote)}”`
+			);
 		if (l.shot) out.push(`   Screenshot: ${l.shot}`);
 	});
 	if (pack.errors.length) {
@@ -592,6 +602,8 @@ export interface ReviewSummary {
 	openQuestions: number;
 	/** The session's record, kept as a file when the pack was sent. */
 	session: string | null;
+	/** The fleet member whose live review it was (Request feedback from fleet), else the captain's own. */
+	from?: { name: string; fleet: string };
 }
 
 /** The `- ` lines under a heading line, up to the next blank line. */
@@ -655,7 +667,8 @@ export function readReviewMessage(text: string): ReviewSummary | null {
 		points,
 		errors: listUnder(lines, ERRORS_LEAD).length,
 		openQuestions: listUnder(lines, QUESTIONS_LEAD).length,
-		session: file ? file.slice(SESSION_FILE_LEAD.length + 1).trim() || null : null
+		session: file ? file.slice(SESSION_FILE_LEAD.length + 1).trim() || null : null,
+		...(batch.from ? { from: batch.from } : {})
 	};
 }
 

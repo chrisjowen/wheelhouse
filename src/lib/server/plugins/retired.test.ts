@@ -5,7 +5,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { install, type PluginCliDeps } from './install';
 import { readInstalled } from './installed';
-import { retiredPlugin, retirePlugins } from './retired';
+import {
+	exportSharedReviews,
+	retiredPlugin,
+	retirePlugins,
+	sharedReviewDir,
+	sharedReviewExportDir
+} from './retired';
 
 /**
  * Docket's plugin is retired (Fleet → Knowledge took its place): an install of
@@ -85,5 +91,38 @@ describe('retired plugins', () => {
 		} as unknown as PluginCliDeps;
 		const r = await install('chrisjowen/docket', deps, { yes: true });
 		expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Fleet → Knowledge') });
+	});
+});
+
+describe('the retired Shared review plugin’s bundles', () => {
+	const state = () => path.join(dir, 'state');
+
+	it('copies its past review bundles once, with a README, and leaves the originals', async () => {
+		const from = sharedReviewDir(state(), {});
+		const to = sharedReviewExportDir(state());
+		expect(to).toBe(path.join(state(), 'exports', 'shared-review'));
+		mkdirSync(path.join(from, 'bundles'), { recursive: true });
+		writeFileSync(path.join(from, 'bundles', 'r1.json'), '{"id":"r1"}');
+		writeFileSync(path.join(from, 'bundles', 'r2.json'), '{"id":"r2"}');
+		writeFileSync(path.join(from, 'bundles', 'notes.txt'), 'not a bundle');
+		expect(await exportSharedReviews(from, to)).toEqual(['r1.json', 'r2.json']);
+		expect(readFileSync(path.join(to, 'bundles', 'r1.json'), 'utf8')).toBe('{"id":"r1"}');
+		expect(existsSync(path.join(to, 'bundles', 'notes.txt'))).toBe(false);
+		expect(readFileSync(path.join(to, 'README.txt'), 'utf8')).toContain('Shared review');
+		expect(existsSync(path.join(from, 'bundles', 'r1.json'))).toBe(true);
+		// Once: a second start copies nothing, even a bundle that turned up since.
+		writeFileSync(path.join(from, 'bundles', 'r3.json'), '{"id":"r3"}');
+		expect(await exportSharedReviews(from, to)).toEqual([]);
+		expect(existsSync(path.join(to, 'bundles', 'r3.json'))).toBe(false);
+	});
+
+	it('does nothing when there are no bundles', async () => {
+		const from = sharedReviewDir(state(), { WH_REVIEW_STATE: path.join(dir, 'desk') });
+		expect(from).toBe(path.join(dir, 'desk'));
+		const to = sharedReviewExportDir(state());
+		expect(await exportSharedReviews(from, to)).toEqual([]);
+		mkdirSync(path.join(from, 'bundles'), { recursive: true });
+		expect(await exportSharedReviews(from, to)).toEqual([]);
+		expect(existsSync(to)).toBe(false);
 	});
 });

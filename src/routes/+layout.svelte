@@ -58,7 +58,7 @@
 	);
 	$effect(() => {
 		void live.revision;
-		slots.refresh(slotKey.fleet, fleetSlotsAt);
+		if (!page.data.fleetReview) slots.refresh(slotKey.fleet, fleetSlotsAt);
 	});
 	const sections = $derived(
 		mainSections(
@@ -126,7 +126,10 @@
 
 	// Soundings (experimental): this page's trouble goes to the Health page, from when it is turned on.
 	$effect(() => {
-		if ((page.data.features as { soundings?: boolean } | undefined)?.soundings)
+		if (
+			(page.data.features as { soundings?: boolean } | undefined)?.soundings &&
+			!page.data.fleetReview
+		)
 			startBeacon(() => page.data.sessionToken as string | undefined);
 	});
 
@@ -137,6 +140,8 @@
 	});
 
 	onMount(() => {
+		// A fleet member's live review panel (lib/fleetreview.ts) reaches only its review: none of this.
+		if (page.data.fleetReview) return;
 		inbox.load();
 		calls.load();
 		const unremote = remoteSession.start(page.data.relayed === true);

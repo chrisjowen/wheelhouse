@@ -30,6 +30,8 @@
 	const st = $derived(s.stats());
 	const included = $derived(p.points.filter((x) => x.include).length);
 	const message = $derived(s.message(null));
+	// A fleet member's review (lib/fleetreview.ts): the pack goes to the captain who asked, not Firstmate.
+	const to = $derived(s.fleet?.to ?? null);
 	const edited = () => {
 		if (s.pack) s.pack.edited = true;
 	};
@@ -45,7 +47,7 @@
 	<header class="flex items-start justify-between gap-4 border-b px-6 pt-5 pb-3 max-md:px-4">
 		<div class="min-w-0">
 			<p class="font-mono text-[10.5px] tracking-[0.16em] text-muted-foreground uppercase">
-				Feedback pack · for Firstmate
+				Feedback pack · for {to ?? 'Firstmate'}
 			</p>
 			<h2 class="mt-1 line-clamp-2 font-title text-3xl">
 				Live review of <em class="text-sea">{s.title}</em>
@@ -224,11 +226,16 @@
 				{/each}
 			</div>
 			<p class="mt-5 font-mono text-[10.5px] tracking-[0.16em] text-muted-foreground uppercase">
-				As Firstmate gets it
+				As {to ?? 'Firstmate'} gets it
 			</p>
 			<p class="mt-1 text-xs text-muted-foreground">
-				One message for {s.taskId}, passed to the same worker, with the screenshots and the whole
-				session kept as files it names.
+				{#if to}
+					One message for {s.taskId}, in your name, with the screenshots and the whole session kept
+					on {to}’s computer. {to} sees it first and passes it to their Firstmate.
+				{:else}
+					One message for {s.taskId}, passed to the same worker, with the screenshots and the whole
+					session kept as files it names.
+				{/if}
 			</p>
 			<pre
 				class="mt-2 max-h-[46vh] overflow-auto rounded-lg border bg-card p-3 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">{message}</pre>
@@ -242,9 +249,13 @@
 						><Check class="size-4" />Changes requested</b
 					>
 					<p class="mt-1 text-xs text-muted-foreground">
-						Sent to Firstmate, which passes the pack to this task’s worker. The session and
-						screenshots are kept in
-						<span class="font-mono break-all">{p.sent.dir}</span>. Taking you back to the chat…
+						{#if to}
+							Sent to {to} through {s.fleet?.fleet}. Taking you back to Fleetyard…
+						{:else}
+							Sent to Firstmate, which passes the pack to this task’s worker. The session and
+							screenshots are kept in
+							<span class="font-mono break-all">{p.sent.dir}</span>. Taking you back to the chat…
+						{/if}
 					</p>
 				</div>
 				<button
@@ -260,7 +271,9 @@
 						data-review-send
 						><Send class="size-4" aria-hidden="true" />{p.sending
 							? 'Sending…'
-							: 'Request changes'}</button
+							: to
+								? `Send to ${to}`
+								: 'Request changes'}</button
 					>
 					<button
 						class="h-9 cursor-pointer rounded-md border px-3 text-sm hover:bg-muted"

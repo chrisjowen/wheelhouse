@@ -175,6 +175,34 @@ export async function saveSession(
 		reviewsDir(env),
 		`${stamp}-${taskId.replace(/[^a-z0-9._-]/gi, '-').slice(0, 80)}`
 	);
+	return writeSession(dir, session, shots);
+}
+
+/**
+ * Keep a fleet member's session on the captain's preview (Request feedback from
+ * fleet, cloud/preview-reviews.ts), in the task's own folder under the live
+ * reviews, one folder per review and reviewer (a second one replaces the first).
+ */
+export async function saveFleetSession(
+	taskId: string,
+	folder: string,
+	session: unknown,
+	shots: Record<string, string>,
+	env: NodeJS.ProcessEnv = process.env
+): Promise<{ dir: string; session: string; shots: Record<string, string> }> {
+	const dir = path.join(
+		reviewsDir(env),
+		taskId.replace(/[^a-z0-9._-]/gi, '-').slice(0, 80),
+		folder.replace(/[^a-z0-9._-]/gi, '-').slice(0, 120)
+	);
+	return writeSession(dir, session, shots);
+}
+
+async function writeSession(
+	dir: string,
+	session: unknown,
+	shots: Record<string, string>
+): Promise<{ dir: string; session: string; shots: Record<string, string> }> {
 	await mkdir(path.join(dir, 'shots'), { recursive: true });
 	const saved: Record<string, string> = {};
 	for (const [id, data] of Object.entries(shots)) {

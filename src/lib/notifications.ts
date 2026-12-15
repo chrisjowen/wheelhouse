@@ -84,6 +84,17 @@ export interface NotifyAbout {
 	topic?: string;
 	/** Added by this Wheelhouse: the task or PR is one of the captain's own. */
 	yours?: boolean;
+	/** A request for feedback on a live preview (lib/fleetreview.ts), and the review on Fleetyard. */
+	previewReview?: { id: string; url: string | null };
+}
+
+/** A fleet member's verdict on the captain's live preview, on its `verdict` notification. */
+export interface NotifyReview {
+	verdict: 'approve' | 'changes';
+	reviewer: { id: string; name: string };
+	summary: string;
+	/** The session the verdict came from, kept on the captain's computer. */
+	session: { id: string };
 }
 
 /** Who a notification was sent to, as sent. */
@@ -121,6 +132,8 @@ export interface FleetNotification {
 	test?: boolean;
 	/** Its reply goes back to this notification. */
 	re?: string | null;
+	/** A fleet member's verdict on the captain's live preview (lib/fleetreview.ts). */
+	review?: NotifyReview;
 }
 
 /** §6.14's `GET …/notifications?after=`. */
@@ -253,7 +266,25 @@ function about(v: unknown): NotifyAbout {
 	const topic = line(v.topic, 64);
 	if (topic) out.topic = topic;
 	if (v.yours === true) out.yours = true;
+	const pv = isObj(v.preview_review) ? v.preview_review : null;
+	const pvId = pv ? line(pv.id, 64) : null;
+	if (pv && pvId && /^prv_[A-Za-z0-9]{4,40}$/.test(pvId))
+		out.previewReview = { id: pvId, url: safeHref(pv.url) };
 	return out;
+}
+
+function notifyReview(v: unknown): NotifyReview | null {
+	if (!isObj(v) || (v.verdict !== 'approve' && v.verdict !== 'changes')) return null;
+	const reviewer = isObj(v.reviewer) ? v.reviewer : {};
+	const id = line(reviewer.id, 128);
+	const session = isObj(v.session) ? line(v.session.id, 160) : null;
+	if (!id || !session) return null;
+	return {
+		verdict: v.verdict,
+		reviewer: { id, name: line(reviewer.name, 80) ?? 'Someone' },
+		summary: text(v.summary, 1000),
+		session: { id: session }
+	};
 }
 
 function to(v: unknown): NotifyTo {
@@ -327,7 +358,8 @@ export function parseNotification(v: unknown, fleet: string): FleetNotification 
 		stateAt: ms(v.stateAt) ?? at,
 		task,
 		...(v.test === true ? { test: true } : {}),
-		...(typeof v.re === 'string' ? { re: line(v.re, 80) } : {})
+		...(typeof v.re === 'string' ? { re: line(v.re, 80) } : {}),
+		...(notifyReview(v.review) ? { review: notifyReview(v.review)! } : {})
 	};
 }
 

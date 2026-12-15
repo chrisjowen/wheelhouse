@@ -14,6 +14,7 @@ import {
 } from './knowledge';
 import { OriginCertificate } from './origin-cert';
 import type { RelayContext } from './relay';
+import type { ReviewGrant } from '../../fleetreview';
 import {
 	alive,
 	CloudSettings,
@@ -71,6 +72,10 @@ export interface CloudServiceOptions {
 	appPort: () => number;
 	/** The ports Wheelhouse reports as previews. */
 	previewPorts: () => Promise<Set<number>>;
+	/** The fleet reviews open now (lib/fleetreview.ts); without it, no review relay session is served. */
+	reviews?: () => Promise<ReviewGrant[]>;
+	/** Wheelhouse is served with `vite dev` (the fleet preview): a review's panel loads Vite's modules. */
+	devAssets?: boolean;
 	log: (line: string) => void;
 	/**
 	 * Connect only while the captain has started remote access on the Remotes page (default),
@@ -360,6 +365,8 @@ export class CloudService {
 			targets: {
 				appPort: this.opts.appPort,
 				previewPorts: this.opts.previewPorts,
+				reviews: this.opts.reviews,
+				devAssets: this.opts.devAssets,
 				enabled: () => this.enabled
 			},
 			events: {

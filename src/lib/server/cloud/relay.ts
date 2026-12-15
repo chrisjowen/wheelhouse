@@ -11,6 +11,19 @@ import {
 	MAX_HEADER_ENTRIES,
 	type Limits
 } from './protocol';
+import {
+	ACCESS_HEADER,
+	FLEET_HEADER_PREFIX,
+	grantRefusal,
+	PROOF_HEADER,
+	REVIEW_HEADER,
+	REVIEW_ID,
+	REVIEWER_HEADER,
+	REVIEWER_LOGIN_HEADER,
+	REVIEWER_NAME_HEADER,
+	reviewPath,
+	type ReviewGrant
+} from '../../fleetreview';
 
 /**
  * The streams one gateway socket carries (§5-§6 of the protocol): each `req`
@@ -20,6 +33,13 @@ import {
  * machine, so it refuses what Wheelhouse does not offer: a port that is not a
  * preview, Wheelhouse's restart, anything while the cloud is off here, and
  * on a machine that checks sessions, any session it has not verified (§6.6).
+ *
+ * A **review relay session** (`relay.review`, lib/fleetreview.ts) is a fleet
+ * member's, never the captain's: it is served only while Wheelhouse lists that
+ * review as open for that reviewer (it needs no passkey signature, the captain
+ * having confirmed the review), reaches only what `reviewPath` allows, carries
+ * the review and the reviewer the gateway verified as headers Wheelhouse checks
+ * again, and its streams are cut once the review is stopped, ends or drops them.
  */
 
 /** §6.2: who a relayed request is for. */
@@ -28,6 +48,22 @@ export interface RelayContext {
 	user: { id: string; name: string };
 	origin: string;
 	previewOrigin: string;
+	/**
+	 * A fleet member's review relay session (lib/fleetreview.ts; wheelhouse-cloud
+	 * docs/protocol.md §6.2): the review it is for, the reviewer the gateway verified,
+	 * whether they may click and type, the grant's port and panel paths as the gateway
+	 * holds them, and the proof Fleetyard wants back with their verdict.
+	 */
+	review?: RelayReview;
+}
+
+export interface RelayReview {
+	id: string;
+	reviewer: { id: string; name: string; login: string | null };
+	access: 'look' | 'interact';
+	port: number;
+	paths: string[];
+	proof: string;
 }
 
 export interface RelayTargets {
@@ -37,6 +73,10 @@ export interface RelayTargets {
 	previewPorts(): Promise<Set<number>>;
 	/** Whether the cloud is still turned on here. */
 	enabled(): boolean;
+	/** The fleet reviews open now, which review relay sessions are checked against; none without it. */
+	reviews?(): Promise<ReviewGrant[]>;
+	/** Wheelhouse is served with `vite dev` (the fleet preview): a review's panel loads Vite's modules. */
+	devAssets?: boolean;
 }
 
 export interface RelayOptions {
@@ -54,6 +94,8 @@ export interface RelayOptions {
 	idleMs?: number;
 	/** How long the local server gets to accept a WebSocket. */
 	wsHandshakeMs?: number;
+	/** How often a review's open streams are checked against its grant. */
+	reviewSweepMs?: number;
 }
 
 type Pair = [string, string];
@@ -71,6 +113,8 @@ interface HttpStream {
 	id: number;
 	/** The relay session it belongs to. */
 	session: string;
+	/** A review relay session's review and reviewer. */
+	review: { id: string; reviewer: string } | null;
 	flow: Flow;
 	req: ClientRequest;
 	res: IncomingMessage | null;
@@ -85,6 +129,7 @@ interface WsStream {
 	kind: 'ws';
 	id: number;
 	session: string;
+	review: { id: string; reviewer: string } | null;
 	flow: Flow;
 	ws: WebSocket;
 	accepted: boolean;
@@ -96,6 +141,7 @@ type Stream = HttpStream | WsStream;
 const CREDIT_BATCH = 64 * 1024;
 const IDLE_MS = 5 * 60_000;
 const WS_HANDSHAKE_MS = 12_000;
+const REVIEW_SWEEP_MS = 2_000;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -114,11 +160,44 @@ function parseRelay(v: unknown): RelayContext | null {
 	const { id, name } = v.user;
 	const all = [sessionId, origin, previewOrigin, id];
 	if (!all.every((s) => typeof s === 'string' && s.length <= 512 && headerSafe(s))) return null;
+	let review: RelayReview | undefined;
+	if (v.review !== undefined && v.review !== null) {
+		review = parseReview(v.review, id as string) ?? undefined;
+		if (!review) return null;
+	}
 	return {
 		sessionId: sessionId as string,
-		user: { id: id as string, name: typeof name === 'string' ? name : '' },
+		user: {
+			id: id as string,
+			name: typeof name === 'string' && headerSafe(name) ? name.slice(0, 80) : ''
+		},
 		origin: origin as string,
-		previewOrigin: previewOrigin as string
+		previewOrigin: previewOrigin as string,
+		...(review ? { review } : {})
+	};
+}
+
+/** A review relay session's context, or null when it is malformed or names another reviewer. */
+function parseReview(v: unknown, user: string): RelayReview | null {
+	if (!isObj(v) || !isObj(v.reviewer)) return null;
+	const { id, access, port, paths, proof } = v;
+	const r = v.reviewer;
+	const strings = [id, r.id, proof];
+	if (!strings.every((s) => typeof s === 'string' && s.length <= 512 && headerSafe(s))) return null;
+	if (!REVIEW_ID.test(id as string) || r.id !== user) return null;
+	if (access !== 'look' && access !== 'interact') return null;
+	if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+	return {
+		id: id as string,
+		reviewer: {
+			id: r.id as string,
+			name: typeof r.name === 'string' ? r.name.slice(0, 80) : '',
+			login: typeof r.login === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(r.login) ? r.login : null
+		},
+		access,
+		port,
+		paths: Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : [],
+		proof: proof as string
 	};
 }
 
@@ -148,6 +227,7 @@ export class Relay {
 	private lastId = 0;
 	private closed = false;
 	private readonly idleMs: number;
+	private sweeper: ReturnType<typeof setInterval> | null = null;
 
 	constructor(private opts: RelayOptions) {
 		this.idleMs = opts.idleMs ?? IDLE_MS;
@@ -247,7 +327,44 @@ export class Relay {
 	closeAll(): void {
 		this.closed = true;
 		this.early.clear();
+		this.stopSweeping();
 		for (const id of [...this.streams.keys()]) this.drop(id);
+	}
+
+	/**
+	 * Cut every review stream whose review is no longer open to its reviewer: stopped,
+	 * past its end, or the reviewer removed. Called on a timer while any is open.
+	 */
+	async sweepReviews(): Promise<void> {
+		const open = [...this.streams.values()].filter((s) => s.review);
+		if (!open.length) return this.stopSweeping();
+		const grants = await this.grants();
+		for (const s of open) {
+			if (this.streams.get(s.id) !== s || !s.review) continue;
+			const refused = grantRefusal(
+				grants.find((g) => g.id === s.review!.id),
+				s.review.reviewer
+			);
+			if (refused) this.reset(s.id, 'refused', refused);
+		}
+	}
+
+	private grants(): Promise<ReviewGrant[]> {
+		return (this.opts.targets.reviews?.() ?? Promise.resolve([])).catch(() => []);
+	}
+
+	private sweep(): void {
+		if (this.sweeper) return;
+		this.sweeper = setInterval(
+			() => void this.sweepReviews(),
+			this.opts.reviewSweepMs ?? REVIEW_SWEEP_MS
+		);
+		this.sweeper.unref?.();
+	}
+
+	private stopSweeping(): void {
+		if (this.sweeper) clearInterval(this.sweeper);
+		this.sweeper = null;
 	}
 
 	/** Open a stream admitted meanwhile, with what arrived for it; false when it was reset first. */
@@ -384,7 +501,8 @@ export class Relay {
 		) {
 			return { ok: false, code: 'protocol', message: 'The request is malformed.' };
 		}
-		const refusal = this.opts.sessionRefusal?.(relay.sessionId);
+		// A review relay session needs no passkey signature: its grant is checked below instead.
+		const refusal = relay.review ? null : this.opts.sessionRefusal?.(relay.sessionId);
 		if (refusal) return { ok: false, code: 'refused', message: refusal, session: relay.sessionId };
 		if (!this.opts.targets.enabled()) {
 			return {
@@ -402,6 +520,7 @@ export class Relay {
 		}
 		const target = isObj(msg.target) ? msg.target : {};
 		const app = this.opts.targets.appPort();
+		if (relay.review) return this.admitReview(msg, target, app, path, headers, relay);
 		if (target.kind === 'app') {
 			return { ok: true, port: app, host: '127.0.0.1', path, headers, relay };
 		}
@@ -424,6 +543,52 @@ export class Relay {
 		return { ok: true, port, host: 'localhost', path, headers, relay };
 	}
 
+	/**
+	 * A review relay session's request: its review must be open to this reviewer,
+	 * and the request one `reviewPath` allows on that review's recording copy or
+	 * on Wheelhouse's live review panel.
+	 */
+	private async admitReview(
+		msg: Obj,
+		target: Obj,
+		app: number,
+		path: string,
+		headers: Pair[],
+		relay: RelayContext
+	): Promise<
+		| { ok: true; port: number; host: string; path: string; headers: Pair[]; relay: RelayContext }
+		| { ok: false; code: string; message?: string }
+	> {
+		const review = relay.review!;
+		const found = (await this.grants()).find((g) => g.id === review.id);
+		const refused = grantRefusal(found, review.reviewer.id);
+		if (refused || !found) return { ok: false, code: 'refused', message: refused ?? undefined };
+		// Held to what Wheelhouse allows and to what the gateway says, whichever is narrower.
+		const grant = {
+			...found,
+			lookOnly: found.lookOnly || review.access !== 'interact',
+			ports: found.ports.filter((p) => p === review.port)
+		};
+		const websocket = msg.t === 'ws';
+		const method = websocket ? 'GET' : typeof msg.method === 'string' ? msg.method : '';
+		const opts = { websocket, devAssets: this.opts.targets.devAssets === true };
+		if (target.kind === 'app') {
+			const why = reviewPath(grant, { kind: 'app' }, method, path, opts);
+			if (why) return { ok: false, code: 'refused', message: why };
+			return { ok: true, port: app, host: '127.0.0.1', path, headers, relay };
+		}
+		const port = target.port;
+		if (target.kind !== 'port' || typeof port !== 'number' || !Number.isInteger(port)) {
+			return { ok: false, code: 'protocol', message: 'Unknown target.' };
+		}
+		const why =
+			port === app
+				? 'That port is Wheelhouse.'
+				: reviewPath(grant, { kind: 'port', port }, method, path, opts);
+		if (why) return { ok: false, code: 'refused', message: why };
+		return { ok: true, port, host: '127.0.0.1', path, headers, relay };
+	}
+
 	/** §6.3: the headers for the local request. */
 	private localHeaders(
 		a: { port: number; host: string; headers: Pair[]; relay: RelayContext },
@@ -433,7 +598,7 @@ export class Relay {
 		const out: Record<string, string | string[]> = {};
 		for (const [name, value] of a.headers) {
 			if (HOP_BY_HOP.has(name) || name === 'host' || name === 'origin') continue;
-			if (name.startsWith('x-wheelhouse-remote')) continue;
+			if (name.startsWith('x-wheelhouse-remote') || name.startsWith(FLEET_HEADER_PREFIX)) continue;
 			if (ws && name.startsWith('sec-websocket-')) continue;
 			const had = out[name];
 			if (had === undefined) out[name] = value;
@@ -448,6 +613,16 @@ export class Relay {
 		out['x-wheelhouse-remote-session'] = a.relay.sessionId;
 		out['x-wheelhouse-remote-origin'] = a.relay.origin;
 		out['x-wheelhouse-remote-preview'] = a.relay.previewOrigin;
+		// Who a review relay session is: the review and the reviewer the gateway verified.
+		const review = a.relay.review;
+		if (review) {
+			out[REVIEW_HEADER] = review.id;
+			out[REVIEWER_HEADER] = review.reviewer.id;
+			out[REVIEWER_NAME_HEADER] = encodeURIComponent(review.reviewer.name);
+			if (review.reviewer.login) out[REVIEWER_LOGIN_HEADER] = review.reviewer.login;
+			out[ACCESS_HEADER] = review.access;
+			out[PROOF_HEADER] = review.proof;
+		}
 		return out;
 	}
 
@@ -474,6 +649,7 @@ export class Relay {
 			kind: 'http',
 			id,
 			session: a.relay.sessionId,
+			review: reviewOf(a.relay),
 			flow: { out: 0, in: 0, passed: 0 },
 			req,
 			res: null,
@@ -483,6 +659,7 @@ export class Relay {
 			idle: null
 		};
 		this.streams.set(id, s);
+		if (s.review) this.sweep();
 		req.on('error', (e: NodeJS.ErrnoException) => {
 			if (this.streams.get(id) !== s) return;
 			const refused =
@@ -575,12 +752,14 @@ export class Relay {
 			kind: 'ws',
 			id,
 			session: a.relay.sessionId,
+			review: reviewOf(a.relay),
 			flow: { out: 0, in: 0, passed: 0 },
 			ws,
 			accepted: false,
 			paused: false
 		};
 		this.streams.set(id, s);
+		if (s.review) this.sweep();
 		if (!this.opened(s)) return;
 		const mine = () => this.streams.get(id) === s;
 		ws.on('unexpected-response', (req, res) => {
@@ -629,6 +808,9 @@ export class Relay {
 		});
 	}
 }
+
+const reviewOf = (r: RelayContext) =>
+	r.review ? { id: r.review.id, reviewer: r.review.reviewer.id } : null;
 
 /** A close code the local side can be closed with: 1000, 1001-1014 that may be sent, or 3000-4999. */
 function closable(code: number): number {

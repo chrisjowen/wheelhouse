@@ -34,6 +34,9 @@
 	import LivePreview from '$lib/components/wh/LivePreview.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewHref, liveReviewOn, reviewOpened } from '$lib/client/livereview.svelte';
+	import ReviewMenu from './fleet/ReviewMenu.svelte';
+	import FleetFeedbackStrip from './fleet/FleetFeedbackStrip.svelte';
+	import FleetFeedbackSheet from './fleet/FleetFeedbackSheet.svelte';
 	import PreviewActions from '$lib/components/wh/plugins/PreviewActions.svelte';
 	import PreviewHelper from '$lib/components/wh/PreviewHelper.svelte';
 	import type { Pointer } from '$lib/previewhelper';
@@ -207,6 +210,11 @@
 	// Live review sessions (the experimental `livereview` feature): a full-screen preview is the
 	// page itself, in a new tab, with the review's panel on it.
 	const reviewLive = $derived(liveReviewOn());
+	// Request feedback from fleet (lib/fleetreview.ts): while Fleet is on and this Mac is paired.
+	const fleetFeedbackOn = $derived(
+		((page.data.navSections as string[] | undefined) ?? []).includes('fleet/menu') &&
+			page.data.fleetJoined === true
+	);
 	// Whether the reported preview answers, so the overview never links to one that has stopped.
 	$effect(() => {
 		if (task?.preview) return previewChecks.watch(task.id);
@@ -869,7 +877,7 @@
 						>
 					{/if}
 					{#if live && previewCheck?.url}
-						<!-- Plugins' buttons on the preview (Share for review). -->
+						<!-- Plugins' buttons on the preview. -->
 						<span class="flex shrink-0 items-center gap-1">
 							<PreviewActions
 								preview={{
@@ -898,20 +906,27 @@
 								>{/if}</button
 						>
 					{/if}
-					{#if talk && reviewLive && live}
-						<a
-							href={liveReviewHref(task.id, page.url.pathname + page.url.search)}
-							target="_blank"
-							rel="noopener"
-							onclick={() => reviewOpened(task.id)}
-							class="ml-1 inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-sea px-2.5 text-xs font-semibold text-on-accent hover:bg-sea/90"
-							title="Open the page itself with the review's button on it: comment on any part of it, or talk it through while a scribe records and hands Firstmate a feedback pack"
-							data-live-review-start
-							><span class="size-2 rounded-full bg-danger ring-2 ring-on-accent/70"></span>Start
-							review</a
-						>
+					{#if live && task.status !== 'landed' && ((talk && reviewLive) || fleetFeedbackOn)}
+						<!-- Review ▾: the captain's own live review, or the fleet's (lib/fleetreview.ts). -->
+						<ReviewMenu
+							task={{
+								id: task.id,
+								title: task.shortTitle,
+								url: previewCheck?.url ?? task.preview.url
+							}}
+							liveHref={talk && reviewLive
+								? liveReviewHref(task.id, page.url.pathname + page.url.search)
+								: null}
+							onlive={() => reviewOpened(task.id)}
+							fleet={fleetFeedbackOn}
+						/>
 					{/if}
 				</div>
+				{#if fleetFeedbackOn}
+					<FleetFeedbackStrip
+						task={{ id: task.id, title: task.shortTitle, url: task.preview.url }}
+					/>
+				{/if}
 				<div class="@container min-h-0 flex-1">
 					<div
 						class="grid h-full {helping
@@ -1372,5 +1387,6 @@
 		{/if}
 		<Lightbox {shots} bind:index={shotIndex} />
 		<DiffDialog taskId={task.id} bind:file={diffFile} />
+		{#if fleetFeedbackOn}<FleetFeedbackSheet />{/if}
 	{/if}
 </svelte:element>
