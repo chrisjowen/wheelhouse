@@ -682,7 +682,7 @@
 			>
 		</div>
 	{/if}
-	{#if sendIn || (thread && chosen === null)}
+	{#if !mentioned.length && (sendIn || (thread && chosen === null))}
 		<div
 			class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground max-md:hidden"
 			data-send-in
@@ -817,7 +817,9 @@
 					<KeyRound class="size-4" />
 				</button>
 			{/if}
-			{#if sendIn}
+			{#if mentioned.length}
+				<!-- To the fleet: no thread of Firstmate's. -->
+			{:else if sendIn}
 				<!-- A phone: the thread rides in the box, before the words. -->
 				<span class="send-chip md:hidden" data-send-in-inline
 					><span class="thread-tag pointer-events-none" data-hue={sendInHue ?? undefined}
