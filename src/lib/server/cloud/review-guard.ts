@@ -16,7 +16,7 @@ import {
 	setFleetAway
 } from '../livereview/proxy';
 import { SESSION_HEADER, sessionToken } from '../session';
-import { localPreviewReviews } from './local';
+import { localPreviewReviews } from './preview-reviews-route';
 import { viaRelay } from './remote';
 
 /**

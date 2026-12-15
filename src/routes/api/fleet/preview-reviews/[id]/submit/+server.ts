@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { NO_STORE, readJson } from '$lib/server/http';
 import { readSubmission } from '$lib/server/cloud/preview-reviews';
 import { reviewRefuse } from '$lib/server/cloud/preview-reviews-route';
-import { localPreviewReviews } from '$lib/server/cloud/local';
+import { localPreviewReviews } from '$lib/server/cloud/preview-reviews-route';
 import type { RequestHandler } from './$types';
 
 /** The pack's screenshots ride along, so this is near the body limit (as the live review's save). */
