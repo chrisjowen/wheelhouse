@@ -96,6 +96,8 @@ export function parseMarkers(text: string): Section[] {
 }
 
 const PREFIX = /^\[project ([^\]\s]+)\][ \u00a0]?/;
+/** A command sent in a thread names it after the command's name: `/brainstorming [project <slug>] …`. */
+const COMMAND_PREFIX = /^(\/\S+)[ \u00a0]+\[project ([^\]\s]+)\][ \u00a0]?/;
 
 /** A captain's message with its thread (and task, when there is one) named first, as Firstmate receives it. */
 export function withThread(text: string, topic: string | null, task?: string | null): string {
@@ -114,7 +116,18 @@ export function splitThread(written: string): { slug: string; task: string | nul
 /** A captain's message back as the thread it was sent in (null for none) and its words. */
 export function parseThread(text: string): { topic: string | null; text: string } {
 	const m = text.match(PREFIX);
-	return m ? { topic: m[1], text: text.slice(m[0].length) } : { topic: null, text };
+	if (m) return { topic: m[1], text: text.slice(m[0].length) };
+	const c = text.match(COMMAND_PREFIX);
+	return c
+		? { topic: c[2], text: `${c[1]} ${text.slice(c[0].length)}`.trimEnd() }
+		: { topic: null, text };
+}
+
+/** A command sent in a thread, its thread named after the command's name (see parseThread). */
+export function commandInThread(command: string, topic: string | null): string {
+	if (!topic || topic === UNSORTED) return command;
+	const m = command.match(/^(\/\S+)(?:\s+([\s\S]*))?$/);
+	return m ? `${m[1]} [project ${topic}]${m[2] ? ` ${m[2]}` : ''}` : command;
 }
 
 /** "Time capsule" → "time-capsule". */

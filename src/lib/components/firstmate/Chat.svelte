@@ -151,6 +151,8 @@
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
 	import ChatSearch from './ChatSearch.svelte';
+	import { isSpecTopic, specBlocks, specTitle } from '$lib/chat/specs';
+	import { specs } from '$lib/client/specs.svelte';
 	import Composer from './Composer.svelte';
 	import DecisionForm from './DecisionForm.svelte';
 	import MenuCard from './MenuCard.svelte';
@@ -202,6 +204,12 @@
 	 * back through Wheelhouse's chat archive (lib/server/chatarchive), earlier
 	 * sessions included, each after a divider, and the search in the session bar
 	 * looks through all of it (ChatSearch).
+	 *
+	 * A New task conversation (lib/chat/specs.ts) is a thread of its own,
+	 * kept out of All conversation and the thread switcher, with `header` (its
+	 * title, project and Create task) over it and `threadEmpty` while it has
+	 * nothing in it yet. Firstmate's draft spec blocks show beside the chat, not
+	 * in its bubbles.
 	 */
 	let {
 		token,
@@ -222,7 +230,11 @@
 		cover,
 		covered = false,
 		taskEvents = [],
-		onTaskTab
+		onTaskTab,
+		header,
+		threadEmpty,
+		sendContext = null,
+		sendHint = null
 	}: {
 		token: string;
 		railOpen: boolean;
@@ -258,6 +270,14 @@
 		taskEvents?: TaskEvent[];
 		/** Switches the focused task to another of its tabs (an event's Open preview). */
 		onTaskTab?: (tab: string) => void;
+		/** Drawn over the thread read (not a task): a New task conversation's header. */
+		header?: Snippet;
+		/** Drawn while the thread read has nothing in it yet. */
+		threadEmpty?: Snippet;
+		/** What goes with the next message sent (see Composer). */
+		sendContext?: string | null;
+		/** The message box's placeholder in place of the usual one. */
+		sendHint?: string | null;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
@@ -440,13 +460,18 @@
 	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, a retired All hands block, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
 		parseMarkers(
-			fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words).words
+			specBlocks(
+				fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
+					.words
+			).words
 		)
 			.map((s) => s.text)
 			.join('\n\n');
 	/** Firstmate's Markdown, without the secret requests that show as cards under it, or a retired All hands block. */
 	const md = (text: string) =>
-		markdown(fleetAlerts(vaultRequests(allHands(text).words).words).words, { docLinks: true });
+		markdown(specBlocks(fleetAlerts(vaultRequests(allHands(text).words).words).words).words, {
+			docLinks: true
+		});
 
 	// Secrets Firstmate asked for in its replies (lib/chat/vaultrequest.ts), stored or not yet.
 	const asks = $derived(vaultAsks(items, firstmateChat.pending, currentMessages()?.messages ?? []));
@@ -533,11 +558,13 @@
 	const threadName = (topic: string) =>
 		topic === UNSORTED
 			? 'Unsorted'
-			: isFleetTopic(topic)
-				? topic === FLEET
-					? 'Fleet'
-					: `Fleet · ${fleetName}`
-				: (labels.get(topic)?.label ?? topicName(topic));
+			: isSpecTopic(topic)
+				? specTitle(specs.get(topic), specs.draft(topic))
+				: isFleetTopic(topic)
+					? topic === FLEET
+						? 'Fleet'
+						: `Fleet · ${fleetName}`
+					: (labels.get(topic)?.label ?? topicName(topic));
 	const threadHue = (topic: string) =>
 		topic === UNSORTED ? null : (labels.get(topic)?.hue ?? hueOf(topic));
 	const decisionTag = (d: Decision) =>
@@ -627,7 +654,7 @@
 	$effect(() => {
 		// One sender's Fleet thread is listed only while it is read.
 		chatThreads.rows = rows
-			.filter((r) => !topicSender(r.topic) || r.topic === current)
+			.filter((r) => (!topicSender(r.topic) && !isSpecTopic(r.topic)) || r.topic === current)
 			.map((r) => ({
 				topic: r.topic,
 				name: threadName(r.topic),
@@ -659,7 +686,11 @@
 	});
 	/** Where a message can be moved: the threads in the chat, then the other projects, then Unsorted. */
 	const moveTo = $derived.by(() => {
-		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED && !topicSender(t)));
+		const seen = new Set(
+			rows
+				.map((r) => r.topic)
+				.filter((t) => t !== UNSORTED && !topicSender(t) && (!isSpecTopic(t) || t === current))
+		);
 		const topics = [
 			...seen,
 			...projects
@@ -674,13 +705,15 @@
 	const reading = $derived(!current || entries.some((e) => view(e.key) === 'show'));
 	/**
 	 * How an entry shows while a thread or a task is read: in full, or not at
-	 * all. All conversation leaves out what is only about the Health thread, and
-	 * the Health thread what was cleared or dismissed, until asked for.
+	 * all. All conversation leaves out what is only about the Health thread or
+	 * New task conversations, and the Health thread what was cleared or
+	 * dismissed, until asked for.
 	 */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!topics) return 'show';
-		if (!current) return topics.length && topics.every((t) => t === HEALTH) ? 'hide' : 'show';
+		if (!current)
+			return topics.length && topics.every((t) => t === HEALTH || isSpecTopic(t)) ? 'hide' : 'show';
 		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
 		if (!topics.includes(current)) return 'hide';
 		return current === HEALTH && !healthAll && healthGone(key) ? 'hide' : 'show';
@@ -1341,7 +1374,7 @@
 	let replyTag = $state<Tag | null>(null);
 	/** A captain's message as its bubble shows it: no quote of its own, no attached-file lines. */
 	const captainWords = (text: string) =>
-		parseAttachments(parseThread(parseReply(text).body).text).text;
+		specBlocks(parseAttachments(parseThread(parseReply(text).body).text).text).words;
 	function startReply(who: ReplyTo['who'], text: string, key: string) {
 		if (!via) return;
 		const snippet = snippetOf(who === 'captain' ? captainWords(text) : text);
@@ -1908,7 +1941,7 @@
 		/>
 	{/if}
 
-	{#if focusTask && focusHeader}{@render focusHeader()}{/if}
+	{#if focusTask && focusHeader}{@render focusHeader()}{:else if !focusTask && header}{@render header()}{/if}
 
 	{#if focusTask && cover}
 		<!-- Another of the task's switches, in place of the conversation; both are kept for coming back. -->
@@ -2134,6 +2167,8 @@
 									: 'Nothing from your fleet yet. When someone asks for your review, is blocked on you, or one of your fleet’s sources says something failed, it shows here.'}
 						</p>
 					{/if}
+				{:else if threadEmpty && !focusTask && current && !reading}
+					{@render threadEmpty()}
 				{:else if current === HEALTH && !healthShown && !healthAll}
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-health-empty>
 						{healthHidden
@@ -2177,7 +2212,7 @@
 						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
 						{@const reply = parseReply(item.text)}
-						{@const sent = parseAttachments(parseThread(reply.body).text)}
+						{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
 						{@const tag = tagged.users.get(item.id) ?? UNSORTED_TAG}
 						{@const prevAt = previousShown(i)}
 						{@const brief = !reply.to ? readBrief(sent.text) : null}
@@ -2533,7 +2568,7 @@
 				{#each chatPending as p, pi (p.id)}
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
-					{@const sent = parseAttachments(parseThread(reply.body).text)}
+					{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
 					{@const brief = !reply.to ? readBrief(sent.text) : null}
 					<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
 					<article
@@ -2721,6 +2756,8 @@
 			ontellfleet={fleetView?.on ? mentionFromBox : undefined}
 			{fleetPeople}
 			fleetKind={focused?.pr ? 'review' : 'note'}
+			context={sendContext}
+			hint={sendHint}
 		/>
 	</div>
 	<VaultAdd

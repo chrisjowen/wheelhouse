@@ -3,6 +3,7 @@ import { taskSummary } from '../../../tests/helpers/task-summary';
 import type { Item } from './fold';
 import {
 	cardTag,
+	commandInThread,
 	parseMarkers,
 	parseThread,
 	resolveTopic,
@@ -387,5 +388,21 @@ describe('threadRows', () => {
 			['security', 0, 0],
 			[UNSORTED, 1, 0]
 		]);
+	});
+});
+
+describe('commands in a thread', () => {
+	it('names the thread after the command, and reads it back', () => {
+		expect(commandInThread('/brainstorming offline mode', 'spec-abc123')).toBe(
+			'/brainstorming [project spec-abc123] offline mode'
+		);
+		expect(commandInThread('/brainstorming', 'spec-abc123')).toBe(
+			'/brainstorming [project spec-abc123]'
+		);
+		expect(parseThread('/brainstorming [project spec-abc123] offline mode')).toEqual({
+			topic: 'spec-abc123',
+			text: '/brainstorming offline mode'
+		});
+		expect(parseThread('/compact')).toEqual({ topic: null, text: '/compact' });
 	});
 });
