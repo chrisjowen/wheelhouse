@@ -35,8 +35,8 @@
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewHref, liveReviewOn, reviewOpened } from '$lib/client/livereview.svelte';
 	import ReviewMenu from './fleet/ReviewMenu.svelte';
+	import { fleetFeedbackOn as fleetFeedbackOn_ } from '$lib/client/fleetfeedback.svelte';
 	import FleetFeedbackStrip from './fleet/FleetFeedbackStrip.svelte';
-	import FleetFeedbackSheet from './fleet/FleetFeedbackSheet.svelte';
 	import PreviewActions from '$lib/components/wh/plugins/PreviewActions.svelte';
 	import PreviewHelper from '$lib/components/wh/PreviewHelper.svelte';
 	import type { Pointer } from '$lib/previewhelper';
@@ -211,10 +211,7 @@
 	// page itself, in a new tab, with the review's panel on it.
 	const reviewLive = $derived(liveReviewOn());
 	// Request feedback from fleet (lib/fleetreview.ts): while Fleet is on and this Mac is paired.
-	const fleetFeedbackOn = $derived(
-		((page.data.navSections as string[] | undefined) ?? []).includes('fleet/menu') &&
-			page.data.fleetJoined === true
-	);
+	const fleetFeedbackOn = $derived(fleetFeedbackOn_(page.data));
 	// Whether the reported preview answers, so the overview never links to one that has stopped.
 	$effect(() => {
 		if (task?.preview) return previewChecks.watch(task.id);
@@ -1387,6 +1384,5 @@
 		{/if}
 		<Lightbox {shots} bind:index={shotIndex} />
 		<DiffDialog taskId={task.id} bind:file={diffFile} />
-		{#if fleetFeedbackOn}<FleetFeedbackSheet />{/if}
 	{/if}
 </svelte:element>

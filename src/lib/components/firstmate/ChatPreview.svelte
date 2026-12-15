@@ -20,6 +20,9 @@
 	import LivePreview from '$lib/components/wh/LivePreview.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import PreviewActions from '$lib/components/wh/plugins/PreviewActions.svelte';
+	import ReviewMenu from '$lib/components/wh/fleet/ReviewMenu.svelte';
+	import { fleetFeedbackOn } from '$lib/client/fleetfeedback.svelte';
+	import { page } from '$app/state';
 	import type { Box } from '$lib/motion';
 	import type { PreviewContext } from '$lib/plugins/types';
 
@@ -182,6 +185,10 @@
 		{/if}
 		<span class="ml-auto flex flex-wrap items-center justify-end gap-1">
 			{#if action}<PreviewActions preview={action} />{/if}
+			<!-- Request feedback from fleet on a task's preview (lib/fleetreview.ts). -->
+			{#if action?.taskId && task && task.status !== 'landed' && fleetFeedbackOn(page.data)}
+				<ReviewMenu task={{ id: task.id, title: task.shortTitle, url: action.url }} fleet />
+			{/if}
 			<!-- Only a plugin's review tab: the pull request on GitHub is linked beside it already. -->
 			{#if prLink && !prLink.external}
 				<a

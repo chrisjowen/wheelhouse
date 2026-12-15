@@ -21,6 +21,9 @@
 	import LivePreview from './LivePreview.svelte';
 	import PreviewHelper from './PreviewHelper.svelte';
 	import PreviewActions from './plugins/PreviewActions.svelte';
+	import { page } from '$app/state';
+	import ReviewMenu from './fleet/ReviewMenu.svelte';
+	import { fleetFeedbackOn } from '$lib/client/fleetfeedback.svelte';
 
 	/**
 	 * A task's live preview full screen: the page on the left, the preview
@@ -283,7 +286,12 @@
 		{/if}
 		{#if action}
 			<span class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1"
-				><PreviewActions preview={action} /></span
+				><PreviewActions
+					preview={action}
+				/>{#if action.taskId && fleetFeedbackOn(page.data)}<ReviewMenu
+						task={{ id: action.taskId, title: action.title ?? action.taskId, url: action.url }}
+						fleet
+					/>{/if}</span
 			>
 		{/if}
 	</div>

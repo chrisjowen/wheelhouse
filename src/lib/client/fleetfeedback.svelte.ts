@@ -181,3 +181,9 @@ class FleetFeedback {
 }
 
 export const fleetFeedback = new FleetFeedback();
+
+/** Whether the fleet can be asked from this page: Fleet on and this Mac paired (the root layout's data). */
+export const fleetFeedbackOn = (data: Record<string, unknown>) =>
+	((data.navSections as string[] | undefined) ?? []).includes('fleet/menu') &&
+	data.fleetJoined === true &&
+	!data.fleetReview;
