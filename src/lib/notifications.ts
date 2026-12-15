@@ -782,6 +782,73 @@ export function titleBody(message: string): { title: string; body: string } {
 	return { title: `${first.slice(0, 117).trimEnd()}…`, body: m.slice(0, 1000) };
 }
 
+/* -------------------------------------------------- @mentions in the chat */
+
+/**
+ * Who one or more `@` mentions in the chat's box send to, together: the fleet if any names it,
+ * else the people named; a team only on its own (one notification has one kind of recipient).
+ */
+export function mentionsTo(list: readonly NotifyTo[]): NotifyTo | null {
+	if (!list.length) return null;
+	if (list.some((t) => 'fleet' in t && t.fleet === true)) return { fleet: true };
+	const teams = list.filter((t) => 'team' in t && typeof t.team === 'string');
+	if (teams.length) return teams.length === list.length && teams.length === 1 ? teams[0] : null;
+	const people = list.flatMap((t) => ('people' in t ? (t.people as string[]) : []));
+	return people.length ? { people: [...new Set(people)] } : null;
+}
+
+/** A mention's words in the box: `@fleet`, `@maya`, `@team:platform`. */
+export function mentionLabel(to: NotifyTo): string {
+	if ('fleet' in to && to.fleet === true) return '@fleet';
+	if ('team' in to && typeof to.team === 'string') return `@team:${to.team}`;
+	if ('people' in to && Array.isArray(to.people)) return `@${(to.people as string[]).join(', @')}`;
+	return '@fleet';
+}
+
+const ABOUT_TITLES: Partial<Record<NotifyKind, (t: string) => string>> = {
+	review: (t) => `Review: ${t}`,
+	question: (t) => `A question about ${t}`,
+	waiting: (t) => `Blocked: ${t}`,
+	alert: (t) => `Something failed: ${t}`,
+	fyi: (t) => `For your information: ${t}`
+};
+
+/**
+ * What a message to the fleet says: about a task, a kind other than a note is titled by the
+ * task ("Review: <task>") with the words as its body; otherwise the words are title and body.
+ * Null when there is nothing to say.
+ */
+export function fleetMessage(
+	kind: NotifyKind,
+	words: string,
+	taskTitle: string | null
+): { title: string; body: string } | null {
+	const w = words.trim();
+	const head = taskTitle ? ABOUT_TITLES[kind]?.(taskTitle) : undefined;
+	if (head) return { title: head.slice(0, 120), body: w.slice(0, 1000) };
+	return w ? titleBody(w) : null;
+}
+
+/** A task (and its PR, when on GitHub) as a notification is about it. */
+export function aboutTask(task: {
+	id: string;
+	shortTitle: string;
+	projectId: string;
+	pr?: { url: string } | null;
+}): NotifyAbout {
+	const pr = task.pr?.url && /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(task.pr.url);
+	return {
+		task: {
+			id: task.id,
+			title: task.shortTitle,
+			...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
+		},
+		...(pr && task.pr
+			? { pr: { url: task.pr.url, repo: pr[1], number: Number(pr[2]), title: task.shortTitle } }
+			: {})
+	};
+}
+
 /* ---------------------------------------------------------------- rules */
 
 /** The event kinds a member's rule can be on: their ship's, and `ship.task.waiting` once it is sent. */

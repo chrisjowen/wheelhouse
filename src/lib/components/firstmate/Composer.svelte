@@ -3,10 +3,12 @@
 	import {
 		ArrowUp,
 		GitPullRequest,
+		AtSign,
 		Hash,
 		KeyRound,
 		LoaderCircle,
 		Paperclip,
+		Megaphone,
 		Plus,
 		Reply,
 		Square,
@@ -27,6 +29,16 @@
 	import MicButton from '$lib/components/wh/MicButton.svelte';
 	import { spaceToTalk } from '$lib/voice/spacehold';
 	import { composerBus } from './bus.svelte';
+	import {
+		KIND_WORDS,
+		mentionLabel,
+		mentionsTo,
+		parseRecipients,
+		SENDABLE_KINDS,
+		toWords,
+		type NotifyKind,
+		type NotifyTo
+	} from '$lib/notifications';
 
 	/**
 	 * The message box, pinned under the chat. Enter sends (Shift+Enter is a new
@@ -53,6 +65,9 @@
 	 * the box with why it goes there (a reply goes in the thread of the message
 	 * it answers); "#" also offers the threads, and picking one (or starting
 	 * with `#<thread>`) sends this message there instead.
+	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
+	 * a message that mentions them goes to them, as the kind picked beside the mention
+	 * (a note, a review request, …), and never to Firstmate.
 	 */
 	let {
 		via,
@@ -68,7 +83,10 @@
 		talkArea = null,
 		onvault,
 		onclear,
-		onnotify
+		onnotify,
+		ontellfleet,
+		fleetPeople = [],
+		fleetKind = 'note'
 	}: {
 		/** session: typed into Wheelhouse's session; inbox: Firstmate's inbox; null: nowhere. */
 		via: 'session' | 'inbox' | null;
@@ -94,6 +112,12 @@
 		onclear?: () => void;
 		/** With it, `/notify …` goes to the fleet instead of Firstmate; true once it is sent. */
 		onnotify?: (text: string) => Promise<boolean>;
+		/** With it, "@" mentions the fleet, and a message mentioning it goes there; true once sent. */
+		ontellfleet?: (m: { to: NotifyTo; kind: NotifyKind; words: string }) => Promise<boolean>;
+		/** The fleet's people "@" offers, by login. */
+		fleetPeople?: { login: string; name: string }[];
+		/** The kind a mention starts as (a review request for a task with a PR). */
+		fleetKind?: NotifyKind;
 	} = $props();
 
 	type ThreadOption = { topic: string; name: string; hue: number | null };
@@ -161,9 +185,13 @@
 	let stopping = $state(false);
 	let error = $state<string | null>(null);
 
-	type Menu = { kind: '/' | '#'; query: string; node: Text; start: number; end: number };
+	type Menu = { kind: '/' | '#' | '@'; query: string; node: Text; start: number; end: number };
 	let menu = $state<Menu | null>(null);
 	let active = $state(0);
+	/** Who the message mentions (`@fleet`, `@maya`), and the kind it goes to them as. */
+	let mentioned = $state<NotifyTo[]>([]);
+	let fleetAs = $state<NotifyKind>('note');
+	const mentionTo = $derived(mentioned.length ? mentionsTo(mentioned) : null);
 
 	const fleet = $derived(currentFleet());
 	const refs = $derived.by((): Ref[] => {
@@ -181,10 +209,30 @@
 	type Item =
 		| { kind: 'command'; c: SlashCommand }
 		| { kind: 'ref'; r: Ref }
-		| { kind: 'thread'; t: ThreadOption };
+		| { kind: 'thread'; t: ThreadOption }
+		| { kind: 'mention'; to: NotifyTo; name: string; sub: string };
+	/** Who "@" offers: the fleet, its people, and a login or team typed in full. */
+	function mentionItems(q: string): Item[] {
+		const out: Item[] = [];
+		if (!q || 'fleet everyone all'.split(' ').some((w) => w.startsWith(q)))
+			out.push({
+				kind: 'mention',
+				to: { fleet: true },
+				name: 'fleet',
+				sub: 'Everyone in the fleet'
+			});
+		for (const p of fleetPeople)
+			if (`${p.login} ${p.name}`.toLowerCase().includes(q))
+				out.push({ kind: 'mention', to: { people: [p.login] }, name: p.login, sub: p.name });
+		const typed = q && !out.length ? parseRecipients(q) : null;
+		if (typed && !('fleet' in typed))
+			out.push({ kind: 'mention', to: typed, name: q, sub: toWords(typed) });
+		return out.slice(0, 8);
+	}
 	const items = $derived.by((): Item[] => {
 		if (!menu) return [];
 		const q = menu.query.toLowerCase();
+		if (menu.kind === '@') return mentionItems(q);
 		if (menu.kind === '/') {
 			if (via !== 'session') return [];
 			// Each source stays one group under its heading; within it, names that start with the query first.
@@ -217,7 +265,12 @@
 
 	function refresh() {
 		if (!editor) return;
-		empty = !editor.textContent?.trim() && !editor.querySelector('[data-ref]');
+		empty = !editor.textContent?.trim() && !editor.querySelector('[data-ref], [data-mention]');
+		const was = mentioned.length;
+		mentioned = [...editor.querySelectorAll<HTMLElement>('[data-mention]')].map(
+			(el) => JSON.parse(el.dataset.mention!) as NotifyTo
+		);
+		if (!was && mentioned.length) fleetAs = fleetKind;
 		const sel = window.getSelection();
 		const node = sel?.anchorNode;
 		if (!sel || !sel.isCollapsed || !(node instanceof Text) || !editor.contains(node)) {
@@ -225,7 +278,9 @@
 			return;
 		}
 		const before = node.data.slice(0, sel.anchorOffset);
-		const m = before.match(/(?:^|[\s\u00a0])([/#])([\w.:-]*)$/);
+		const m = before.match(
+			ontellfleet ? /(?:^|[\s\u00a0])([/#@])([\w.:-]*)$/ : /(?:^|[\s\u00a0])([/#])([\w.:-]*)$/
+		);
 		if (!m) {
 			menu = null;
 			return;
@@ -241,7 +296,7 @@
 				return;
 			}
 		}
-		const kind = m[1] as '/' | '#';
+		const kind = m[1] as Menu['kind'];
 		if (!menu || menu.kind !== kind || menu.query !== m[2]) active = 0;
 		menu = { kind, query: m[2], node, start, end: sel.anchorOffset };
 	}
@@ -265,6 +320,17 @@
 		return s;
 	}
 
+	/** A mention of the fleet or its people: the message goes to them, not to Firstmate. */
+	function mentionChip(to: NotifyTo): HTMLSpanElement {
+		const s = document.createElement('span');
+		s.contentEditable = 'false';
+		s.dataset.mention = JSON.stringify(to);
+		s.className = 'mention-chip';
+		s.textContent = mentionLabel(to);
+		s.title = `Sent to ${toWords(to)}, not to Firstmate`;
+		return s;
+	}
+
 	function choose(item: Item) {
 		if (!menu || !editor) return;
 		const { node, start, end } = menu;
@@ -282,6 +348,10 @@
 		} else if (item.kind === 'command') {
 			last = document.createTextNode(`/${item.c.name}\u00a0`);
 			r.insertNode(last);
+		} else if (item.kind === 'mention') {
+			last = document.createTextNode('\u00a0');
+			r.insertNode(last);
+			r.insertNode(mentionChip(item.to));
 		} else {
 			last = document.createTextNode('\u00a0');
 			r.insertNode(last);
@@ -309,6 +379,30 @@
 		refresh();
 	}
 
+	/** Tell the fleet on a focused task: the box starts with "@fleet", ready for the words. */
+	async function mentionAtStart(to: NotifyTo) {
+		if (!editor) return;
+		if (!editor.querySelector('[data-mention]')) {
+			// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
+			editor.prepend(mentionChip(to), document.createTextNode('\u00a0'));
+		}
+		editor.focus();
+		await tick();
+		const r = document.createRange();
+		r.selectNodeContents(editor);
+		r.collapse(false);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(r);
+		refresh();
+	}
+	$effect(() => {
+		const to = composerBus.mention;
+		if (to && editor && ontellfleet) {
+			composerBus.mention = null;
+			void mentionAtStart(to);
+		}
+	});
+
 	// Taken once the box can take it (the session may still be loading when it arrives).
 	$effect(() => {
 		const ref = composerBus.pending;
@@ -325,6 +419,7 @@
 		if (n instanceof Text) return [n.data];
 		if (!(n instanceof HTMLElement)) return [];
 		if (n.dataset.ref) return [JSON.parse(n.dataset.ref) as Ref];
+		if (n.dataset.mention) return [];
 		if (n.tagName === 'BR') return ['\n'];
 		const inner = [...n.childNodes].flatMap((c) => pieces(c, root));
 		return n !== root && n.tagName === 'DIV' ? ['\n', ...inner] : inner;
@@ -357,6 +452,27 @@
 			empty = true;
 			menu = null;
 			onclear();
+			return;
+		}
+		// A message mentioning the fleet goes to it, as the kind picked: never to Firstmate.
+		if (editor && ontellfleet && mentioned.length) {
+			const to = mentionsTo(mentioned);
+			if (!to) {
+				error = 'A team goes on its own: mention the team, or the fleet and people, not both.';
+				return;
+			}
+			if (attachments.drafts.length) {
+				error = 'Files can’t go to the fleet: send them to Firstmate on their own.';
+				return;
+			}
+			error = null;
+			if (await ontellfleet({ to, kind: fleetAs, words: compose(pieces(editor, editor)).trim() })) {
+				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
+				editor.innerHTML = '';
+				empty = true;
+				mentioned = [];
+				menu = null;
+			}
 			return;
 		}
 		// "/notify <who> <message>" tells the fleet (lib/notifications.ts): never sent to Firstmate.
@@ -477,9 +593,13 @@
 		<div
 			class="absolute right-0 bottom-full left-0 z-20 mb-2 no-scrollbar max-h-80 overflow-y-auto rounded-xl border bg-popover p-1.5 shadow-lg"
 			role="listbox"
-			aria-label={menu.kind === '/' ? 'Commands' : 'Threads, tasks and pull requests'}
+			aria-label={menu.kind === '/'
+				? 'Commands'
+				: menu.kind === '@'
+					? 'The fleet and its people'
+					: 'Threads, tasks and pull requests'}
 		>
-			{#each items as item, i (item.kind === 'command' ? item.c.name : item.kind === 'thread' ? `thread:${item.t.topic}` : `${item.r.kind}:${item.r.id}`)}
+			{#each items as item, i (item.kind === 'command' ? item.c.name : item.kind === 'thread' ? `thread:${item.t.topic}` : item.kind === 'mention' ? `@${item.name}` : `${item.r.kind}:${item.r.id}`)}
 				{@const prev = items[i - 1]}
 				{#if item.kind === 'command' && (!prev || (prev.kind === 'command' && commandGroup(prev.c) !== commandGroup(item.c)))}
 					<div class="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
@@ -499,7 +619,17 @@
 					}}
 					onmouseenter={() => (active = i)}
 				>
-					{#if item.kind === 'thread'}
+					{#if item.kind === 'mention'}
+						{#if 'fleet' in item.to}<Megaphone
+								class="size-4 shrink-0 text-brass"
+								aria-hidden="true"
+							/>{:else}<AtSign
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>{/if}
+						<span class="shrink-0 font-medium">@{item.name}</span>
+						<span class="min-w-0 truncate text-muted-foreground">{item.sub}</span>
+					{:else if item.kind === 'thread'}
 						<span
 							class="thread-dot mr-0.5 ml-1"
 							data-hue={item.t.hue ?? undefined}
@@ -529,6 +659,29 @@
 		</div>
 	{/if}
 
+	{#if mentioned.length}
+		<div class="fleet-bar" data-fleet-mention>
+			<Megaphone class="size-4 shrink-0 text-brass" aria-hidden="true" />
+			<span class="min-w-0 truncate"
+				>{mentionTo ? `To ${toWords(mentionTo)}` : 'A team goes on its own'}</span
+			>
+			<label class="flex shrink-0 items-center gap-1.5">
+				<span class="max-sm:sr-only">as</span>
+				<select
+					class="fleet-kind"
+					value={fleetAs}
+					onchange={(e) => (fleetAs = e.currentTarget.value as NotifyKind)}
+					aria-label="What kind of message"
+					data-fleet-kind
+					>{#each SENDABLE_KINDS as k (k)}<option value={k} selected={k === fleetAs}
+							>{KIND_WORDS[k].name}</option
+						>{/each}</select
+				>
+			</label>
+			<span class="ml-auto shrink-0 text-muted-foreground max-sm:hidden">Not sent to Firstmate</span
+			>
+		</div>
+	{/if}
 	{#if sendIn || (thread && chosen === null)}
 		<div
 			class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground max-md:hidden"
@@ -781,6 +934,43 @@
 	}
 	.editor :global(.dictation-forming) {
 		color: var(--muted-foreground);
+	}
+	.editor :global(.mention-chip) {
+		display: inline-block;
+		margin: 0 1px;
+		padding: 0 0.45em;
+		border-radius: 0.375rem;
+		background: color-mix(in oklab, var(--brass) 16%, transparent);
+		color: var(--brass);
+		font-size: 0.875em;
+		font-weight: 500;
+		line-height: 1.6;
+		white-space: nowrap;
+		user-select: all;
+	}
+	.fleet-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		margin-bottom: 0.375rem;
+		font-size: 0.75rem;
+	}
+	.fleet-kind {
+		max-width: 11rem;
+		min-height: 1.75rem;
+		border-radius: 0.375rem;
+		border: 1px solid var(--border);
+		background: var(--background);
+		padding: 0 0.375rem;
+		font-size: 0.75rem;
+		color: var(--foreground);
+	}
+	@media (width < 48rem) {
+		.fleet-kind {
+			min-height: 2.75rem;
+			font-size: 1rem;
+		}
 	}
 	.editor :global(.ref-chip) {
 		display: inline-block;

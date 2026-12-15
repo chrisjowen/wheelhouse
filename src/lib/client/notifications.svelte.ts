@@ -124,7 +124,22 @@ export async function handToFirstmate(n: FleetNotification, token: string): Prom
 	return setNotifyState(n, 'handed_to_firstmate', token);
 }
 
-/** One sent by hand: Tell the fleet (`manual`), `/notify` (`slash`), or a reply to a card. */
+/** A message the captain sent the fleet from the chat, shown where it was sent (`where`), this visit. */
+export interface SentToFleet {
+	id: string;
+	at: number;
+	/** The focused task's (`task:<id>`) or the thread's (`thread:<topic>`) conversation. */
+	where: string;
+	kind: NotifyKind;
+	to: NotifyTo;
+	title: string;
+	body: string;
+	/** How many it reached, when Fleetyard said. */
+	recipients: number | null;
+}
+export const sentToFleet = $state<{ list: SentToFleet[] }>({ list: [] });
+
+/** One sent by hand: an `@` mention in the chat (`manual`), `/notify` (`slash`), or a reply to a card. */
 export async function sendNotification(
 	body: {
 		fleet?: string;

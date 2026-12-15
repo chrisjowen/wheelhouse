@@ -15,6 +15,7 @@
 		KeyRound,
 		LoaderCircle,
 		Maximize2,
+		Megaphone,
 		MessageCircleQuestion,
 		Minimize2,
 		PanelLeft,
@@ -117,23 +118,31 @@
 	import { clearedAfter, handled, HEALTH } from '$lib/chat/health';
 	import { healthTidy, tidyHealth } from '$lib/client/healththread';
 	import {
+		aboutTask,
 		FLEET,
 		fleetAlerts,
+		fleetMessage,
 		handId,
 		isFleetTopic,
 		isGone,
 		isOpen,
+		KIND_WORDS,
 		markYours,
 		parseNotifyCommand,
 		senderOf,
 		topicSender,
-		type FleetNotification
+		toWords,
+		type FleetNotification,
+		type NotifyKind,
+		type NotifyTo
 	} from '$lib/notifications';
 	import {
 		clearNotifications,
 		loadNotifications,
 		sendNotification,
-		sendSample
+		sendSample,
+		sentToFleet,
+		type SentToFleet
 	} from '$lib/client/notifications.svelte';
 	import FleetCard from './FleetCard.svelte';
 	import FleetSendAsk from './FleetSendAsk.svelte';
@@ -768,8 +777,44 @@
 			.then((v) => (samples = (v as { samples?: typeof samples } | null)?.samples ?? []))
 			.catch(() => {});
 	});
-	/** `/notify <fleet | login | team:slug> <message>` from the box: sent to the fleet, never to Firstmate. */
+	/**
+	 * Tells the fleet from the box (an `@fleet` mention, or `/notify`), never Firstmate: about the
+	 * focused task (and its PR) when there is one; the message then shows in this conversation.
+	 */
 	let notifyNotice = $state<{ text: string; tone: 'ok' | 'fail' } | null>(null);
+	const focused = $derived(focusTask ? (tasks.find((t) => t.id === focusTask) ?? null) : null);
+	async function tellFleet(m: {
+		to: NotifyTo;
+		kind: NotifyKind;
+		title: string;
+		body: string;
+		via: 'manual' | 'slash';
+	}): Promise<boolean> {
+		const r = await sendNotification(
+			{ ...m, ...(focused ? { about: aboutTask(focused) } : {}) },
+			token
+		);
+		if (!r.ok) {
+			notifyNotice = { text: `Not sent: ${r.error}`, tone: 'fail' };
+			return false;
+		}
+		notifyNotice = null;
+		const sent = r.value as { recipients?: number | null } | undefined;
+		sentToFleet.list = [
+			...sentToFleet.list,
+			{
+				id: crypto.randomUUID(),
+				at: Date.now(),
+				where: sentWhere,
+				kind: m.kind,
+				to: m.to,
+				title: m.title,
+				body: m.body,
+				recipients: sent?.recipients ?? null
+			}
+		];
+		return true;
+	}
 	async function notifyFromBox(text: string): Promise<boolean> {
 		const cmd = parseNotifyCommand(text);
 		if (!cmd) return false;
@@ -777,37 +822,50 @@
 			notifyNotice = { text: cmd.why, tone: 'fail' };
 			return false;
 		}
-		const task = focusTask ? tasks.find((t) => t.id === focusTask) : null;
-		const r = await sendNotification(
-			{
-				kind: cmd.kind,
-				to: cmd.to,
-				title: cmd.title,
-				body: cmd.body,
-				...(task
-					? {
-							about: {
-								task: {
-									id: task.id,
-									title: task.shortTitle,
-									...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
-								}
-							}
-						}
-					: {}),
-				via: 'slash'
-			},
-			token
-		);
-		const sent = r.ok ? (r.value as { recipients?: number | null } | undefined) : null;
-		notifyNotice = r.ok
-			? {
-					text: `Sent to the fleet${sent?.recipients ? ` (${sent.recipients} ${sent.recipients === 1 ? 'person' : 'people'})` : ''}: ${cmd.title}`,
-					tone: 'ok'
-				}
-			: { text: `Not sent: ${r.error}`, tone: 'fail' };
-		return r.ok;
+		return tellFleet({ ...cmd, via: 'slash' });
 	}
+	/** An `@` mention's message, as the kind picked beside it. */
+	async function mentionFromBox(m: {
+		to: NotifyTo;
+		kind: NotifyKind;
+		words: string;
+	}): Promise<boolean> {
+		const said = fleetMessage(m.kind, m.words, focused?.shortTitle ?? null);
+		if (!said) {
+			notifyNotice = { text: 'Say something to send to the fleet.', tone: 'fail' };
+			return false;
+		}
+		return tellFleet({ to: m.to, kind: m.kind, ...said, via: 'manual' });
+	}
+	/** The fleet's people "@" offers: those who have sent this ship something. */
+	const fleetPeople = $derived.by(() => {
+		// Made for this list only, never kept: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const seen = new Map<string, string>();
+		for (const n of fleetView?.notifications ?? []) {
+			const login = n.source.member?.login;
+			if (n.source.type !== 'source' && login && !seen.has(login))
+				seen.set(login, n.source.member?.name ?? login);
+		}
+		return [...seen].map(([login, name]) => ({ login, name }));
+	});
+	/** Where a message to the fleet shows: the focused task's conversation, or the thread's. */
+	const sentWhere = $derived(focusTask ? `task:${focusTask}` : `thread:${current ?? ''}`);
+	/** What the captain told the fleet from here, each before the first message after it. */
+	const sentPlaced = $derived.by(() => {
+		// Rebuilt from scratch on each change, never mutated afterwards: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const before = new Map<number, SentToFleet[]>();
+		const end: SentToFleet[] = [];
+		const times = items.map((it) => Date.parse(it.at));
+		for (const m of sentToFleet.list) {
+			if (m.where !== sentWhere) continue;
+			const i = times.findIndex((t) => !Number.isNaN(t) && t > m.at);
+			if (i < 0) end.push(m);
+			else if (i > drawnFrom) before.set(i, [...(before.get(i) ?? []), m]);
+		}
+		return { before, end };
+	});
 	const notifyCommand = {
 		name: 'notify',
 		description: 'Tell your fleet: /notify <fleet | login | team:slug> <message>',
@@ -1612,6 +1670,33 @@
 	{/if}
 {/snippet}
 
+{#snippet sentEntry(m: SentToFleet)}
+	<article class="msg msg-captain" aria-label="You told {toWords(m.to)}" data-sent-to-fleet>
+		<span class="captain-avatar">C</span>
+		<div class="min-w-0 flex-1">
+			<header class="msg-head">
+				<span class="msg-name">You</span><time datetime={new Date(m.at).toISOString()}
+					>{time(new Date(m.at).toISOString())}</time
+				>
+				<span class="inline-flex min-w-0 items-center gap-1 text-brass"
+					><Megaphone class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate"
+						>{KIND_WORDS[m.kind].name} to {toWords(m.to)}{m.recipients
+							? ` · ${m.recipients} ${m.recipients === 1 ? 'person' : 'people'}`
+							: ''}</span
+					></span
+				>
+			</header>
+			<div class="bubble-row">
+				<div class="bubble bubble-captain bubble-fleet">
+					<p class="font-medium">{m.title}</p>
+					{#if m.body}<p class="whitespace-pre-wrap">{m.body}</p>{/if}
+					<p class="mt-1 text-xs text-muted-foreground">Sent to the fleet, not to Firstmate</p>
+				</div>
+			</div>
+		</div>
+	</article>
+{/snippet}
+
 {#snippet fleetEntry(n: FleetNotification)}
 	<FleetCard
 		{n}
@@ -2087,6 +2172,7 @@
 					{#each fleetPlaced.before.get(i) ?? [] as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(
 							n
 						)}{/each}
+					{#each sentPlaced.before.get(i) ?? [] as m (m.id)}{@render sentEntry(m)}{/each}
 					{#if discussed.hidden.has(item.id) || v === 'hide'}
 						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
@@ -2437,6 +2523,7 @@
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
 				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+				{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
 				{#if fleetThread}
 					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
 					{#if !fleetSender}
@@ -2631,6 +2718,9 @@
 			onclear={() =>
 				current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
 			onnotify={fleetView?.on ? notifyFromBox : undefined}
+			ontellfleet={fleetView?.on ? mentionFromBox : undefined}
+			{fleetPeople}
+			fleetKind={focused?.pr ? 'review' : 'note'}
 		/>
 	</div>
 	<VaultAdd
