@@ -10,6 +10,7 @@ import { DEFAULT_GATEWAY } from '../src/lib/cloud';
 import { parseHarness, type Harness } from '../src/lib/harness';
 import { resolveHarness, savedAgentForServer, savedHarnessNow } from './harness';
 import { UPLOAD_MAX_BYTES } from '../src/lib/chat/attachments';
+import { defaultCacheControl } from '../src/lib/pwa';
 import { detectHosted, PREVIEW_PROXY_ENV, PREVIEW_URL_ENV } from '../src/lib/hosted';
 import { ALLOWED_HOSTS_ENV, parseAllowedHosts } from '../src/lib/server/session';
 import { parsePreviewPorts, PREVIEW_PORTS_ENV } from '../src/lib/server/previewproxy';
@@ -436,7 +437,11 @@ async function serve(opts: { port: number }): Promise<void> {
 	);
 	// Requests for *.localhost names go to plugins' host routes, never to SvelteKit's handler.
 	const server = createServer((req, res) => {
-		if (!restart(req, res) && !runtimeHolder()?.request?.(req, res)) handler(req, res);
+		if (restart(req, res) || runtimeHolder()?.request?.(req, res)) return;
+		// Pages and the version file are checked with this server each time, so a new build shows at once (lib/pwa.ts).
+		const keep = defaultCacheControl(new URL(req.url ?? '/', 'http://wheelhouse').pathname);
+		if (keep) res.setHeader('cache-control', keep);
+		handler(req, res);
 	});
 	// So an upgrade or plugin change made from a page can restart this server too.
 	setRestart(() => close(RESTART_EXIT));

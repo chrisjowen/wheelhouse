@@ -59,3 +59,14 @@ export function route(
 /** Whether an answer may be kept: a plain success, not a redirect to a sign-in page. */
 export const keepable = (res: { ok: boolean; redirected: boolean; type: string }) =>
 	res.ok && !res.redirected && res.type === 'basic';
+
+/**
+ * The `cache-control` the server gives an answer that set none. A page, the
+ * service worker and `_app/version.json` must be asked of the server every time
+ * (`no-cache` still lets the browser keep a copy and check it with its ETag),
+ * else a phone keeps showing the build it last saw after Wheelhouse is updated.
+ * Only a build's own files, whose names change with their content, may be kept
+ * as they are; adapter-node marks those immutable itself.
+ */
+export const defaultCacheControl = (pathname: string): string | null =>
+	pathname.startsWith('/_app/immutable/') ? null : 'no-cache';

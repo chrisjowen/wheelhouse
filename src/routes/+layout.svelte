@@ -2,7 +2,7 @@
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto, invalidateAll, onNavigate, replaceState } from '$app/navigation';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
 	import { currentCrew, live } from '$lib/client/live.svelte';
 	import { inbox } from '$lib/client/inbox.svelte';
 	import { setMateNames } from '$lib/client/matenames.svelte';
@@ -20,10 +20,12 @@
 	import { startBeacon } from '$lib/client/beacon';
 	import { remoteSession } from '$lib/client/remote-session.svelte';
 	import { install } from '$lib/client/install.svelte';
+	import { refreshWorker, watchForUpdates } from '$lib/client/appupdate';
 	import Header from '$lib/components/wh/Header.svelte';
 	import Sidebar from '$lib/components/wh/Sidebar.svelte';
 	import Notices from '$lib/components/wh/Notices.svelte';
 	import RemoteSessionNotice from '$lib/components/wh/RemoteSessionNotice.svelte';
+	import UpdateNotice from '$lib/components/wh/UpdateNotice.svelte';
 	import TaskLinks from '$lib/components/wh/TaskLinks.svelte';
 	import NotificationsSheet from '$lib/components/wh/bell/NotificationsSheet.svelte';
 	import UndoToast from '$lib/components/wh/UndoToast.svelte';
@@ -150,8 +152,14 @@
 		const unremote = remoteSession.start(page.data.relayed === true);
 		readTheme();
 		const uninstall = install.listen();
-		// Wheelhouse restarted its server: reload every page's data and the new session token.
-		const unwatch = live.onRestart(() => void invalidateAll());
+		// A page left open (a phone's) learns of a new build when it comes back; UpdateNotice offers the reload.
+		const updates = watchForUpdates({ check: () => updated.check(), refreshWorker });
+		// Wheelhouse restarted its server: reload every page's data and the new session token, and
+		// ask whether it was updated, since this page still runs the build it loaded.
+		const unwatch = live.onRestart(() => {
+			void invalidateAll();
+			updates.now();
+		});
 		const disconnect = live.connect();
 		const unrewrite = rewriteLinks(document);
 		// Seen through Wheelhouse Cloud (or a hosted environment), links show where they open, marked.
@@ -163,6 +171,7 @@
 		return () => {
 			unremote();
 			uninstall();
+			updates.stop();
 			unwatch();
 			disconnect();
 			unrewrite();
@@ -199,6 +208,7 @@
 	{:else if livemode}
 		<div class="flex h-dvh flex-col overflow-hidden" data-live-mode>
 			<RemoteSessionNotice />
+			<UpdateNotice />
 			<LiveView />
 		</div>
 		<TaskLinks />
@@ -220,6 +230,7 @@
 				/>
 			</div>
 			<RemoteSessionNotice />
+			<UpdateNotice />
 			<Notices />
 			<div class="flex {fixed ? 'min-h-0 flex-1' : ''}">
 				<Sidebar {sections} {decisionsOpen} fill={fixed} />
