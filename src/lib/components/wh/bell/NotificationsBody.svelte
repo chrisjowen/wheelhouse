@@ -187,7 +187,7 @@
 			<Button
 				variant="ghost"
 				size="icon-xs"
-				class="-mr-0.5 text-muted-foreground md:group-focus-within:opacity-100 md:group-hover:opacity-100 pointer-coarse:-mt-2 pointer-coarse:size-10 md:pointer-fine:opacity-0"
+				class="-mr-0.5 text-muted-foreground/70 hover:text-foreground pointer-coarse:-mt-2 pointer-coarse:size-10"
 				aria-label="Clear {a.title}"
 				title="Clear it (Undo brings it back)"
 				onclick={() => clear(a)}><X /></Button

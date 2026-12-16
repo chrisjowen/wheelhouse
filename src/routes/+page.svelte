@@ -5,7 +5,16 @@
 	import { currentFleet, currentHealth, currentMessages, live } from '$lib/client/live.svelte';
 	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
 	import { healthTidy } from '$lib/client/healththread';
-	import { byTask, fleetSummary, isFleetTopic, markYours, senderRows } from '$lib/notifications';
+	import {
+		byTask,
+		fleetSummary,
+		isFleetTopic,
+		markYours,
+		senderRows,
+		type FleetNotification
+	} from '$lib/notifications';
+	import { clearNotifications, setNotifyState } from '$lib/client/notifications.svelte';
+	import { undo } from '$lib/client/dismiss.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
@@ -162,9 +171,20 @@
 			...fleetSummary(list, live.now),
 			toSend: v.asks.length,
 			senders: senderRows(list, live.now),
-			byTask: byTask(list, live.now)
+			byTask: byTask(list, live.now),
+			list
 		};
 	});
+	/** A rail row's ×: its notifications are handled, on every device, with Undo. */
+	function dismissFleet(list: FleetNotification[], what: string) {
+		const token = data.sessionToken;
+		void clearNotifications(list, false, token).then((r) => {
+			if (r.ok)
+				undo.show(`Dismissed ${what}`, () => {
+					for (const n of list) void setNotifyState(n, 'open', token);
+				});
+		});
+	}
 	$effect(() => aliases.load());
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
 
@@ -544,6 +564,7 @@
 		healthActive={!focus && thread === HEALTH}
 		fleet={fleetRail}
 		fleetActive={!focus && isFleetTopic(thread) ? thread : null}
+		onDismissFleet={dismissFleet}
 		onFleet={(topic) => {
 			pickThread(thread === topic && !focus ? null : topic);
 			if (!wide) railOpen = false;
