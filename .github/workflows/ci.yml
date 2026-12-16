@@ -150,3 +150,34 @@ jobs:
       - name: Passkeys in Chrome
         if: matrix.store == 'sqlite'
         run: npm run test:browser -w packages/gateway
+
+  android-tv:
+    # The Google TV app (tv/android): the APKs a captain sideloads, kept as this run's artifact,
+    # one opening Fleetyard and one Fleetyard Dev, and a debug build (tv/android/README.md).
+    name: Google TV app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the APKs
+        working-directory: tv/android
+        run: |
+          mkdir -p out
+          ./gradlew --no-daemon assembleDebug assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk out/wheelhouse-tv.apk
+          cp app/build/outputs/apk/debug/app-debug.apk out/wheelhouse-tv-debug.apk
+          ./gradlew --no-daemon assembleRelease -Pwheelhouse.url=https://dev.fleetyard.io/tv
+          cp app/build/outputs/apk/release/app-release.apk out/wheelhouse-tv-dev-fleetyard.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheelhouse-tv
+          path: tv/android/out/*.apk
+          if-no-files-found: error

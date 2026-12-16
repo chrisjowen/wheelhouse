@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wheelhouse's anchor (static/favicon.svg) in its gold ring, as static/icon-512.png draws it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#332A1C"
+        android:pathData="M25,54a29,29 0,1 0,58 0a29,29 0,1 0,-58 0z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#B8893A" />
+    <group
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="36"
+        android:translateY="36">
+        <path
+            android:pathData="M12,22V8M5,12H2a10,10 0,0 0,20 0h-3M9,5a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z"
+            android:strokeWidth="2"
+            android:strokeColor="#E8B04A"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

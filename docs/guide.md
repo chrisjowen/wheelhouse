@@ -176,6 +176,8 @@ Each takes `--config-dir <dir>`; the shared profile and pairing remain in `<conf
 
 Through Wheelhouse Cloud a TV signs in as a **screen** (wheelhouse-cloud `docs/screens.md`): it opens the gateway's `/tv`, shows a code and a two-word name, and you approve it on your phone with your passkey. Its relay session reaches only `/tv`, the app's built files and `/api/tv/` (writing to `/api/tv/` alone), previews to look at, never a WebSocket: the gateway, the connector and Wheelhouse each hold it to that. Wheelhouse refuses `/api/tv/decide` any decision that needs a passkey (`403 needs_phone`), and **Send to my phone** puts it on your **My machines** with a QR code on the TV. On a machine with pinned passkeys the passkey signs the TV's grant once, which Wheelhouse keeps in `<config-dir>/cloud/screens/` until it runs out (at most 15 days) or the TV is removed. On this computer, `/tv` opens in any browser.
 
+On a Google TV, sideload the Wheelhouse app ([tv/android](../tv/android/README.md)): it opens the gateway's `/tv` full screen, sends the remote's Back to the page, and hears **Talk to Firstmate** through the remote's mic.
+
 ### Installing Wheelhouse as an app
 
 Wheelhouse can be installed as an app of its own, in a window without the browser's bar, from `http://127.0.0.1` on the computer it runs on or over HTTPS through [Gateway remote access](#gateway-remote-access) on a phone. When the browser offers to install it (Chrome, Edge), the menu shows **Install Wheelhouse**, at the foot of the left-hand menu or in a phone's menu drawer, which opens the browser's own install dialog. Safari and Firefox never make that offer, so the item is not there: on an iPhone, use Share → **Add to Home Screen**.
