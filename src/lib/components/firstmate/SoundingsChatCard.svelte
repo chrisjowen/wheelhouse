@@ -99,6 +99,9 @@
 			>
 			{#if card.more}<span>{card.more} more {card.more === 1 ? 'item' : 'items'} in the report</span
 				>{/if}
+			<span class="ml-auto" data-soundings-no-reply
+				>From Wheelhouse’s health check: no one to reply to</span
+			>
 		</p>
 	</div>
 </article>

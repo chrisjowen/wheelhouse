@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertsFor, digest, QUIET_AFTER_MS, stillHolds } from './bell';
+import { alertReply, alertsFor, digest, QUIET_AFTER_MS, replyHref, stillHolds } from './bell';
 import type { ShipAlert } from './types';
 import { fleetOf, prGreen, question, taskSummary } from '../../tests/helpers/task-summary';
 
@@ -168,5 +168,30 @@ describe('digest', () => {
 		expect(digest('abc')).toBe(digest('abc'));
 		expect(digest('abc')).not.toBe(digest('abd'));
 		expect(digest('')).toMatch(/^[0-9a-f]{16}$/);
+	});
+});
+
+describe('alertReply', () => {
+	const at = { id: 'x', kind: 'stuck' as const, taskId: 't1', text: 'Blocked on review' };
+	it('answers a task’s alert in its conversation, starting the message', () => {
+		const r = alertReply(at);
+		expect(r).toEqual({ to: 'task', taskId: 't1', draft: 'About “Blocked on review”: ' });
+		expect(replyHref(r as Extract<typeof r, { to: 'task' }>)).toBe(
+			'/?task=t1&draft=About%20%E2%80%9CBlocked%20on%20review%E2%80%9D%3A%20'
+		);
+	});
+	it('answers Firstmate’s own question in the chat', () => {
+		expect(alertReply({ ...at, kind: 'question', taskId: null }).to).toBe('firstmate');
+	});
+	it('answers a fleet alert on its card, by the notification’s id', () => {
+		expect(alertReply({ ...at, kind: 'fleet', id: 'fleet:larkspur:n-1:2', taskId: null })).toEqual({
+			to: 'fleet',
+			fleet: 'larkspur',
+			id: 'n-1:2'
+		});
+	});
+	it('says why an issue, a health finding or a paused source has no one to answer', () => {
+		for (const kind of ['issue', 'health', 'events-paused'] as const)
+			expect(alertReply({ ...at, kind, taskId: null }).to).toBe('none');
 	});
 });

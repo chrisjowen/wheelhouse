@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Button } from '$lib/components/ui/button';
-	import { ArrowLeft, BellRing, Check, ExternalLink, Settings, X } from '@lucide/svelte';
-	import { ALERT_KINDS } from '$lib/bell';
+	import { ArrowLeft, BellRing, Check, ExternalLink, Reply, Settings, X } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import { ALERT_KINDS, alertReply, replyHref } from '$lib/bell';
+	import { replyAsk, undo } from '$lib/client/dismiss.svelte';
+	import { FLEET } from '$lib/notifications';
 	import { bell, kindLabel } from '$lib/client/bell.svelte';
 	import { currentFleet, live } from '$lib/client/live.svelte';
 	import { aliases } from '$lib/client/aliases.svelte';
@@ -17,7 +20,10 @@
 	 * in a sheet on a phone (NotificationsPane, NotificationsSheet): what still waits
 	 * on the captain pinned under Needs you with its one-tap actions, the rest newest
 	 * first under its project, and, behind the gear, this browser's settings. A row
-	 * opens its task, decision or page and is marked read.
+	 * opens its task, decision or page and is marked read. Its × clears it, with Undo;
+	 * Reply answers whoever it came from (lib/bell.ts alertReply): the task's conversation
+	 * with the message started, the fleet card's reply box, or Firstmate; a row nobody
+	 * sent says so.
 	 */
 	let { view = $bindable('list') }: { view?: 'list' | 'settings' } = $props();
 
@@ -60,6 +66,22 @@
 			a.actions.find((x) => x.kind === 'open' && !x.external) ??
 			a.actions.find((x) => x.kind === 'open')
 		);
+	}
+
+	function clear(a: ShipAlert) {
+		bell.clear(a);
+		undo.show(`Cleared: ${a.title}`, () => bell.unclear(a));
+	}
+
+	async function reply(a: ShipAlert) {
+		const r = alertReply(a);
+		if (r.to === 'none') return;
+		bell.markRead(a);
+		bell.open = false;
+		if (r.to === 'fleet') {
+			await goto(`/?thread=${FLEET}`);
+			replyAsk.id = r.id;
+		} else await goto(replyHref(r));
 	}
 
 	function follow(a: ShipAlert) {
@@ -120,6 +142,7 @@
 {#snippet row(a: ShipAlert, needs: boolean)}
 	{@const tone = alertTone[a.kind]}
 	{@const read = bell.isRead(a)}
+	{@const to = alertReply(a)}
 	<li class="group relative border-b border-border/60 last:border-b-0" data-alert={a.id}>
 		{#if needs}<span class="absolute inset-y-0 left-0 w-0.5 {dotClass[tone]}" aria-hidden="true"
 			></span>{/if}
@@ -145,13 +168,29 @@
 					{#if !read}<span class="sr-only">Unread.</span>{/if}
 				</button>
 				{#if needs}{@render actions(a)}{/if}
+				{#if to.to === 'none'}
+					<p class="mt-1 text-[0.7rem] text-muted-foreground" data-alert-no-reply>{to.why}</p>
+				{:else}
+					<button
+						type="button"
+						class="mt-1 -ml-1 inline-flex min-h-7 cursor-pointer items-center gap-1 rounded px-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:min-h-10"
+						onclick={() => void reply(a)}
+						data-alert-reply={to.to}
+						><Reply class="size-3.5" aria-hidden="true" />{to.to === 'fleet'
+							? 'Reply'
+							: to.to === 'task'
+								? 'Reply in its conversation'
+								: 'Reply to Firstmate'}</button
+					>
+				{/if}
 			</div>
 			<Button
 				variant="ghost"
 				size="icon-xs"
 				class="-mr-0.5 text-muted-foreground md:group-focus-within:opacity-100 md:group-hover:opacity-100 pointer-coarse:-mt-2 pointer-coarse:size-10 md:pointer-fine:opacity-0"
 				aria-label="Clear {a.title}"
-				onclick={() => bell.clear(a)}><X /></Button
+				title="Clear it (Undo brings it back)"
+				onclick={() => clear(a)}><X /></Button
 			>
 		</div>
 	</li>

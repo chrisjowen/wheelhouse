@@ -468,7 +468,8 @@
 		railOpen = !railOpen;
 	}
 
-	// ⌥0 (or Esc) reads everything again; ⌥1–9 focus the rail's first nine cards.
+	// Esc closes what it is in first: the task's panel, or a task's view over the chat (back to
+	// its chat); else, like ⌥0, reads everything again. ⌥1–9 focus the rail's first nine cards.
 	function keydown(e: KeyboardEvent) {
 		const target = e.target as Element | null;
 		if (target?.closest?.('[data-firstmate-terminal]')) return;
@@ -478,7 +479,9 @@
 			);
 			if (typing) return;
 			e.preventDefault();
-			focusOn(null);
+			if (split && !panelFolded && target?.closest?.('[data-task-panel]')) foldPanel(true);
+			else if (!split && tab !== FIRSTMATE_TAB) pickTab(FIRSTMATE_TAB);
+			else focusOn(null);
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;

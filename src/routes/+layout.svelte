@@ -26,6 +26,7 @@
 	import RemoteSessionNotice from '$lib/components/wh/RemoteSessionNotice.svelte';
 	import TaskLinks from '$lib/components/wh/TaskLinks.svelte';
 	import NotificationsSheet from '$lib/components/wh/bell/NotificationsSheet.svelte';
+	import UndoToast from '$lib/components/wh/UndoToast.svelte';
 	import FleetFeedbackSheet from '$lib/components/wh/fleet/FleetFeedbackSheet.svelte';
 	import { fleetFeedbackOn } from '$lib/client/fleetfeedback.svelte';
 	import LiveView from '$lib/components/firstmate/live/LiveView.svelte';
@@ -232,6 +233,8 @@
 			</div>
 		</div>
 		<NotificationsSheet />
+		<!-- What was just closed or dismissed, with Undo. -->
+		<UndoToast />
 		<!-- Request feedback from fleet, from any live preview's Review ▾ (lib/fleetreview.ts). -->
 		{#if fleetFeedbackOn(page.data)}<FleetFeedbackSheet />{/if}
 		<!-- A link to a task's page focuses the home page on the task. -->

@@ -501,6 +501,27 @@ export function senderOf(n: Pick<FleetNotification, 'source'>): Sender {
 	};
 }
 
+/**
+ * Who a reply to a notification goes to: the person who sent it (from their ship or by
+ * hand), by their login. An event source, this computer and someone Fleetyard has no login
+ * for have no one to reply to, and the card says why.
+ */
+export function replyTarget(
+	n: Pick<FleetNotification, 'source'>
+): { ok: true; login: string; name: string } | { ok: false; why: string } {
+	const who = senderOf(n);
+	if (who.type === 'source')
+		return {
+			ok: false,
+			why: `Sent by ${who.name}${who.sub ? ` (${who.sub})` : ''}, not a person: no one to reply to.`
+		};
+	if (who.type === 'local') return { ok: false, why: 'Sent by this computer: no one to reply to.' };
+	const login = n.source.member?.login;
+	return login
+		? { ok: true, login, name: who.name }
+		: { ok: false, why: `${who.name} has no Fleetyard login to reply to.` };
+}
+
 /** The Fleet thread's topic, and each sender's own (`fleet~m:maya`): the chat's thread keys. */
 export const FLEET = 'fleet';
 export const senderTopic = (key: string) => `${FLEET}~${key}`;

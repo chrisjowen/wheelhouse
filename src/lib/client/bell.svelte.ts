@@ -230,6 +230,18 @@ class Bell {
 		this.log = this.log.filter((a) => !keys.has(raiseKey(a)));
 	}
 
+	/** Put cleared alerts back on the pane (Undo), here and in every other tab. */
+	unclear(...alerts: ShipAlert[]): void {
+		const keys = new Set(alerts.map(raiseKey));
+		const list = read<string[]>(CLEARED_KEY, []).filter((k) => !keys.has(k));
+		write(CLEARED_KEY, list);
+		this.cleared = list;
+		const back = alerts.filter((a) => !this.log.some((x) => x.id === a.id));
+		this.log = [...back, ...this.log]
+			.sort((x, y) => Date.parse(y.at) - Date.parse(x.at))
+			.slice(0, LOG_SIZE);
+	}
+
 	/** Clear everything that no longer waits on the captain. */
 	clearSettled(): void {
 		this.clear(...this.log.filter((a) => !this.waiting(a)));

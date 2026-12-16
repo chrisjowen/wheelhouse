@@ -5,8 +5,10 @@
 	 * the kind's words, the title and body, the PR or task it is about, and its actions.
 	 * **Hand to Firstmate** sends Firstmate a note about it; the card then follows that
 	 * note, and names the task Firstmate started once its reply names one. **Reply** sends
-	 * the sender a note back. **Dismiss** takes it out of the thread (Bring back undoes it),
-	 * on every device, since Fleetyard keeps each person's state.
+	 * the sender a note back, from any card a person sent (one from an event source or this
+	 * computer says there is no one to reply to), and the card keeps what was replied. The
+	 * **×** dismisses it: it is handled and leaves the thread, with Undo, and Bring back
+	 * undoes it later, on every device, since Fleetyard keeps each person's state.
 	 */
 	import {
 		ArrowRight,
@@ -18,9 +20,9 @@
 		Reply,
 		Send,
 		Undo2,
-		Webhook,
-		X
+		Webhook
 	} from '@lucide/svelte';
+	import { tick } from 'svelte';
 	import { askStatus } from '$lib/chat/soundings';
 	import {
 		handToFirstmate,
@@ -29,6 +31,7 @@
 	} from '$lib/client/notifications.svelte';
 	import {
 		isGone,
+		replyTarget,
 		senderOf,
 		startedTask,
 		wordsOf,
@@ -38,6 +41,8 @@
 	import AskLine from './AskLine.svelte';
 	import FleetVerdicts from '$lib/components/wh/fleet/FleetVerdicts.svelte';
 	import { fleetFeedback } from '$lib/client/fleetfeedback.svelte';
+	import { fleetReplies, replyAsk, undo } from '$lib/client/dismiss.svelte';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
 
 	let {
 		n,
@@ -96,7 +101,22 @@
 	let error = $state<string | null>(null);
 	let replying = $state(false);
 	let replyText = $state('');
-	let replied = $state<string | null>(null);
+	const target = $derived(replyTarget(n));
+	const replies = $derived(fleetReplies.of(n.id));
+	let box = $state<HTMLTextAreaElement>();
+	let card = $state<HTMLElement>();
+	async function openReply() {
+		replying = true;
+		await tick();
+		box?.focus();
+	}
+	// The bell's Reply on this notification's alert: open the box here, in view.
+	$effect(() => {
+		if (replyAsk.id !== n.id || !target.ok) return;
+		replyAsk.id = null;
+		card?.scrollIntoView({ block: 'center' });
+		void openReply();
+	});
 
 	async function act(fn: () => Promise<{ ok: boolean; error?: string }>) {
 		if (busy) return;
@@ -108,11 +128,16 @@
 	}
 	const hand = () => act(() => handToFirstmate(n, token));
 	const dismiss = (back = false) =>
-		act(() => setNotifyState(n, back ? 'open' : 'dismissed', token));
+		act(async () => {
+			const r = await setNotifyState(n, back ? 'open' : 'dismissed', token);
+			if (r.ok && !back)
+				undo.show(`Dismissed: ${n.title}`, () => void setNotifyState(n, 'open', token));
+			return r;
+		});
 	async function sendReply() {
 		const text = replyText.trim();
-		const login = n.source.member?.login;
-		if (!text || !login) return;
+		if (!text || !target.ok) return;
+		const login = target.login;
 		await act(async () => {
 			const r = await sendNotification(
 				{
@@ -128,7 +153,7 @@
 				token
 			);
 			if (r.ok) {
-				replied = text;
+				fleetReplies.add(n.id, text);
 				replyText = '';
 				replying = false;
 			}
@@ -189,6 +214,7 @@
 </script>
 
 <article
+	bind:this={card}
 	class="flex flex-col items-start"
 	aria-label="{who.name}, {words.chip}: {n.title}"
 	data-fleet-card={n.id}
@@ -236,13 +262,13 @@
 					><Undo2 class="size-3" aria-hidden="true" />Bring back</button
 				>
 			{:else if !expired}
-				<button
-					type="button"
-					class="ml-auto flex min-h-8 cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground max-md:min-h-11"
-					title="Dismiss: it is handled, and leaves the Fleet thread (Show handled brings it back)"
+				<CloseButton
+					label="Dismiss: {n.title}"
+					title="Dismiss: it is handled, and leaves the Fleet thread (Undo, or Show handled, brings it back)"
+					class="-my-1 -mr-2 ml-auto"
+					onclose={() => dismiss()}
 					data-fleet-dismiss
-					onclick={() => dismiss()}><X class="size-3" aria-hidden="true" />Dismiss</button
-				>
+				/>
 			{:else}
 				<span class="ml-auto text-xs text-muted-foreground">Expired</span>
 			{/if}
@@ -349,53 +375,40 @@
 									: 'border hover:bg-muted'}"
 								data-fleet-open><ExternalLink class="size-3.5" aria-hidden="true" />{a.label}</a
 							>
-						{:else if a.kind === 'reply' && n.source.member?.login && n.source.type !== 'source'}
-							<button
-								type="button"
-								class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium max-md:min-h-11 {i ===
-								0
-									? 'bg-foreground text-background hover:opacity-90'
-									: 'border hover:bg-muted'}"
-								aria-expanded={replying}
-								data-fleet-reply
-								onclick={() => (replying = !replying)}
-								><Reply class="size-3.5" aria-hidden="true" />{a.label}</button
-							>
+						{:else if a.kind === 'reply' && target.ok}
+							{@render replyButton(a.label, i === 0)}
 						{/if}
 					{/each}
-					{#if !actions.length}<span class="text-xs text-muted-foreground"
+					{#if target.ok && !actions.some((a) => a.kind === 'reply')}
+						{@render replyButton('Reply', !actions.length)}
+					{:else if !actions.length}<span class="text-xs text-muted-foreground"
 							>For your information</span
 						>{/if}
 				</div>
-				{#if replying}
-					<form
-						class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end"
-						onsubmit={(e) => {
-							e.preventDefault();
-							void sendReply();
-						}}
-					>
-						<textarea
-							class="min-h-16 w-full flex-1 rounded-md border bg-background px-2.5 py-1.5 text-sm"
-							placeholder="Reply to {n.source.member?.name.split(' ')[0] ?? 'them'}…"
-							aria-label="Your reply"
-							maxlength="1000"
-							bind:value={replyText}></textarea>
-						<button
-							type="submit"
-							class="flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background disabled:opacity-60 max-md:min-h-11"
-							disabled={busy || !replyText.trim()}>Send reply</button
-						>
-					</form>
-				{/if}
+				{@render replyForm()}
 			{:else}
 				<p class="text-xs text-muted-foreground">
 					{expired ? 'Expired: what it was about is done, or it is past its time.' : 'Dismissed.'}
 				</p>
 			{/if}
-			{#if replied}<p class="mt-1.5 text-xs text-muted-foreground" data-fleet-replied>
-					You replied: {replied}
-				</p>{/if}
+			{#if handed && target.ok}
+				<div class="mt-2 flex flex-wrap items-center gap-2">
+					{@render replyButton('Reply', false)}
+				</div>
+				{@render replyForm()}
+			{/if}
+			{#if !target.ok}
+				<p class="mt-1.5 text-xs text-muted-foreground" data-fleet-no-reply>{target.why}</p>
+			{/if}
+			{#each replies as r (r.at)}
+				<p
+					class="mt-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-xs leading-snug"
+					data-fleet-replied
+				>
+					<span class="font-medium">You replied</span>
+					<span class="text-muted-foreground">· {time(r.at)}</span><br />{r.text}
+				</p>
+			{/each}
 			{#if error}<p class="mt-1.5 text-xs text-danger" role="alert">{error}</p>{/if}
 		</div>
 		{#if how || n.alsoFrom.length}
@@ -407,3 +420,47 @@
 		{/if}
 	</div>
 </article>
+
+{#snippet replyButton(label: string, primary: boolean)}
+	<button
+		type="button"
+		class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium max-md:min-h-11 {primary
+			? 'bg-foreground text-background hover:opacity-90'
+			: 'border hover:bg-muted'}"
+		aria-expanded={replying}
+		data-fleet-reply
+		onclick={() => (replying ? (replying = false) : void openReply())}
+		><Reply class="size-3.5" aria-hidden="true" />{label}</button
+	>
+{/snippet}
+
+{#snippet replyForm()}
+	{#if replying}
+		<form
+			class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void sendReply();
+			}}
+		>
+			<textarea
+				class="min-h-16 w-full flex-1 rounded-md border bg-background px-2.5 py-1.5 text-sm"
+				placeholder="Reply to {target.ok ? target.name : 'them'}…"
+				aria-label="Your reply"
+				maxlength="1000"
+				bind:this={box}
+				onkeydown={(e) => {
+					if (e.key !== 'Escape') return;
+					e.preventDefault();
+					e.stopPropagation();
+					replying = false;
+				}}
+				bind:value={replyText}></textarea>
+			<button
+				type="submit"
+				class="flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background disabled:opacity-60 max-md:min-h-11"
+				disabled={busy || !replyText.trim()}>Send reply</button
+			>
+		</form>
+	{/if}
+{/snippet}
