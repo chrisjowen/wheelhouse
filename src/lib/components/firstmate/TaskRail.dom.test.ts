@@ -215,3 +215,60 @@ describe('New task on the rail', () => {
 		expect(onSpec).toHaveBeenCalledWith('spec-def456');
 	});
 });
+
+describe('Fleet rows on the rail', () => {
+	it('crosses off a sender’s open notifications from its row, without opening the thread', async () => {
+		const { parseNotification, senderRows, byTask, fleetSummary } =
+			await import('$lib/notifications');
+		const n = parseNotification(
+			{
+				id: 'ntf_railx000001',
+				seq: 1,
+				kind: 'question',
+				title: 'Which bucket?',
+				body: '',
+				source: {
+					type: 'ship',
+					member: { id: 'u1', name: 'Sam Lee', login: 'sam' },
+					ship: { id: 'm1', name: 'sam-linux' },
+					via: 'manual'
+				},
+				about: {},
+				to: { fleet: true },
+				actions: [],
+				at: NOW - 60_000,
+				expiresAt: null,
+				state: 'open',
+				stateAt: NOW - 60_000,
+				task: null
+			},
+			'acme'
+		)!;
+		const onFleet = vi.fn();
+		const onDismissFleet = vi.fn();
+		app = mount(TaskRail, {
+			target: document.body,
+			props: {
+				rail: taskRail(deckOf([], NOW, { shown: [], all: [] }), []),
+				labels: projectLabels([]),
+				now: NOW,
+				onFocus: vi.fn(),
+				onCall: vi.fn(),
+				fleet: {
+					...fleetSummary([n], NOW),
+					senders: senderRows([n], NOW),
+					byTask: byTask([n], NOW),
+					list: [n]
+				},
+				onFleet,
+				onDismissFleet
+			}
+		});
+		flushSync();
+		document
+			.querySelector<HTMLButtonElement>('[aria-label="Dismiss the notification from Sam"]')!
+			.click();
+		expect(onDismissFleet).toHaveBeenCalledWith([n], 'Sam: Which bucket?');
+		expect(onFleet).not.toHaveBeenCalled();
+	});
+});

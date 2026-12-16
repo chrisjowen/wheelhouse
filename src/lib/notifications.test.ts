@@ -12,6 +12,7 @@ import {
 	mentionsTo,
 	parseNotification,
 	parseNotifyCommand,
+	replyTarget,
 	ruleNotification,
 	senderRows,
 	startedTask,
@@ -337,5 +338,32 @@ describe('fleet-alert blocks', () => {
 		const text = '```fleet-alert\non: ship.pr.raised\nsecret: x\n```';
 		expect(fleetAlerts(text)).toEqual({ words: text, alerts: [] });
 		expect(fleetAlerts('```fleet-alert\non: ship.pr.raised\nas: health\n```').alerts).toEqual([]);
+	});
+});
+
+describe('replyTarget', () => {
+	it('replies to the person who sent it, by their login', () => {
+		expect(replyTarget(n())).toEqual({ ok: true, login: 'tom', name: 'Tom' });
+	});
+	it('says why an event source, this computer or someone with no login has no one to reply to', () => {
+		const source = n({
+			source: {
+				type: 'source',
+				source: { id: 's1', name: 'tidepool repo', preset: 'github' },
+				via: 'rule'
+			}
+		});
+		expect(replyTarget(source)).toEqual({
+			ok: false,
+			why: 'Sent by tidepool repo (GitHub), not a person: no one to reply to.'
+		});
+		expect(replyTarget(n({ source: { ...raw().source, type: 'local' } })).ok).toBe(false);
+		const nameless = n({
+			source: { ...raw().source, member: { id: 'u1', name: 'Tom Reyes', login: null } }
+		});
+		expect(replyTarget(nameless)).toEqual({
+			ok: false,
+			why: 'Tom has no Fleetyard login to reply to.'
+		});
 	});
 });

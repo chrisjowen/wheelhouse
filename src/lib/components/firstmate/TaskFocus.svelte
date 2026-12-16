@@ -24,6 +24,7 @@
 	import type { TaskTab } from '$lib/taskpage';
 	import type { TaskSummary } from '$lib/types';
 	import StateIcon from './StateIcon.svelte';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
 
 	let {
 		id,
@@ -236,6 +237,17 @@
 					</button>
 				{/each}
 			</div>
+			<!-- A task's view over the chat closes back to the chat (Esc does too). -->
+			{#if active !== FIRSTMATE_TAB}
+				<CloseButton
+					label="Close {switches.find((t) => t.id === active)?.label ??
+						'this view'}, back to the chat"
+					title="Close, back to the chat (Esc)"
+					class="mr-2 sm:mr-4 lg:mr-8"
+					onclose={() => onTab(FIRSTMATE_TAB)}
+					data-switch-close
+				/>
+			{/if}
 		</div>
 	{/if}
 	<!-- Every step, on asking: picking it opens the Timeline. -->

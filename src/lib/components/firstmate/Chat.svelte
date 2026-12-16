@@ -145,6 +145,8 @@
 		type SentToFleet
 	} from '$lib/client/notifications.svelte';
 	import FleetCard from './FleetCard.svelte';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
+	import { undo } from '$lib/client/dismiss.svelte';
 	import FleetSendAsk from './FleetSendAsk.svelte';
 	import FleetAlertProposal from './FleetAlertProposal.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
@@ -1683,20 +1685,27 @@
 {/snippet}
 
 {#snippet dismissButton(id: string)}
-	{@const gone = tidy.dismissed.includes(id)}
-	<button
-		type="button"
-		class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-		title={gone
-			? 'Bring this finding back to the Health thread'
-			: 'Dismiss this finding: it is handled, and leaves the Health thread'}
-		data-health-dismiss={id}
-		onclick={() => dismissFinding(id, gone)}
-		>{#if gone}<Undo2 class="size-3" aria-hidden="true" />Bring back{:else}<X
-				class="size-3"
-				aria-hidden="true"
-			/>Dismiss{/if}</button
-	>
+	{#if tidy.dismissed.includes(id)}
+		<button
+			type="button"
+			class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+			title="Bring this finding back to the Health thread"
+			data-health-dismiss={id}
+			onclick={() => dismissFinding(id, true)}
+			><Undo2 class="size-3" aria-hidden="true" />Bring back</button
+		>
+	{:else}
+		<CloseButton
+			label="Dismiss this finding"
+			title="Dismiss this finding: it is handled, and leaves the Health thread (Undo brings it back)"
+			class="ml-auto"
+			onclose={() => {
+				dismissFinding(id);
+				undo.show('Dismissed a Health finding', () => dismissFinding(id, true));
+			}}
+			data-health-dismiss={id}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet soundingsEntry(c: SoundingsCard)}

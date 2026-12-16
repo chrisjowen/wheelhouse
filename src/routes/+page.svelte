@@ -5,7 +5,16 @@
 	import { currentFleet, currentHealth, currentMessages, live } from '$lib/client/live.svelte';
 	import { HEALTH, healthItems, openFindings } from '$lib/chat/health';
 	import { healthTidy } from '$lib/client/healththread';
-	import { byTask, fleetSummary, isFleetTopic, markYours, senderRows } from '$lib/notifications';
+	import {
+		byTask,
+		fleetSummary,
+		isFleetTopic,
+		markYours,
+		senderRows,
+		type FleetNotification
+	} from '$lib/notifications';
+	import { clearNotifications, setNotifyState } from '$lib/client/notifications.svelte';
+	import { undo } from '$lib/client/dismiss.svelte';
 	import { firstmateChat } from '$lib/client/chat.svelte';
 	import { slots } from '$lib/client/slots.svelte';
 	import { slotKey } from '$lib/plugins/keys';
@@ -162,9 +171,20 @@
 			...fleetSummary(list, live.now),
 			toSend: v.asks.length,
 			senders: senderRows(list, live.now),
-			byTask: byTask(list, live.now)
+			byTask: byTask(list, live.now),
+			list
 		};
 	});
+	/** A rail row's ×: its notifications are handled, on every device, with Undo. */
+	function dismissFleet(list: FleetNotification[], what: string) {
+		const token = data.sessionToken;
+		void clearNotifications(list, false, token).then((r) => {
+			if (r.ok)
+				undo.show(`Dismissed ${what}`, () => {
+					for (const n of list) void setNotifyState(n, 'open', token);
+				});
+		});
+	}
 	$effect(() => aliases.load());
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
 
@@ -468,7 +488,8 @@
 		railOpen = !railOpen;
 	}
 
-	// ⌥0 (or Esc) reads everything again; ⌥1–9 focus the rail's first nine cards.
+	// Esc closes what it is in first: the task's panel, or a task's view over the chat (back to
+	// its chat); else, like ⌥0, reads everything again. ⌥1–9 focus the rail's first nine cards.
 	function keydown(e: KeyboardEvent) {
 		const target = e.target as Element | null;
 		if (target?.closest?.('[data-firstmate-terminal]')) return;
@@ -478,7 +499,9 @@
 			);
 			if (typing) return;
 			e.preventDefault();
-			focusOn(null);
+			if (split && !panelFolded && target?.closest?.('[data-task-panel]')) foldPanel(true);
+			else if (!split && tab !== FIRSTMATE_TAB) pickTab(FIRSTMATE_TAB);
+			else focusOn(null);
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;
@@ -541,6 +564,7 @@
 		healthActive={!focus && thread === HEALTH}
 		fleet={fleetRail}
 		fleetActive={!focus && isFleetTopic(thread) ? thread : null}
+		onDismissFleet={dismissFleet}
 		onFleet={(topic) => {
 			pickThread(thread === topic && !focus ? null : topic);
 			if (!wide) railOpen = false;

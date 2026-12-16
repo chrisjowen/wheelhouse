@@ -41,6 +41,7 @@
 	} from '@lucide/svelte';
 	import {
 		FLEET,
+		isOpen,
 		senderOf,
 		senderTopic,
 		wordsOf,
@@ -75,6 +76,7 @@
 		fleet = null,
 		fleetActive = null,
 		onFleet,
+		onDismissFleet,
 		onClose,
 		side = 'left',
 		onSwap,
@@ -106,10 +108,14 @@
 			toSend?: number;
 			senders: SenderRow[];
 			byTask: Map<string, FleetNotification[]>;
+			/** Every notification, for dismissing a sender's open ones from its row. */
+			list?: FleetNotification[];
 		} | null;
 		/** The Fleet thread read (`fleet`, or one sender's), or null. */
 		fleetActive?: string | null;
 		onFleet?: (topic: string) => void;
+		/** A row's ×: these notifications are handled (`what` names them for the Undo). */
+		onDismissFleet?: (list: FleetNotification[], what: string) => void;
 		/** As a sheet (a narrow screen): put it away. */
 		onClose?: () => void;
 		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
@@ -294,25 +300,45 @@
 		</button>
 		{#each fleet?.byTask.get(t.id) ?? [] as n (`${n.fleet}/${n.id}`)}
 			{@const who = senderOf(n)}
-			<button
-				type="button"
-				class="rail-fleet"
-				data-rail-fleet={n.id}
-				title="{who.name}, {wordsOf(n).chip}: {n.title}"
-				onclick={() => onFocus(t.id)}
-			>
-				<span class="rail-avatar" aria-hidden="true"
-					>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
-							0,
-							1
-						)}{/if}</span
-				><span class="min-w-0 truncate"
-					><span class="font-semibold text-foreground">{who.name}</span>
-					<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
+			<div class="relative">
+				<button
+					type="button"
+					class="rail-fleet"
+					data-rail-fleet={n.id}
+					title="{who.name}, {wordsOf(n).chip}: {n.title}"
+					onclick={() => onFocus(t.id)}
 				>
-			</button>
+					<span class="rail-avatar" aria-hidden="true"
+						>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
+								0,
+								1
+							)}{/if}</span
+					><span class="min-w-0 truncate"
+						><span class="font-semibold text-foreground">{who.name}</span>
+						<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
+					>
+				</button>
+				{#if onDismissFleet}{@render railX(`Dismiss: ${who.name}, ${n.title}`, () =>
+						onDismissFleet([n], `${who.name}: ${n.title}`)
+					)}{/if}
+			</div>
 		{/each}
 	{/if}
+{/snippet}
+
+{#snippet railX(label: string, onclose: () => void)}
+	<!-- Crossed off from the rail: always shown, quiet until pointed at. -->
+	<button
+		type="button"
+		class="rail-x"
+		aria-label={label}
+		title="{label} (Undo brings it back)"
+		onclick={(e) => {
+			e.stopPropagation();
+			onclose();
+		}}
+		data-rail-dismiss><X class="size-3.5" aria-hidden="true" /></button
+	>
 {/snippet}
 
 {#snippet heading(label: string, count: number, open: boolean | null, toggle?: () => void)}
@@ -526,31 +552,48 @@
 			</button>
 			{#each fleet.senders as r (r.sender.key)}
 				{@const topic = senderTopic(r.sender.key)}
-				<button
-					type="button"
-					class="rail-row rail-sub"
-					aria-current={fleetActive === topic ? 'true' : undefined}
-					data-rail-card="fleet:{r.sender.key}"
-					title="{r.sender.name}: {r.lead?.title ?? ''}"
-					onclick={() => onFleet(topic)}
-				>
-					{#if r.sender.type === 'source'}
-						<span class="rail-avatar" aria-hidden="true"><Webhook class="size-3" /></span>
-					{:else}
-						<span class="rail-avatar" aria-hidden="true">{r.sender.name.slice(0, 1)}</span>
+				<div class="relative">
+					<button
+						type="button"
+						class="rail-row rail-sub"
+						aria-current={fleetActive === topic ? 'true' : undefined}
+						data-rail-card="fleet:{r.sender.key}"
+						title="{r.sender.name}: {r.lead?.title ?? ''}"
+						onclick={() => onFleet(topic)}
+					>
+						{#if r.sender.type === 'source'}
+							<span class="rail-avatar" aria-hidden="true"><Webhook class="size-3" /></span>
+						{:else}
+							<span class="rail-avatar" aria-hidden="true">{r.sender.name.slice(0, 1)}</span>
+						{/if}
+						<span class="rail-body">
+							<span class="rail-top"
+								><span class="rail-title">{r.sender.name}</span>{#if r.sender.sub}<span
+										class="rail-tag">{r.sender.sub}</span
+									>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
+							>
+							{#if r.lead}<span class="rail-line"
+									><span class="rail-flag {TONE[wordsOf(r.lead).tone]}">{wordsOf(r.lead).chip}</span
+									><span class="min-w-0 truncate">{r.lead.title}</span></span
+								>{/if}
+						</span>
+					</button>
+					{#if onDismissFleet && fleet.list}
+						{@const mine = fleet.list.filter(
+							(n) => !n.about.yours && isOpen(n, now) && senderOf(n).key === r.sender.key
+						)}
+						{@render railX(
+							`Dismiss ${r.open === 1 ? 'the notification' : `all ${r.open} notifications`} from ${r.sender.name}`,
+							() =>
+								onDismissFleet(
+									mine,
+									mine.length === 1
+										? `${r.sender.name}: ${mine[0].title}`
+										: `${mine.length} from ${r.sender.name}`
+								)
+						)}
 					{/if}
-					<span class="rail-body">
-						<span class="rail-top"
-							><span class="rail-title">{r.sender.name}</span>{#if r.sender.sub}<span
-									class="rail-tag">{r.sender.sub}</span
-								>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
-						>
-						{#if r.lead}<span class="rail-line"
-								><span class="rail-flag {TONE[wordsOf(r.lead).tone]}">{wordsOf(r.lead).chip}</span
-								><span class="min-w-0 truncate">{r.lead.title}</span></span
-							>{/if}
-					</span>
-				</button>
+				</div>
 			{/each}
 		{/if}
 
@@ -737,6 +780,41 @@
 		font-size: 0.72rem;
 		text-align: left;
 		color: var(--muted-foreground);
+	}
+	.rail-x {
+		position: absolute;
+		top: 50%;
+		right: 0.15rem;
+		display: grid;
+		width: 1.5rem;
+		height: 1.5rem;
+		transform: translateY(-50%);
+		cursor: pointer;
+		place-items: center;
+		border-radius: 0.3rem;
+		color: color-mix(in oklab, var(--muted-foreground), transparent 30%);
+	}
+	.rail-x:hover,
+	.rail-x:focus-visible {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	@media (pointer: coarse) {
+		.rail-x {
+			width: 2.5rem;
+			height: 2.5rem;
+		}
+	}
+	/* Room for the × at the row's end. */
+	.relative > :global(.rail-sub),
+	.relative > .rail-fleet {
+		padding-right: 1.9rem;
+	}
+	@media (pointer: coarse) {
+		.relative > :global(.rail-sub),
+		.relative > .rail-fleet {
+			padding-right: 2.9rem;
+		}
 	}
 	.rail-fleet:hover {
 		background: color-mix(in oklab, var(--gold), transparent 85%);
