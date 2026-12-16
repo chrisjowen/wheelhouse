@@ -12,6 +12,11 @@ declare global {
 			 * hooks.server.ts from the connector's stamp, once it is checked.
 			 */
 			fleetReview?: import('$lib/server/cloud/review-guard').FleetReviewer;
+			/**
+			 * A TV's relay session (lib/tv.ts): set by hooks.server.ts from the
+			 * connector's stamp, once the request is checked against the screen grant.
+			 */
+			screen?: import('$lib/tv').Screen;
 		}
 		interface PageState {
 			/** The phone's menu drawer is open (lib/client/navdrawer.svelte.ts). */

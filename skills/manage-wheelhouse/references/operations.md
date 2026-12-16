@@ -1497,6 +1497,11 @@ Options:
 | `/api/tasks/[id]/output` | GET | read |
 | `/api/tasks/[id]/preview` | GET | read |
 | `/api/tasks/[id]/preview/helper` | POST | page only |
+| `/api/tv/decide` | POST | page only |
+| `/api/tv/events` | GET | read |
+| `/api/tv/reply` | POST | page only |
+| `/api/tv/state` | GET | read |
+| `/api/tv/tasks/[id]` | GET | read |
 | `/api/vault` | GET | read |
 | `/api/vault` | POST | captain only |
 | `/api/voice` | GET | read |

@@ -45,6 +45,16 @@ export const load: LayoutServerLoad = async ({ request, cookies, locals }) => {
 			fleetReview: true,
 			sessionToken: reviewToken(locals.fleetReview)
 		} as never;
+	// A TV (lib/tv.ts) reads its own API: none of this, only where previews open and the token.
+	if (locals.screen)
+		return {
+			features,
+			remote: remoteView(request),
+			relayed: true,
+			fleetReview: false,
+			screen: locals.screen,
+			sessionToken: sessionToken()
+		} as never;
 	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off.
 	const navSections = await currentNavSections();
 	const fleet = navSections.includes('fleet/menu');

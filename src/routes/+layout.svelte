@@ -43,9 +43,11 @@
 			page.url.pathname === '/crew' ||
 			page.route.id === '/projects/[id]/[plugin]/[tab]'
 	);
-	// The setup wizard, and a live review's panel (framed on the page under review), stand alone.
+	// Wheelhouse on a TV (lib/tv.ts) draws its own screen and reads only its own API.
+	const tv = $derived(page.url.pathname === '/tv' || page.url.pathname.startsWith('/tv/'));
+	// The setup wizard, a live review's panel (framed on the page under review) and the TV stand alone.
 	const bare = $derived(
-		page.url.pathname === '/setup' || page.url.pathname.startsWith('/live-review/')
+		page.url.pathname === '/setup' || page.url.pathname.startsWith('/live-review/') || tv
 	);
 
 	// Fleet plugin entries: menu pages (nav.page) after the built-in sections, and the
@@ -60,7 +62,7 @@
 	);
 	$effect(() => {
 		void live.revision;
-		if (!page.data.fleetReview) slots.refresh(slotKey.fleet, fleetSlotsAt);
+		if (!page.data.fleetReview && !tv) slots.refresh(slotKey.fleet, fleetSlotsAt);
 	});
 	const sections = $derived(
 		mainSections(
@@ -130,7 +132,8 @@
 	$effect(() => {
 		if (
 			(page.data.features as { soundings?: boolean } | undefined)?.soundings &&
-			!page.data.fleetReview
+			!page.data.fleetReview &&
+			!tv
 		)
 			startBeacon(() => page.data.sessionToken as string | undefined);
 	});
@@ -143,7 +146,8 @@
 
 	onMount(() => {
 		// A fleet member's live review panel (lib/fleetreview.ts) reaches only its review: none of this.
-		if (page.data.fleetReview) return;
+		// Nor of the TV, which keeps its own stream (lib/client/tv.svelte.ts).
+		if (page.data.fleetReview || tv) return;
 		inbox.load();
 		calls.load();
 		const unremote = remoteSession.start(page.data.relayed === true);

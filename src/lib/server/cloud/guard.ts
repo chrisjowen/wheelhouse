@@ -5,6 +5,7 @@ import {
 	type ChallengePurpose,
 	type PinnedPasskey
 } from './passkeys';
+import { MAX_GRANT_MS, MAX_GRANTS, screenId, screenName, type ScreenGrant } from './screens';
 
 /**
  * Which relay sessions this machine serves (§6.6 of the protocol, version 2).
@@ -60,7 +61,16 @@ export interface SessionGuardOptions {
 	propose: (proposal: PinsProposal) => Promise<void>;
 	log?: (line: string) => void;
 	now?: () => number;
+	/**
+	 * This machine shows on TVs (wheelhouse-cloud docs/screens.md): the screen grants a
+	 * pinned passkey signed, as kept across restarts, and where to keep them when they
+	 * change. Without it no TV's session is served.
+	 */
+	screens?: { granted: ScreenGrant[]; keep: (granted: ScreenGrant[]) => void };
 }
+
+/** Why a TV's session is refused on a machine that doesn't show on TVs. */
+export const NO_TVS = 'this machine does not show on TVs';
 
 const idOf = (v: unknown) =>
 	typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : undefined;
@@ -70,7 +80,9 @@ export class SessionGuard {
 	/** Challenges issued and not yet seen signed, by purpose and session id or ref. */
 	private challenges = new Map<string, { challenge: string; expires: number }>();
 	/** Sessions a trusted passkey signed: when, and when a stream of it was last served. */
-	private verified = new Map<string, { signedAt: number; usedAt: number }>();
+	private verified = new Map<string, { signedAt: number; usedAt: number; screen?: string }>();
+	/** The screen grants a pinned passkey signed, by screen id. */
+	private grants = new Map<string, ScreenGrant>();
 	/** Sessions whose streams were refused, so each is logged once. */
 	private refused = new Set<string>();
 	private readonly now: () => number;
@@ -78,6 +90,18 @@ export class SessionGuard {
 	constructor(private opts: SessionGuardOptions) {
 		this.pinned = opts.pins;
 		this.now = opts.now ?? Date.now;
+		const now = this.now();
+		for (const g of opts.screens?.granted ?? []) if (g.expiresAt > now) this.grants.set(g.id, g);
+	}
+
+	/** It serves TVs' sessions (within the screen grant). */
+	get showsOnTvs(): boolean {
+		return !!this.opts.screens;
+	}
+
+	/** The TVs that may show this machine, for the Remotes page. */
+	get screens(): ScreenGrant[] {
+		return [...this.grants.values()];
 	}
 
 	/** This machine checks every session's passkey signature itself. */
@@ -101,10 +125,19 @@ export class SessionGuard {
 	 * logged: a stream of a session nobody signed is what a gateway acting on
 	 * its own would send.
 	 */
-	refusal(sessionId: string): string | null {
+	refusal(sessionId: string, screen: string | null = null): string | null {
 		if (!this.checks) return null;
 		const v = this.verified.get(sessionId);
-		const why = v ? this.lapsed(v) : 'No trusted passkey signed this session.';
+		// A TV's session is served only as that TV, while its grant lasts; a TV's grant opens nothing
+		// for a session the gateway sends without it, nor a person's session for a stream with one.
+		const why = !v
+			? 'No trusted passkey signed this session.'
+			: (this.lapsed(v) ??
+				((v.screen ?? null) !== screen
+					? 'This session is a TV’s and the stream isn’t, or the other way round.'
+					: v.screen && !this.granted(v.screen)
+						? 'This TV’s grant ran out or was removed; sign the TV in again.'
+						: null));
 		if (!why && v) v.usedAt = this.now();
 		if (why && !this.refused.has(sessionId)) {
 			this.refused.add(sessionId);
@@ -118,9 +151,47 @@ export class SessionGuard {
 
 	/** Forget the verified sessions past either limit, returning them so their streams can end. */
 	sweep(): string[] {
-		const old = [...this.verified].filter(([, v]) => this.lapsed(v));
+		const now = this.now();
+		let dropped = false;
+		for (const [id, g] of this.grants)
+			if (g.expiresAt <= now) {
+				this.grants.delete(id);
+				dropped = true;
+			}
+		if (dropped) this.keepGrants();
+		const old = [...this.verified].filter(
+			([, v]) => this.lapsed(v) || (v.screen && !this.granted(v.screen))
+		);
 		for (const [id] of old) this.verified.delete(id);
 		return old.map(([id]) => id);
+	}
+
+	private granted(screen: string): boolean {
+		const g = this.grants.get(screen);
+		return !!g && g.expiresAt > this.now();
+	}
+
+	private keepGrants() {
+		try {
+			this.opts.screens?.keep(this.screens);
+		} catch (e) {
+			this.log(`could not keep its TVs: ${(e as Error).message}`);
+		}
+	}
+
+	/**
+	 * A TV was removed (on the gateway, or here): its grant goes, and every session of it,
+	 * which are returned so their streams can end.
+	 */
+	forgetScreen(screen: string): string[] {
+		const had = this.grants.delete(screen);
+		const ended = [...this.verified].filter(([, v]) => v.screen === screen).map(([id]) => id);
+		for (const id of ended) this.verified.delete(id);
+		if (had) {
+			this.keepGrants();
+			this.log('no longer shows on a TV that was removed.');
+		}
+		return ended;
 	}
 
 	/** Why a verified session is no longer served, or null while it is. */
@@ -136,17 +207,67 @@ export class SessionGuard {
 	}
 
 	/**
-	 * A `session.*` or `pins.*` control message from the gateway, and the
+	 * A `session.*`, `pins.*` or `screen.*` control message from the gateway, and the
 	 * answer to send back (none for `session.end`, or one that is not for it).
 	 */
 	async handle(msg: Obj): Promise<Obj | null> {
 		const sessionId = idOf(msg.sessionId);
 		const ref = idOf(msg.ref);
+		const screen = screenId(msg.screenId);
 		switch (msg.t) {
 			case 'session.challenge':
 				return sessionId
 					? { t: 'session.challenge', sessionId, ...this.issue('session', sessionId) }
 					: null;
+			// A TV's grant, signed once with a pinned passkey on the captain's phone (docs/screens.md).
+			case 'screen.challenge':
+				if (!screen) return null;
+				if (!this.opts.screens)
+					return { t: 'screen.challenge', screenId: screen, challenge: null, error: NO_TVS };
+				return { t: 'screen.challenge', screenId: screen, ...this.issue('screen', screen) };
+			case 'screen.verify': {
+				if (!screen) return null;
+				const problem = this.opts.screens ? this.spend('screen', screen, msg.assertion) : NO_TVS;
+				if (problem) {
+					this.log(`refused a TV: ${problem}`);
+					return { t: 'screen.verified', screenId: screen, ok: false, reason: problem };
+				}
+				const now = this.now();
+				const asked =
+					typeof msg.expiresAt === 'number' && Number.isFinite(msg.expiresAt) ? msg.expiresAt : 0;
+				const name = screenName(msg.name);
+				this.grants.delete(screen);
+				this.grants.set(screen, {
+					id: screen,
+					name,
+					grantedAt: now,
+					expiresAt: Math.min(asked, now + MAX_GRANT_MS)
+				});
+				while (this.grants.size > MAX_GRANTS) this.grants.delete(this.grants.keys().next().value!);
+				this.keepGrants();
+				this.log(`may show on ${name}, signed with a trusted passkey.`);
+				return { t: 'screen.verified', screenId: screen, ok: true };
+			}
+			// One of a TV's sessions: served on its grant, without a signature of its own.
+			case 'screen.session': {
+				if (!sessionId || !screen) return null;
+				const problem = !this.opts.screens
+					? NO_TVS
+					: this.checks && !this.granted(screen)
+						? 'no screen grant for this TV'
+						: null;
+				if (problem) return { t: 'session.verified', sessionId, ok: false, reason: problem };
+				const now = this.now();
+				this.verified.delete(sessionId);
+				this.verified.set(sessionId, { signedAt: now, usedAt: now, screen });
+				while (this.verified.size > MAX_VERIFIED) {
+					this.verified.delete(this.verified.keys().next().value!);
+				}
+				return { t: 'session.verified', sessionId, ok: true };
+			}
+			case 'screen.revoke':
+				if (screen) this.forgetScreen(screen);
+				return null;
 			case 'pins.challenge':
 				return ref ? { t: 'pins.challenge', ref, ...this.issue('pins', ref) } : null;
 			case 'session.verify': {
@@ -176,7 +297,7 @@ export class SessionGuard {
 	}
 
 	/**
-	 * The answer to a `session.*` or `pins.*` request on a connection that may
+	 * The answer to a `session.*`, `pins.*` or `screen.*` request on a connection that may
 	 * not have sessions signed (a gateway that negotiated protocol 1): nothing
 	 * is issued, checked or kept, and `why` says so.
 	 */
@@ -194,6 +315,16 @@ export class SessionGuard {
 				return ref ? { t: 'pins.challenge', ref, challenge: null, error: why } : null;
 			case 'pins.update':
 				return ref ? { t: 'pins.updated', ref, ok: false, reason: why } : null;
+			case 'screen.challenge':
+				return screenId(msg.screenId)
+					? { t: 'screen.challenge', screenId: msg.screenId, challenge: null, error: why }
+					: null;
+			case 'screen.verify':
+				return screenId(msg.screenId)
+					? { t: 'screen.verified', screenId: msg.screenId, ok: false, reason: why }
+					: null;
+			case 'screen.session':
+				return sessionId ? { t: 'session.verified', sessionId, ok: false, reason: why } : null;
 			default:
 				return null;
 		}

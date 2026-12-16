@@ -1,3 +1,4 @@
+import { grantsFile, readGrants, writeGrants } from './screens';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { RelaySession } from '../../cloud';
@@ -354,6 +355,11 @@ export class CloudService {
 			version: this.opts.version,
 			pins: device.pins,
 			now: this.now,
+			// Wheelhouse on a TV (lib/tv.ts): the grants TVs were given, kept across restarts.
+			screens: {
+				granted: readGrants(grantsFile(this.opts.settings.dir, device.id), this.now()),
+				keep: (g) => writeGrants(grantsFile(this.opts.settings.dir, device.id), g)
+			},
 			sealedOrigin: device.sealedOrigin
 				? new OriginCertificate({
 						dir: originDir(this.opts.settings.dir, device.id),

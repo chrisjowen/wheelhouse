@@ -1,6 +1,6 @@
 import type { Duplex } from 'node:stream';
 import WebSocket from 'ws';
-import { SessionGuard, type PinsProposal } from './guard';
+import { SessionGuard, type PinsProposal, type SessionGuardOptions } from './guard';
 import type { OriginCertificate } from './origin-cert';
 import { OriginServer } from './origin-server';
 import { OriginStreams } from './origin-streams';
@@ -100,6 +100,8 @@ export interface ConnectorOptions {
 	version: string;
 	/** The passkeys this machine trusts to sign its sessions; null when it was paired without. */
 	pins: PinnedPasskey[] | null;
+	/** It shows on TVs (lib/tv.ts): the screen grants kept, and where to keep them (guard.ts). */
+	screens?: SessionGuardOptions['screens'];
 	targets: RelayTargets;
 	events: ConnectorEvents;
 	random?: () => number;
@@ -183,7 +185,8 @@ export class Connector {
 			propose: (p) =>
 				opts.events.proposed?.(p) ?? Promise.reject(new Error('there is nowhere to keep it')),
 			log: (line) => this.log(`This machine ${line}`),
-			now: opts.now
+			now: opts.now,
+			screens: opts.screens
 		});
 		if (opts.sealedOrigin) {
 			this.originServer = new OriginServer({
@@ -440,6 +443,8 @@ export class Connector {
 							...(this.opts.events.comms ? ['comms', 'notify'] : []),
 							// Fleet members' review relay sessions, checked against the reviews open here.
 							...(this.opts.targets.reviews ? ['preview-review'] : []),
+							// TVs' relay sessions, held to the screen grant (lib/tv.ts); never on its sealed origin.
+							...(this.guard.showsOnTvs && !this.sealed ? ['screen'] : []),
 							...(this.sealed ? ['sealed-origin'] : [])
 						],
 						pins: this.guard.credentials
@@ -479,7 +484,9 @@ export class Connector {
 							if (mine() && ws.readyState === WebSocket.OPEN) ws.send(frame, { binary: true });
 						},
 						onRelayed: (r) => this.opts.events.relayed?.(r),
-						sessionRefusal: (id) => (downgraded ? NOT_SIGNED_HERE : this.guard.refusal(id)),
+						sessionRefusal: (id, screen) =>
+							downgraded ? NOT_SIGNED_HERE : this.guard.refusal(id, screen),
+						screens: this.guard.showsOnTvs && !this.sealed,
 						sessionRefused: (id) => this.expire?.(id)
 					});
 					if (this.sealed) {
@@ -552,9 +559,19 @@ export class Connector {
 				if (comms) this.opts.events.comms?.message(msg);
 				return;
 			}
-			if (msg.t.startsWith('session.') || msg.t.startsWith('pins.')) {
+			if (
+				msg.t.startsWith('session.') ||
+				msg.t.startsWith('pins.') ||
+				msg.t.startsWith('screen.')
+			) {
 				if (msg.t === 'session.end' && typeof msg.sessionId === 'string') {
 					this.relay?.endSession(msg.sessionId, 'The relay session ended.');
+				}
+				// A TV removed on the gateway: its grant goes here too, and its streams end at once.
+				if (msg.t === 'screen.revoke') {
+					for (const id of this.guard.forgetScreen(String(msg.screenId)))
+						this.relay?.endSession(id, 'This TV was removed.');
+					return;
 				}
 				if (downgraded && msg.t !== 'session.end') {
 					const reply = this.guard.refuse(msg, NOT_SIGNED_HERE);
@@ -562,7 +579,7 @@ export class Connector {
 					return;
 				}
 				// Sealed, it signs nobody into the gateway's relay; the captain signs in on its own origin (§12.7).
-				if (this.sealed && msg.t.startsWith('session.')) {
+				if (this.sealed && (msg.t.startsWith('session.') || msg.t.startsWith('screen.'))) {
 					const reply = this.guard.refuse(
 						msg,
 						this.appOrigin ? `${SEALED}, ${this.appOrigin}` : SEALED

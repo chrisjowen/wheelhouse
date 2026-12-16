@@ -9,6 +9,8 @@ import { featureForPath, featureSettings, fleetApi, fleetMoved } from '$lib/serv
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
 import { refuseReview, reviewRequest } from '$lib/server/cloud/review-guard';
+import { refuseScreen } from '$lib/server/cloud/screen-guard';
+import { screenOf } from '$lib/tv';
 import { agentDecision } from '$lib/server/agentauth';
 import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
@@ -31,6 +33,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const host = event.request.headers.get('host') ?? '';
 	if (!acceptedHost(host)) {
 		return new Response('Misdirected request', { status: 421 });
+	}
+	// A TV's relay session (lib/tv.ts): only the TV's page and API, never the rest of Wheelhouse.
+	const screen = screenOf(event.request.headers);
+	if (screen) {
+		const refused = refuseScreen(event.request, event.url);
+		if (refused) return json({ error: 'not_on_tv', message: refused }, { status: 403 });
+		event.locals.screen = screen;
 	}
 	// A fleet member's live review of a preview, relayed: only that review, never the captain's Wheelhouse.
 	const review = reviewRequest(event.request);

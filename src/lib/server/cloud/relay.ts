@@ -24,6 +24,8 @@ import {
 	reviewPath,
 	type ReviewGrant
 } from '../../fleetreview';
+import { SCREEN_HEADER, SCREEN_NAME_HEADER, screenRefusal } from '../../tv';
+import { screenId, screenName } from './screens';
 
 /**
  * The streams one gateway socket carries (§5-§6 of the protocol): each `req`
@@ -40,6 +42,12 @@ import {
  * having confirmed the review), reaches only what `reviewPath` allows, carries
  * the review and the reviewer the gateway verified as headers Wheelhouse checks
  * again, and its streams are cut once the review is stopped, ends or drops them.
+ *
+ * A **TV's relay session** (`relay.screen`, lib/tv.ts) is served only while
+ * this machine shows on TVs, only within the screen grant (the TV's page, the
+ * app's built files and the TV's API; previews to look at; never a WebSocket),
+ * and on a machine that checks sessions only on the grant a pinned passkey
+ * signed for that TV. It carries the screen as headers Wheelhouse checks again.
  */
 
 /** §6.2: who a relayed request is for. */
@@ -55,6 +63,12 @@ export interface RelayContext {
 	 * holds them, and the proof Fleetyard wants back with their verdict.
 	 */
 	review?: RelayReview;
+	/**
+	 * A TV's relay session (wheelhouse-cloud docs/screens.md; protocol.md §6.2 `relay.screen`):
+	 * the screen it is. It reaches only the screen grant (lib/tv.ts), and Wheelhouse sees it as
+	 * X-Wheelhouse-Remote-Screen.
+	 */
+	screen?: { id: string; name: string };
 }
 
 export interface RelayReview {
@@ -86,8 +100,13 @@ export interface RelayOptions {
 	targets: RelayTargets;
 	/** A request or socket was relayed for this session. */
 	onRelayed?: (relay: RelayContext) => void;
-	/** Why the streams of this relay session are refused (§6.6), or null when they may be served. */
-	sessionRefusal?: (sessionId: string) => string | null;
+	/**
+	 * Why the streams of this relay session are refused (§6.6), or null when they may be served;
+	 * `screen` is the TV a stream says it is, if any.
+	 */
+	sessionRefusal?: (sessionId: string, screen: string | null) => string | null;
+	/** This machine shows on TVs: a TV's session is served within the screen grant; without it, never. */
+	screens?: boolean;
 	/** A stream was reset as refused because `sessionRefusal` refused its session; called after the reset. */
 	sessionRefused?: (sessionId: string) => void;
 	/** No data either way on an answered HTTP stream for this long resets it (§6.3). */
@@ -165,6 +184,12 @@ function parseRelay(v: unknown): RelayContext | null {
 		review = parseReview(v.review, id as string) ?? undefined;
 		if (!review) return null;
 	}
+	let screen: RelayContext['screen'];
+	if (v.screen !== undefined && v.screen !== null) {
+		const sid = isObj(v.screen) ? screenId(v.screen.id) : undefined;
+		if (!sid || review) return null;
+		screen = { id: sid, name: screenName((v.screen as Obj).name) };
+	}
 	return {
 		sessionId: sessionId as string,
 		user: {
@@ -173,7 +198,8 @@ function parseRelay(v: unknown): RelayContext | null {
 		},
 		origin: origin as string,
 		previewOrigin: previewOrigin as string,
-		...(review ? { review } : {})
+		...(review ? { review } : {}),
+		...(screen ? { screen } : {})
 	};
 }
 
@@ -501,8 +527,12 @@ export class Relay {
 		) {
 			return { ok: false, code: 'protocol', message: 'The request is malformed.' };
 		}
+		const screen = relay.screen?.id ?? null;
+		if (screen && !this.opts.screens) {
+			return { ok: false, code: 'refused', message: 'This machine does not show on TVs.' };
+		}
 		// A review relay session needs no passkey signature: its grant is checked below instead.
-		const refusal = relay.review ? null : this.opts.sessionRefusal?.(relay.sessionId);
+		const refusal = relay.review ? null : this.opts.sessionRefusal?.(relay.sessionId, screen);
 		if (refusal) return { ok: false, code: 'refused', message: refusal, session: relay.sessionId };
 		if (!this.opts.targets.enabled()) {
 			return {
@@ -521,6 +551,17 @@ export class Relay {
 		const target = isObj(msg.target) ? msg.target : {};
 		const app = this.opts.targets.appPort();
 		if (relay.review) return this.admitReview(msg, target, app, path, headers, relay);
+		if (screen) {
+			// A TV reaches the screen grant alone: its page and API to read, its API to write,
+			// previews to look at, never a WebSocket (docs/screens.md, "What a screen reaches").
+			const websocket = msg.t === 'ws';
+			const method = websocket ? 'GET' : typeof msg.method === 'string' ? msg.method : '';
+			const port = target.kind === 'port' && typeof target.port === 'number' ? target.port : 0;
+			if (target.kind === 'port' && !port)
+				return { ok: false, code: 'protocol', message: 'Unknown target.' };
+			const why = screenRefusal(port, method, path, websocket);
+			if (why) return { ok: false, code: 'refused', message: why };
+		}
 		if (target.kind === 'app') {
 			return { ok: true, port: app, host: '127.0.0.1', path, headers, relay };
 		}
@@ -538,7 +579,7 @@ export class Relay {
 			return { ok: false, code: 'refused', message: 'That port is not a Wheelhouse preview.' };
 		}
 		// The session may have ended while the ports were looked up.
-		const late = this.opts.sessionRefusal?.(relay.sessionId);
+		const late = this.opts.sessionRefusal?.(relay.sessionId, screen);
 		if (late) return { ok: false, code: 'refused', message: late, session: relay.sessionId };
 		return { ok: true, port, host: 'localhost', path, headers, relay };
 	}
@@ -622,6 +663,12 @@ export class Relay {
 			if (review.reviewer.login) out[REVIEWER_LOGIN_HEADER] = review.reviewer.login;
 			out[ACCESS_HEADER] = review.access;
 			out[PROOF_HEADER] = review.proof;
+		}
+		// A TV's session: Wheelhouse holds it to the TV's routes and refuses it decisions that need a passkey.
+		const screen = a.relay.screen;
+		if (screen) {
+			out[SCREEN_HEADER] = screen.id;
+			out[SCREEN_NAME_HEADER] = encodeURIComponent(screen.name);
 		}
 		return out;
 	}

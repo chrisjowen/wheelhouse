@@ -245,7 +245,14 @@ describe('the device socket', () => {
 	it('dials out, proves it holds the key and says it is online', async () => {
 		const sock = await connected();
 		expect(gw.connects).toEqual([
-			{ deviceId, ok: true, protocolHeader: '2', protocol: 2, pins: [], features: ['fleet'] }
+			{
+				deviceId,
+				ok: true,
+				protocolHeader: '2',
+				protocol: 2,
+				pins: [],
+				features: ['fleet', 'screen']
+			}
 		]);
 		expect(sock.deviceId).toBe(deviceId);
 		await until(async () => (await settings.view()).state === 'online');
@@ -287,7 +294,7 @@ describe('the device socket', () => {
 	it('hears its fleets’ comms once the gateway takes the feature, and keeps them in each fleet’s log', async () => {
 		gw.comms = true;
 		const sock = await connected({ comms: {} });
-		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify']);
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify', 'screen']);
 		const since = (n: number) => sock.controls.filter((m) => m.t === 'comms.since')[n];
 		sock.send({
 			t: 'comms.fleets',
@@ -371,7 +378,7 @@ describe('the device socket', () => {
 
 	it('never asks for comms from a gateway that did not take the feature', async () => {
 		const sock = await connected({ comms: {} });
-		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify']);
+		expect(gw.connects[0].features).toEqual(['fleet', 'comms', 'notify', 'screen']);
 		sock.send({ t: 'comms.fleets', v: 1, fleets: [{ slug: 'larkspur' }] });
 		sock.ping();
 		await until(() => sock.pongs === 1);
@@ -740,7 +747,7 @@ describe('sessions this machine checks itself (protocol 2)', () => {
 				protocolHeader: '2',
 				protocol: 2,
 				pins: [mac.id],
-				features: ['fleet']
+				features: ['fleet', 'screen']
 			}
 		]);
 	});
