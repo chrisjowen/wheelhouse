@@ -76,6 +76,7 @@ describe('the agent token allowlist', () => {
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',
+			'/api/phone/decide',
 			'/api/inbox/following',
 			'/api/inbox/talk',
 			'/api/firstmate/input',

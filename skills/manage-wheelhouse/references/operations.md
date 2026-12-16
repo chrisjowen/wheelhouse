@@ -1440,6 +1440,7 @@ Options:
 | `/api/live/settings` | POST | page only |
 | `/api/material` | GET | read |
 | `/api/material` | POST | page only |
+| `/api/phone/decide` | POST | captain only |
 | `/api/plugins` | GET | read |
 | `/api/plugins/[plugin]/config` | GET | read |
 | `/api/plugins/[plugin]/config` | POST | agent token |
@@ -1504,6 +1505,7 @@ Options:
 | `/api/tv/tasks/[id]` | GET | read |
 | `/api/vault` | GET | read |
 | `/api/vault` | POST | captain only |
+| `/api/vault/secrets` | GET | read |
 | `/api/voice` | GET | read |
 | `/api/voice` | POST | page only |
 | `/api/voice/hear` | POST | page only |

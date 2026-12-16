@@ -94,6 +94,7 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/setup', () => '/setup'),
 	captain('/api/vault', () => '/settings/plugins/vault'),
 	captain('/api/inbox', () => '/inbox'),
+	captain('/api/phone/decide', () => '/m#decisions'),
 	captain('/api/inbox/following', () => '/inbox'),
 	captain('/api/inbox/talk', () => '/inbox'),
 	captain('/api/firstmate/input', () => '/'),
