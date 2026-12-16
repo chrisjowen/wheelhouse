@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { SoftPasskey } from '../../../../tests/helpers/fake-cloud-gateway';
 import {
 	CHALLENGE_TTL_MS,
+	NO_TVS,
 	SessionGuard,
 	VERIFIED_IDLE_MS,
 	VERIFIED_SESSION_MS,
 	type PinsProposal
 } from './guard';
 import type { PinnedPasskey } from './passkeys';
+import { MAX_GRANT_MS, type ScreenGrant } from './screens';
+
+const DAY = 24 * 60 * 60_000;
 
 /**
  * §6.6 of the protocol: which sessions a machine serves. These play the
@@ -256,5 +260,156 @@ describe('a machine paired without pins', () => {
 		expect(await g.handle({ t: 'session.challenge', sessionId: 's-1' })).toMatchObject({
 			challenge: null
 		});
+	});
+});
+
+/** wheelhouse-cloud docs/screens.md, "Machines that check sessions": a TV's grant, signed once. */
+describe('TVs on a machine with pinned passkeys', () => {
+	const mac = new SoftPasskey('MacBook Touch ID');
+	const SCREEN = '6f1c2a40-1d6a-4c55-9a5e-2f3b1c0d9e11';
+
+	function tvGuard(pins: PinnedPasskey[] | null, granted: ScreenGrant[] = []) {
+		let clock = 1_000_000;
+		const kept: ScreenGrant[][] = [];
+		const g = new SessionGuard({
+			origin: ORIGIN,
+			pins,
+			propose: async () => {},
+			now: () => clock,
+			screens: { granted, keep: (list) => void kept.push(list) }
+		});
+		return { g, kept, tick: (ms: number) => (clock += ms), now: () => clock };
+	}
+
+	async function grant(g: SessionGuard, expiresAt: number, by = mac) {
+		const c = await g.handle({ t: 'screen.challenge', screenId: SCREEN });
+		return g.handle({
+			t: 'screen.verify',
+			screenId: SCREEN,
+			name: 'Living room TV',
+			expiresAt,
+			assertion: by.sign(c!.challenge as string, ORIGIN)
+		});
+	}
+
+	it('keeps a grant a pinned passkey signed, and serves that TV’s sessions on it, as that TV only', async () => {
+		const { g, kept, now } = tvGuard([mac.pin]);
+		const c = await g.handle({ t: 'screen.challenge', screenId: SCREEN });
+		expect(Buffer.from(c!.challenge as string, 'base64url').toString('latin1')).toMatch(
+			/^whc-screen-v2\n/
+		);
+		expect(
+			await g.handle({
+				t: 'screen.verify',
+				screenId: SCREEN,
+				name: 'Living room TV',
+				expiresAt: now() + 14 * DAY,
+				assertion: mac.sign(c!.challenge as string, ORIGIN)
+			})
+		).toEqual({ t: 'screen.verified', screenId: SCREEN, ok: true });
+		expect(kept.at(-1)).toMatchObject([{ id: SCREEN, name: 'Living room TV' }]);
+		expect(await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN })).toEqual({
+			t: 'session.verified',
+			sessionId: 's-tv',
+			ok: true
+		});
+		expect(g.refusal('s-tv', SCREEN)).toBeNull();
+		// Sent without its screen, a TV's session opens nothing more; nor does another TV's stamp.
+		expect(g.refusal('s-tv', null)).toMatch(/TV’s/);
+		expect(g.refusal('s-tv', 'another-screen')).toMatch(/TV’s/);
+	});
+
+	it('refuses a person’s session on a stream that says it is a TV', async () => {
+		const { g } = tvGuard([mac.pin]);
+		const c = await g.handle({ t: 'session.challenge', sessionId: 's-1' });
+		await g.handle({
+			t: 'session.verify',
+			sessionId: 's-1',
+			assertion: mac.sign(c!.challenge as string, ORIGIN)
+		});
+		expect(g.refusal('s-1', null)).toBeNull();
+		expect(g.refusal('s-1', SCREEN)).toMatch(/TV’s/);
+	});
+
+	it('refuses a TV’s session without a grant, and a grant a session’s signature or an untrusted passkey signed', async () => {
+		const { g, now } = tvGuard([mac.pin]);
+		expect(
+			await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN })
+		).toMatchObject({
+			ok: false,
+			reason: 'no screen grant for this TV'
+		});
+		expect(g.refusal('s-tv', SCREEN)).toMatch(/No trusted passkey/);
+		expect(await grant(g, now() + DAY, new SoftPasskey('Stranger'))).toMatchObject({ ok: false });
+		// A signature over a session's challenge is no TV's grant.
+		const s = await g.handle({ t: 'session.challenge', sessionId: 's-1' });
+		expect(
+			await g.handle({
+				t: 'screen.verify',
+				screenId: SCREEN,
+				expiresAt: now() + DAY,
+				assertion: mac.sign(s!.challenge as string, ORIGIN)
+			})
+		).toMatchObject({ ok: false, reason: expect.stringMatching(/no live challenge/) });
+	});
+
+	it('keeps a grant no longer than a screen lives, and stops serving it once it runs out', async () => {
+		const { g, now, tick } = tvGuard([mac.pin]);
+		await grant(g, now() + 365 * DAY);
+		expect(g.screens[0].expiresAt).toBe(now() + MAX_GRANT_MS);
+		await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN });
+		tick(MAX_GRANT_MS + 1);
+		expect(g.refusal('s-tv', SCREEN)).not.toBeNull();
+		expect(g.sweep()).toContain('s-tv');
+		expect(g.screens).toEqual([]);
+	});
+
+	it('forgets a TV the gateway removed, with every session of it', async () => {
+		const { g, now, kept } = tvGuard([mac.pin]);
+		await grant(g, now() + DAY);
+		await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN });
+		expect(g.forgetScreen(SCREEN)).toEqual(['s-tv']);
+		expect(kept.at(-1)).toEqual([]);
+		expect(g.refusal('s-tv', SCREEN)).not.toBeNull();
+		expect(
+			await g.handle({ t: 'screen.session', sessionId: 's-tv2', screenId: SCREEN })
+		).toMatchObject({ ok: false });
+	});
+
+	it('keeps its grants across a restart, but none that ran out', async () => {
+		const live = { id: SCREEN, name: 'Living room TV', grantedAt: 0, expiresAt: 1_000_000 + DAY };
+		const old = { id: 'old-tv', name: 'Den', grantedAt: 0, expiresAt: 999_999 };
+		const { g } = tvGuard([mac.pin], [live, old]);
+		expect(g.screens).toEqual([live]);
+		expect(
+			await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN })
+		).toMatchObject({ ok: true });
+	});
+
+	it('serves no TV at all when it doesn’t show on TVs', async () => {
+		const { g } = guard([mac.pin]);
+		expect(g.showsOnTvs).toBe(false);
+		expect(await g.handle({ t: 'screen.challenge', screenId: SCREEN })).toMatchObject({
+			challenge: null,
+			error: NO_TVS
+		});
+		expect(
+			await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: SCREEN })
+		).toMatchObject({ ok: false, reason: NO_TVS });
+	});
+});
+
+describe('TVs on a machine paired without pins', () => {
+	it('serves a TV’s session without a grant: the screen grant still holds it (relay.ts)', async () => {
+		const g = new SessionGuard({
+			origin: ORIGIN,
+			pins: null,
+			propose: async () => {},
+			screens: { granted: [], keep: () => {} }
+		});
+		expect(
+			await g.handle({ t: 'screen.session', sessionId: 's-tv', screenId: 'tv-1' })
+		).toMatchObject({ ok: true });
+		expect(g.refusal('s-tv', 'tv-1')).toBeNull();
 	});
 });

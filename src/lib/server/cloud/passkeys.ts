@@ -75,7 +75,7 @@ const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest();
  * pins, signing in on this machine's own origin (§12.5), or making a one-time
  * pairing key on the gateway (§3.7), the one challenge this machine does not issue.
  */
-export type ChallengePurpose = 'pair' | 'session' | 'pins' | 'originSession' | 'pairKey';
+export type ChallengePurpose = 'pair' | 'session' | 'pins' | 'originSession' | 'pairKey' | 'screen';
 
 /** The tag each challenge starts with (§2.1, §12.5), so its purpose travels with it. */
 const TAGS: Record<ChallengePurpose, Buffer> = {
@@ -83,7 +83,9 @@ const TAGS: Record<ChallengePurpose, Buffer> = {
 	session: Buffer.from('whc-session-v2\n', 'utf8'),
 	pins: Buffer.from('whc-pins-v2\n', 'utf8'),
 	originSession: Buffer.from('whc-origin-session-v3\n', 'utf8'),
-	pairKey: Buffer.from('whc-pair-key-v2\n', 'utf8')
+	pairKey: Buffer.from('whc-pair-key-v2\n', 'utf8'),
+	/** Granting a TV a screen on this machine (wheelhouse-cloud docs/screens.md). */
+	screen: Buffer.from('whc-screen-v2\n', 'utf8')
 };
 
 /**
