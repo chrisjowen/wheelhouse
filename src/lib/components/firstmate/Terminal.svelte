@@ -38,7 +38,8 @@
 		label = 'Firstmate’s terminal',
 		connecting = 'Connecting to the session…',
 		detached = 'The session ended or was detached.',
-		claudeKeys = true
+		claudeKeys = true,
+		fontSize = 13
 	}: {
 		token: string;
 		/** The socket closed, with its close code. */
@@ -51,6 +52,8 @@
 		detached?: string;
 		/** Translate Shift+Enter only for Claude Code's terminal protocol. */
 		claudeKeys?: boolean;
+		/** The text size in pixels; the phone's roomy terminal changes it as it runs. */
+		fontSize?: number;
 	} = $props();
 
 	let host: HTMLDivElement;
@@ -86,7 +89,14 @@
 		};
 	});
 
-	const FONT_SIZE = 13;
+	/** The running terminal and its fit, once loaded: a new text size refits it. */
+	let sized = $state<{ term: Terminal; fit: FitAddon } | null>(null);
+	$effect(() => {
+		const size = fontSize;
+		if (!sized || sized.term.options.fontSize === size) return;
+		sized.term.options.fontSize = size;
+		sized.fit.fit();
+	});
 	// Claude Code's TUI is drawn for a dark terminal, so the surface is dark in both themes.
 	// Its shade is the theme's --console token, re-read when the theme changes.
 	const theme = () => {
@@ -196,11 +206,11 @@
 			if (disposed) return;
 			// Measure cells in the page's monospace font, not a fallback still on screen while it loads.
 			const fontFamily = getComputedStyle(host).fontFamily;
-			await document.fonts?.load(`${FONT_SIZE}px ${fontFamily}`).catch(() => {});
+			await document.fonts?.load(`${fontSize}px ${fontFamily}`).catch(() => {});
 			if (disposed) return;
 			term = new Terminal({
 				fontFamily,
-				fontSize: FONT_SIZE,
+				fontSize,
 				lineHeight: 1.15,
 				cursorBlink: true,
 				// tmux keeps the history (and its client is always on the alternate screen), so
@@ -218,6 +228,7 @@
 			term.registerLinkProvider(linkProvider(term));
 			term.open(host);
 			fit.fit();
+			sized = { term, fit };
 			term.onData((data) => input(typedInput(data, ctrl)));
 			term.onBinary((data) => send({ type: 'input', data }));
 			term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }));

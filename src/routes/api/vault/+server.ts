@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { NO_STORE, readJson } from '$lib/server/http';
 import { getRuntime } from '$lib/server/runtime';
+import { requirePasskey } from '$lib/server/stepup';
 import { MAX_VALUE_BYTES, parseChange } from '$lib/server/vault';
 import type { VaultStatus } from '$lib/vault';
 import type { RequestHandler } from './$types';
@@ -25,7 +26,9 @@ export const GET: RequestHandler = async () => {
  * projects?, replace? }` stores a value (granting it to `projects` too; with
  * `replace: false` a name already held is refused with 409), `grant` and
  * `revoke` take `name` and `projects`, `remove` takes `name`. Origin and
- * session token are checked in hooks.server.ts. The answer says what happened
+ * session token are checked in hooks.server.ts; through Wheelhouse Cloud, on a
+ * machine with pinned passkeys, every change also needs the captain's passkey
+ * (lib/server/stepup.ts). The answer says what happened
  * and lists names, grants and dates; it never holds the value, and nothing here
  * logs the request.
  */
@@ -38,6 +41,8 @@ export const POST: RequestHandler = async ({ request }) => {
 	const known = new Set(runtime.collector.getFleet().projects.map((p) => p.id));
 	const parsed = parseChange(read.body, known);
 	if (!parsed.ok) return json({ message: parsed.message }, { status: 400, headers: NO_STORE });
+	const ask = await requirePasskey(request, '/api/vault', parsed.change, 'Changing the vault');
+	if (ask) return ask;
 	const r = await runtime.vault.change(parsed.change);
 	// Whatever happened, the Vault plugin's pages read the vault afresh.
 	runtime.plugins.forget('vault');

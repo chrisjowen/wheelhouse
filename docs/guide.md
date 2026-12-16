@@ -178,6 +178,22 @@ Through Wheelhouse Cloud a TV signs in as a **screen** (wheelhouse-cloud `docs/s
 
 On a Google TV, sideload the Wheelhouse app ([tv/android](../tv/android/README.md)): it opens the gateway's `/tv` full screen, sends the remote's Back to the page, and hears **Talk to Firstmate** through the remote's mic.
 
+### Wheelhouse on a phone: the simple view
+
+A phone opens Wheelhouse in its **simple view**, `/m`: the TV's glance made for a thumb. Five tabs run along the foot (**Home**, **Bridge**, **Decisions**, **Health**, **Fleet**), with a reply box above them on every screen.
+
+- **Home** says in a line what waits on you, what is being built and what landed today, then lists the calls waiting on you (each opens its card), the work under way with its passage, the latest events and today's landings. Its corner opens the **terminal** and the **vault**.
+- **Bridge** shows the task rail as rows that swipe sideways. A task opens with a rail of every task across the top: swipe for the next one. Its tabs are **Overview** (what it waits on, its facts and its own decision), **Preview** (the crewmate's app, which you can use, and full screen) and **Timeline** (the crew's lanes running down the page, every event written out).
+- **Decisions** takes your calls, weighed by what is at stake. A sign-off or a review answer is one tap, with **Undo** for a few seconds. A merge or anything that commits to a course is a deliberate hold. A one-call question offers its options as buttons. Anything touching the vault or a secret, or that can't be undone, needs your **passkey** through Wheelhouse Cloud (a hold on this computer, which has no passkey to ask for). **Decline…** asks Firstmate to change course, with a reason, a note or neither.
+- **Health** and **Fleet** are read only; talking with the fleet stays in the full Wheelhouse.
+- The **reply** box writes to Firstmate, about the task on screen when there is one, with **Camera**, **Photos** or **Files** to attach (each uploads as it is picked, as the chat's do). The mic dictates instead.
+- The **terminal** fills the screen: Firstmate's own session, live, with the key bar, or a task's worker console with its last 200 lines to scroll back through. The text size goes up and down (and is remembered), long lines wrap or scroll sideways, and it turns to landscape where the phone lets a page do so.
+- The **vault** lists secrets by name, the projects each is granted to and when it was set and used. You can add a secret, replace a value, tick or untick a project and remove one. No value is ever shown. Through Wheelhouse Cloud each change needs your passkey.
+
+**Full Wheelhouse ↗**, on every screen, opens the full app at the same place and remembers the choice in a cookie (`wh_view`). **Simple view** in the full app's menu drawer goes back and forgets it. A tablet or a computer opens the full Wheelhouse; `/m` works there too, as a phone-width column.
+
+Through Wheelhouse Cloud, on a machine with pinned passkeys, a vault change from any page and a passkey decision from the phone are first refused with `403 needs_passkey` and a challenge for that one change. The page asks you, your passkey signs it at the page's own address (with the gateway's host as its RP ID), and the same change goes again with the signature. Wheelhouse checks it against the passkeys it pins: issued for exactly that change, used once, and good for six minutes. The gateway never sees it.
+
 ### Installing Wheelhouse as an app
 
 Wheelhouse can be installed as an app of its own, in a window without the browser's bar, from `http://127.0.0.1` on the computer it runs on or over HTTPS through [Gateway remote access](#gateway-remote-access) on a phone. When the browser offers to install it (Chrome, Edge), the menu shows **Install Wheelhouse**, at the foot of the left-hand menu or in a phone's menu drawer, which opens the browser's own install dialog. Safari and Firefox never make that offer, so the item is not there: on an iPhone, use Share → **Add to Home Screen**.

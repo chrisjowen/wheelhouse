@@ -13,7 +13,17 @@
 	import NavSub from './NavSub.svelte';
 	import Switch from './Switch.svelte';
 	import { sectionIcons } from './navicons';
-	import { Anchor, Bell, MonitorDown, MoreHorizontal, Puzzle, Settings, X } from '@lucide/svelte';
+	import { SIMPLE_PATH } from '$lib/phone';
+	import {
+		Anchor,
+		Bell,
+		MonitorDown,
+		MoreHorizontal,
+		Puzzle,
+		Settings,
+		Smartphone,
+		X
+	} from '@lucide/svelte';
 
 	/**
 	 * A phone's menu: a drawer that slides in from the left (from MenuButton) in place
@@ -21,8 +31,8 @@
 	 * project the pages are scoped to (`scope`, which opens the project picker), the
 	 * main sections with their counts, On deck as "Needs you", the ship's bell's
 	 * Notifications (which opens its sheet), then Install Wheelhouse while the
-	 * browser offers it (lib/client/install.svelte.ts), More, Settings and the
-	 * light/dark switch. A link taken from it, a tap beside it, Escape and
+	 * browser offers it (lib/client/install.svelte.ts), Simple view (lib/phone.ts),
+	 * More, Settings and the light/dark switch. A link taken from it, a tap beside it, Escape and
 	 * the back gesture close it (lib/client/navdrawer.svelte.ts). It keeps clear of
 	 * the notch and the home bar.
 	 */
@@ -194,6 +204,11 @@
 						<span class="flex-1 truncate">Install Wheelhouse</span>
 					</button>
 				{/if}
+				<!-- Back to the simple phone view, which forgets the choice of the full Wheelhouse. -->
+				<a href="{SIMPLE_PATH}?view=simple" class="nav-item" data-sveltekit-reload>
+					<Smartphone class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+					<span class="flex-1 truncate">Simple view</span>
+				</a>
 				{@render row('/more', 'More', onMore, MoreHorizontal)}
 				{@render row('/settings', 'Settings', onSettings, Settings)}
 				<div class="flex min-h-11 items-center justify-between gap-3 px-3" data-theme-row>

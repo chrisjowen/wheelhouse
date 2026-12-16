@@ -36,6 +36,8 @@
 	import { liveCall } from '$lib/client/livecall.svelte';
 	import { reviewReturn } from '$lib/client/livereview.svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { SIMPLE_PATH } from '$lib/phone';
+	import PasskeyDialog from '$lib/components/wh/PasskeyDialog.svelte';
 
 	let { children } = $props();
 	// The home page (Firstmate's chat and the task rail), the Crew page and a project's tab page
@@ -48,9 +50,11 @@
 	);
 	// Wheelhouse on a TV (lib/tv.ts) draws its own screen and reads only its own API.
 	const tv = $derived(page.url.pathname === '/tv' || page.url.pathname.startsWith('/tv/'));
+	// The simple phone view (lib/phone.ts) draws its own screens and keeps the TV's stream.
+	const simple = $derived(page.url.pathname === SIMPLE_PATH);
 	// The setup wizard, a live review's panel (framed on the page under review) and the TV stand alone.
 	const bare = $derived(
-		page.url.pathname === '/setup' || page.url.pathname.startsWith('/live-review/') || tv
+		page.url.pathname === '/setup' || page.url.pathname.startsWith('/live-review/') || tv || simple
 	);
 
 	// Fleet plugin entries: menu pages (nav.page) after the built-in sections, and the
@@ -65,7 +69,7 @@
 	);
 	$effect(() => {
 		void live.revision;
-		if (!page.data.fleetReview && !tv) slots.refresh(slotKey.fleet, fleetSlotsAt);
+		if (!page.data.fleetReview && !tv && !simple) slots.refresh(slotKey.fleet, fleetSlotsAt);
 	});
 	const sections = $derived(
 		mainSections(
@@ -151,13 +155,20 @@
 		// A fleet member's live review panel (lib/fleetreview.ts) reaches only its review: none of this.
 		// Nor of the TV, which keeps its own stream (lib/client/tv.svelte.ts).
 		if (page.data.fleetReview || tv) return;
-		inbox.load();
-		calls.load();
 		const unremote = remoteSession.start(page.data.relayed === true);
 		readTheme();
 		const uninstall = install.listen();
 		// A page left open (a phone's) learns of a new build when it comes back; UpdateNotice offers the reload.
 		const updates = watchForUpdates({ check: () => updated.check(), refreshWorker });
+		// The simple phone view keeps the TV's stream (lib/client/tv.svelte.ts), not the app's.
+		if (simple)
+			return () => {
+				unremote();
+				uninstall();
+				updates.stop();
+			};
+		inbox.load();
+		calls.load();
 		// Wheelhouse restarted its server: reload every page's data and the new session token, and
 		// ask whether it was updated, since this page still runs the build it loaded.
 		const unwatch = live.onRestart(() => {
@@ -254,5 +265,7 @@
 		{#if fleetFeedbackOn(page.data)}<FleetFeedbackSheet />{/if}
 		<!-- A link to a task's page focuses the home page on the task. -->
 		<TaskLinks />
+		<!-- A vault change through Wheelhouse Cloud asks for the captain's passkey (lib/stepup.ts). -->
+		<PasskeyDialog />
 	{/if}
 </Tooltip.Provider>
