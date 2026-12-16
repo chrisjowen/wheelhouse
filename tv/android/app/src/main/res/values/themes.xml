@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night watch: Wheelhouse's dark background, so nothing flashes white before /tv draws. -->
+    <style name="Theme.WheelhouseTv" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorBackground">@color/night</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

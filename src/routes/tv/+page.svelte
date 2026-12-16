@@ -246,6 +246,9 @@
 			}
 		).SpeechRecognition ??
 		(globalThis as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
+	/** The Android TV app (tv/android): its own recogniser hears the remote's mic, as WebView has no SpeechRecognition. */
+	const tvApp = () =>
+		(globalThis as { WheelhouseAndroid?: { postMessage: (m: string) => void } }).WheelhouseAndroid;
 
 	function startVoice(ctx: string, about: string | null = null, decline: TvDecision | null = null) {
 		voice = { ctx, taskId: about, decline, phase: 'listening', said: '' };
@@ -255,6 +258,12 @@
 	function listen() {
 		if (!voice) return;
 		voice.said = '';
+		const app = tvApp();
+		if (app) {
+			voice.phase = 'listening';
+			app.postMessage(JSON.stringify({ type: 'listen', lang: navigator.language || 'en-GB' }));
+			return;
+		}
 		const S = Speech();
 		if (!S) {
 			voice.phase = 'typing';
@@ -290,6 +299,7 @@
 		} else if (voice.phase === 'listening') voice.phase = 'typing';
 	}
 	function stopListening() {
+		tvApp()?.postMessage(JSON.stringify({ type: 'stop' }));
 		rec?.abort();
 		rec = null;
 		voice = null;
@@ -302,16 +312,24 @@
 		const r = await tv.reply(v.said.trim(), v.taskId);
 		say(r.ok ? 'Sent to Firstmate' : r.message, !r.ok);
 	}
-	/** Speech from the Android TV app's own recogniser (its JS bridge): the transcript, as if heard here. */
-	function transcript(text: string) {
-		if (!voice) startVoice('Talking to Firstmate');
-		rec?.abort();
-		rec = null;
-		if (voice) {
-			voice.said = String(text).slice(0, REPLY_MAX);
-			voice.phase = 'heard';
-			void settle(stage?.querySelector<HTMLElement>('[data-layer="voice"] [data-first]'));
-		}
+	/** Speech from the Android TV app's recogniser, as it comes: what it has heard so far. */
+	function hearing(text: string) {
+		if (voice?.phase === 'listening') voice.said = String(text).slice(0, REPLY_MAX);
+	}
+	/** The Android TV app's recogniser is done: what it heard, or '' (then typing). */
+	function transcript(text = '') {
+		if (!voice) return;
+		voice.said = String(text).slice(0, REPLY_MAX);
+		heard();
+	}
+	/**
+	 * Back from the Android TV app: false when there is nothing left to go back from (the rail is
+	 * open on the Bridge), and the app closes.
+	 */
+	function appBack(): boolean {
+		if (!layers.length && screen === 'bridge' && focus.inRail()) return false;
+		press('back');
+		return true;
 	}
 
 	function mic() {
@@ -448,7 +466,13 @@
 		const stop = tv.start(data.tv, (page.data.sessionToken as string) ?? '');
 		const clock = setInterval(() => (now = Date.now()), 10_000);
 		const hintTimer = setTimeout(() => (hint = false), 8000);
-		(window as { wheelhouseTv?: unknown }).wheelhouseTv = { transcript };
+		(window as { wheelhouseTv?: unknown }).wheelhouseTv = {
+			hearing,
+			transcript,
+			unheard: () => transcript(),
+			back: appBack,
+			mic: () => press('mic')
+		};
 		if (screenOn) void signOutHref().then((h) => (signOut = h));
 		const start = decodeURIComponent(location.hash.slice(1));
 		if (start.startsWith('task=')) void openTask(start.slice(5));
@@ -641,7 +665,11 @@
 					<div class="mic"><Icon name="mic" /></div>
 					{#if voice.phase === 'typing'}
 						<div class="state">
-							Say it with your remote’s mic in the Wheelhouse TV app, or type it here.
+							{#if tvApp()}
+								Nothing heard. Say it again, or type it here.
+							{:else}
+								Say it with your remote’s mic in the Wheelhouse TV app, or type it here.
+							{/if}
 						</div>
 						<!-- svelte-ignore a11y_autofocus -->
 						<input
@@ -670,8 +698,12 @@
 								? 'Decline with this note'
 								: 'Send to Firstmate'}</button
 						>
-						{#if Speech()}<button type="button" tabindex="-1" class="btn" data-f onclick={listen}
-								>Say it again</button
+						{#if Speech() || tvApp()}<button
+								type="button"
+								tabindex="-1"
+								class="btn"
+								data-f
+								onclick={listen}>Say it again</button
 							>{/if}
 						<button type="button" tabindex="-1" class="btn" data-f onclick={() => close('voice')}
 							>Cancel</button
