@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowUpRight, ChevronRight, KeyRound, SquareTerminal } from '@lucide/svelte';
+	import { ArrowUpRight, ChevronRight, Menu } from '@lucide/svelte';
 	import { greeting, homeSummary, landedToday } from '$lib/phone';
 	import { hhmm, type TvState } from '$lib/tv';
 	import Track from '$lib/components/tv/Track.svelte';
@@ -17,8 +17,7 @@
 		ontask,
 		ondecision,
 		ondecisions,
-		onterminal,
-		onvault
+		onmenu
 	}: {
 		view: TvState;
 		now: number;
@@ -26,8 +25,8 @@
 		ontask: (id: string) => void;
 		ondecision: (id: string) => void;
 		ondecisions: () => void;
-		onterminal: () => void;
-		onvault: () => void;
+		/** The menu: the terminal, the vault, Appearance and the full Wheelhouse. */
+		onmenu: () => void;
 	} = $props();
 
 	const open = $derived(view.decisions.filter((d) => !d.sent));
@@ -58,11 +57,8 @@
 				><span class="dot"></span>{view.onWatch ? 'On watch' : 'Off watch'}</span
 			>
 			<div class="end">
-				<button type="button" class="pill icon" aria-label="Terminal" onclick={onterminal}
-					><SquareTerminal size={16} aria-hidden="true" /></button
-				>
-				<button type="button" class="pill icon" aria-label="Vault" onclick={onvault}
-					><KeyRound size={16} aria-hidden="true" /></button
+				<button type="button" class="pill icon" aria-label="Menu" onclick={onmenu}
+					><Menu size={17} aria-hidden="true" /></button
 				>
 				<a class="pill" href={full} data-sveltekit-reload
 					>Full Wheelhouse <ArrowUpRight size={14} aria-hidden="true" /></a

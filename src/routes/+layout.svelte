@@ -16,7 +16,7 @@
 	import type { SlotView } from '$lib/plugins/types';
 	import { mainSections } from '$lib/nav';
 	import { reducedMotion } from '$lib/motion';
-	import { readTheme, theme, toggleTheme } from '$lib/client/theme.svelte';
+	import { followTheme, readTheme, theme, toggleTheme } from '$lib/client/theme.svelte';
 	import { startBeacon } from '$lib/client/beacon';
 	import { remoteSession } from '$lib/client/remote-session.svelte';
 	import { install } from '$lib/client/install.svelte';
@@ -157,6 +157,8 @@
 		if (page.data.fleetReview || tv) return;
 		const unremote = remoteSession.start(page.data.relayed === true);
 		readTheme();
+		// Following the device's dark mode while nothing is chosen, and a choice made in another tab.
+		const unfollow = followTheme();
 		const uninstall = install.listen();
 		// A page left open (a phone's) learns of a new build when it comes back; UpdateNotice offers the reload.
 		const updates = watchForUpdates({ check: () => updated.check(), refreshWorker });
@@ -164,6 +166,7 @@
 		if (simple)
 			return () => {
 				unremote();
+				unfollow();
 				uninstall();
 				updates.stop();
 			};
@@ -185,6 +188,7 @@
 		document.addEventListener('visibilitychange', shown);
 		return () => {
 			unremote();
+			unfollow();
 			uninstall();
 			updates.stop();
 			unwatch();

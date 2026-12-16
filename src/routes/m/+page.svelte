@@ -25,6 +25,7 @@
 	import Fleet from '$lib/components/phone/Fleet.svelte';
 	import Health from '$lib/components/phone/Health.svelte';
 	import Home from '$lib/components/phone/Home.svelte';
+	import MenuSheet from '$lib/components/phone/MenuSheet.svelte';
 	import ReplySheet from '$lib/components/phone/ReplySheet.svelte';
 	import TaskScreen from '$lib/components/phone/TaskScreen.svelte';
 	import TerminalView from '$lib/components/phone/TerminalView.svelte';
@@ -56,6 +57,7 @@
 	let declining = $state<{ d: TvDecision; reason: string | null; note: string } | null>(null);
 	let terminal = $state<TerminalTarget | null>(null);
 	let fullPreview = $state(false);
+	let menu = $state(false);
 	/** How many screens deep this page went itself, so Back can step back through them. */
 	let depth = 0;
 
@@ -72,9 +74,12 @@
 	/* ------------------------------------------------------------------ routing */
 	function go(r: PhoneRoute, replace = false) {
 		const h = routeHash(r) || location.pathname;
-		if (replace) history.replaceState(history.state, '', h);
+		// A screen is never an overlay's step, even one that replaces it.
+		const state = { ...history.state };
+		delete state.layer;
+		if (replace) history.replaceState(state, '', h);
 		else {
-			history.pushState(history.state, '', h);
+			history.pushState(state, '', h);
 			depth++;
 		}
 		route = r;
@@ -103,6 +108,7 @@
 		speaking = null;
 		declining = null;
 		fullPreview = false;
+		menu = false;
 	}
 	const dismiss = () => (history.state?.layer ? history.back() : closeLayers());
 
@@ -330,8 +336,7 @@
 				ontask={(id) => openTask(id)}
 				ondecision={openDecision}
 				ondecisions={() => screen('decisions')}
-				onterminal={() => layer(() => (terminal = { kind: 'firstmate' }))}
-				onvault={() => screen('vault')}
+				onmenu={() => layer(() => (menu = true))}
 			/>
 		{/if}
 	</div>
@@ -372,6 +377,21 @@
 			</button>
 		{/each}
 	</nav>
+
+	{#if menu}
+		<MenuSheet
+			{full}
+			onclose={dismiss}
+			onterminal={() => {
+				menu = false;
+				terminal = { kind: 'firstmate' };
+			}}
+			onvault={() => {
+				closeLayers();
+				go({ screen: 'vault', task: null, tab: 'overview' }, true);
+			}}
+		/>
+	{/if}
 
 	{#if replying}
 		<ReplySheet

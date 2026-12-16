@@ -1744,3 +1744,54 @@ html.dark .phone {
 		padding-right: env(safe-area-inset-right, 0px);
 	}
 }
+
+/* the menu sheet: the terminal, the vault, the full Wheelhouse and Appearance */
+.phone .menu {
+	display: flex;
+	flex-direction: column;
+	margin-top: 12px;
+}
+.phone .mrow {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 54px;
+	border-bottom: 1px solid var(--hair);
+	font: 500 16px var(--sans);
+	text-decoration: none;
+	width: 100%;
+	text-align: left;
+}
+.phone .mrow .chev {
+	margin-left: auto;
+	color: var(--muted);
+}
+.phone .seg {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+.phone .seg button {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 76px;
+	border-radius: 14px;
+	border: 1px solid var(--input);
+	background: var(--card);
+	font: 600 13.5px var(--sans);
+	color: var(--fg);
+}
+.phone .seg button.on {
+	border-color: var(--gold);
+	background: var(--gold-soft);
+	color: var(--gold);
+}
+.phone .seg .tick {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+}
