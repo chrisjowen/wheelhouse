@@ -189,7 +189,6 @@
 				class="fixed inset-auto m-0 max-h-[calc(100dvh-0.75rem)] w-80 overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg max-md:w-[min(20rem,calc(100vw-0.75rem))]"
 				style:top="{place?.top ?? 0}px"
 				style:left="{place?.left ?? 0}px"
-				style:visibility={place ? null : 'hidden'}
 				role="menu"
 				aria-label="Ways to review"
 				tabindex="-1"
