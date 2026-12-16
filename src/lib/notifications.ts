@@ -849,6 +849,29 @@ export function aboutTask(task: {
 	};
 }
 
+/**
+ * The team fleet a message sent by hand goes to: the one picked (beside the mention), the
+ * captain's only one, or the current fleet while it is one of them. With several and none of
+ * those, nothing guesses between them: the answer says to pick one.
+ */
+export function handFleet(
+	fleets: readonly { slug: string; name: string }[],
+	picked: string | null,
+	current: string | null
+): { ok: true; slug: string } | { ok: false; why: string } {
+	if (picked)
+		return fleets.some((f) => f.slug === picked)
+			? { ok: true, slug: picked }
+			: { ok: false, why: 'Name one of your fleets.' };
+	if (!fleets.length) return { ok: false, why: 'This computer is in no team fleet yet.' };
+	if (fleets.length === 1) return { ok: true, slug: fleets[0].slug };
+	if (current && fleets.some((f) => f.slug === current)) return { ok: true, slug: current };
+	return {
+		ok: false,
+		why: `You are in ${fleets.length} fleets (${fleets.map((f) => f.name).join(', ')}): pick the one to tell beside the mention.`
+	};
+}
+
 /* ---------------------------------------------------------------- rules */
 
 /** The event kinds a member's rule can be on: their ship's, and `ship.task.waiting` once it is sent. */

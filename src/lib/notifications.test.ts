@@ -6,6 +6,7 @@ import {
 	fleetAlerts,
 	fleetMessage,
 	fleetSummary,
+	handFleet,
 	handNote,
 	markYours,
 	mentionsTo,
@@ -220,6 +221,32 @@ describe('@ mentions in the chat', () => {
 		});
 		expect(aboutTask({ id: 'x', shortTitle: 'X', projectId: 'unassigned', pr: null })).toEqual({
 			task: { id: 'x', title: 'X' }
+		});
+	});
+
+	it('goes to the fleet picked, the only team fleet, or the current one; else says which to pick', () => {
+		const two = [
+			{ slug: 'org_core', name: 'Core Wheelhouse' },
+			{ slug: 'org_test', name: 'Test' }
+		];
+		expect(handFleet(two, 'org_test', null)).toEqual({ ok: true, slug: 'org_test' });
+		expect(handFleet(two.slice(0, 1), null, 'chrisjowen')).toEqual({
+			ok: true,
+			slug: 'org_core'
+		});
+		expect(handFleet(two, null, 'org_core')).toEqual({ ok: true, slug: 'org_core' });
+		// The captain's own fleet is current, and they are in two team fleets: which one?
+		expect(handFleet(two, null, 'chrisjowen')).toEqual({
+			ok: false,
+			why: 'You are in 2 fleets (Core Wheelhouse, Test): pick the one to tell beside the mention.'
+		});
+		expect(handFleet(two, 'org_gone', 'org_core')).toEqual({
+			ok: false,
+			why: 'Name one of your fleets.'
+		});
+		expect(handFleet([], null, null)).toEqual({
+			ok: false,
+			why: 'This computer is in no team fleet yet.'
 		});
 	});
 });

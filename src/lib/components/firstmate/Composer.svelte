@@ -73,7 +73,8 @@
 	 * after Firstmate restarted) goes with the next message.
 	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
 	 * a message that mentions them goes to them, as the kind picked beside the mention
-	 * (a note, a review request, …), and never to Firstmate.
+	 * (a note, a review request, …), and never to Firstmate. A captain in several team fleets
+	 * picks which beside it (`fleets`), starting at `fleetIn`.
 	 */
 	let {
 		via,
@@ -93,6 +94,8 @@
 		ontellfleet,
 		fleetPeople = [],
 		fleetKind = 'note',
+		fleets = [],
+		fleetIn = null,
 		context = null,
 		hint = null
 	}: {
@@ -121,11 +124,20 @@
 		/** With it, `/notify …` goes to the fleet instead of Firstmate; true once it is sent. */
 		onnotify?: (text: string) => Promise<boolean>;
 		/** With it, "@" mentions the fleet, and a message mentioning it goes there; true once sent. */
-		ontellfleet?: (m: { to: NotifyTo; kind: NotifyKind; words: string }) => Promise<boolean>;
+		ontellfleet?: (m: {
+			to: NotifyTo;
+			kind: NotifyKind;
+			words: string;
+			fleet?: string;
+		}) => Promise<boolean>;
 		/** The fleet's people "@" offers, by login. */
 		fleetPeople?: { login: string; name: string }[];
 		/** The kind a mention starts as (a review request for a task with a PR). */
 		fleetKind?: NotifyKind;
+		/** The team fleets the captain is in: with more than one, a mention picks which. */
+		fleets?: { slug: string; name: string }[];
+		/** The fleet a mention starts at, when it is one of them (else the first). */
+		fleetIn?: string | null;
 		/** What goes with the next message, after its words (not shown in its bubble). */
 		context?: string | null;
 		/** The box's placeholder in place of the usual one. */
@@ -203,6 +215,8 @@
 	/** Who the message mentions (`@fleet`, `@maya`), and the kind it goes to them as. */
 	let mentioned = $state<NotifyTo[]>([]);
 	let fleetAs = $state<NotifyKind>('note');
+	/** Which fleet it goes to, when the captain is in several. */
+	let fleetTo = $state<string | null>(null);
 	const mentionTo = $derived(mentioned.length ? mentionsTo(mentioned) : null);
 
 	const fleet = $derived(currentFleet());
@@ -282,7 +296,10 @@
 		mentioned = [...editor.querySelectorAll<HTMLElement>('[data-mention]')].map(
 			(el) => JSON.parse(el.dataset.mention!) as NotifyTo
 		);
-		if (!was && mentioned.length) fleetAs = fleetKind;
+		if (!was && mentioned.length) {
+			fleetAs = fleetKind;
+			fleetTo = fleets.some((f) => f.slug === fleetIn) ? fleetIn : (fleets[0]?.slug ?? null);
+		}
 		const sel = window.getSelection();
 		const node = sel?.anchorNode;
 		if (!sel || !sel.isCollapsed || !(node instanceof Text) || !editor.contains(node)) {
@@ -478,7 +495,9 @@
 				return;
 			}
 			error = null;
-			if (await ontellfleet({ to, kind: fleetAs, words: compose(pieces(editor, editor)).trim() })) {
+			const words = compose(pieces(editor, editor)).trim();
+			const which = fleets.length > 1 && fleetTo ? { fleet: fleetTo } : {};
+			if (await ontellfleet({ to, kind: fleetAs, words, ...which })) {
 				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
 				editor.innerHTML = '';
 				empty = true;
@@ -708,6 +727,21 @@
 						>{/each}</select
 				>
 			</label>
+			{#if fleets.length > 1}
+				<label class="flex min-w-0 items-center gap-1.5">
+					<span class="max-sm:sr-only">in</span>
+					<select
+						class="fleet-kind min-w-0"
+						value={fleetTo}
+						onchange={(e) => (fleetTo = e.currentTarget.value)}
+						aria-label="Which fleet"
+						data-fleet-which
+						>{#each fleets as f (f.slug)}<option value={f.slug} selected={f.slug === fleetTo}
+								>{f.name}</option
+							>{/each}</select
+					>
+				</label>
+			{/if}
 			<span class="ml-auto shrink-0 text-muted-foreground max-sm:hidden">Not sent to Firstmate</span
 			>
 		</div>

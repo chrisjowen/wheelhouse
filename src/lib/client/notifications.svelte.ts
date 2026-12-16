@@ -136,6 +136,8 @@ export interface SentToFleet {
 	body: string;
 	/** How many it reached, when Fleetyard said. */
 	recipients: number | null;
+	/** The fleet it went to, kept when the captain is in several. */
+	fleet?: string | null;
 }
 export const sentToFleet = $state<{ list: SentToFleet[] }>({ list: [] });
 
