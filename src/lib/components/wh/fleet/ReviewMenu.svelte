@@ -3,6 +3,7 @@
 	import { ChevronDown, Copy, Mic, Users } from '@lucide/svelte';
 	import { fleetFeedback, type FeedbackTask } from '$lib/client/fleetfeedback.svelte';
 	import { reviewLive } from '$lib/fleetreview';
+	import { placeMenu, type Placement } from '$lib/menuplace';
 
 	/**
 	 * Review ▾ on a live preview: **Start review** (the captain's own live review,
@@ -11,6 +12,11 @@
 	 * while Fleet is on and this Mac is paired), or, once it is out for feedback,
 	 * manage that, and copy the preview's address on this computer. Without the live
 	 * review, the menu is the button.
+	 *
+	 * The menu opens in the top layer (a manual popover) at a fixed place worked out
+	 * from the button, so no preview box's `overflow: hidden`, nor the full-screen
+	 * preview above the page, can cut it off; it opens upwards when there is no room
+	 * below. Arrow keys, Home and End move between its items; Escape closes it.
 	 */
 	let {
 		task,
@@ -29,6 +35,9 @@
 	let open = $state(false);
 	let copied = $state(false);
 	let root = $state<HTMLElement | null>(null);
+	let trigger = $state<HTMLElement | null>(null);
+	let menu = $state<HTMLElement | null>(null);
+	let place = $state<Placement | null>(null);
 	const out = $derived(fleet ? fleetFeedback.current(task.id) : null);
 
 	$effect(() => {
@@ -41,15 +50,76 @@
 			if (root && !root.contains(e.target as Node)) open = false;
 		};
 		const esc = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') open = false;
+			if (e.key !== 'Escape') return;
+			// The menu, not the full-screen preview it may sit in, takes this Escape.
+			e.preventDefault();
+			e.stopPropagation();
+			close();
 		};
 		addEventListener('pointerdown', away, true);
-		addEventListener('keydown', esc);
+		addEventListener('keydown', esc, true);
 		return () => {
 			removeEventListener('pointerdown', away, true);
-			removeEventListener('keydown', esc);
+			removeEventListener('keydown', esc, true);
 		};
 	});
+
+	// Open: lift the menu into the top layer, place it by the button, and keep it
+	// there while anything scrolls or the window resizes.
+	$effect(() => {
+		if (!open || !menu || !trigger) return;
+		const el = menu;
+		const button = trigger;
+		try {
+			el.showPopover?.();
+		} catch {
+			// Already showing, or no popover support: it still opens at its fixed place.
+		}
+		const reposition = () => {
+			place = placeMenu(
+				button.getBoundingClientRect(),
+				{ width: el.offsetWidth, height: el.offsetHeight },
+				{ width: innerWidth, height: innerHeight }
+			);
+		};
+		reposition();
+		items()[0]?.focus();
+		addEventListener('scroll', reposition, true);
+		addEventListener('resize', reposition);
+		return () => {
+			removeEventListener('scroll', reposition, true);
+			removeEventListener('resize', reposition);
+			place = null;
+		};
+	});
+
+	const items = () => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+
+	/** Close the menu and give the focus back to its button, when the focus was in it. */
+	function close() {
+		const inside = !!menu?.contains(document.activeElement);
+		open = false;
+		if (inside) trigger?.focus();
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		const list = items();
+		const at = list.indexOf(document.activeElement as HTMLElement);
+		const to =
+			e.key === 'ArrowDown'
+				? (at + 1) % list.length
+				: e.key === 'ArrowUp'
+					? (at - 1 + list.length) % list.length
+					: e.key === 'Home'
+						? 0
+						: e.key === 'End'
+							? list.length - 1
+							: null;
+		if (to !== null) {
+			e.preventDefault();
+			list[to]?.focus();
+		} else if (e.key === 'Tab') open = false;
+	}
 
 	async function copy() {
 		try {
@@ -92,6 +162,7 @@
 				aria-label="More ways to review"
 				title="More ways to review"
 				onclick={() => (open = !open)}
+				bind:this={trigger}
 				data-review-more><ChevronDown class="size-3.5" aria-hidden="true" /></button
 			>
 		{:else}
@@ -101,6 +172,7 @@
 				aria-haspopup="menu"
 				aria-expanded={open}
 				onclick={() => (open = !open)}
+				bind:this={trigger}
 				data-review-more>Review<ChevronDown class="size-3.5" aria-hidden="true" /></button
 			>
 		{/if}
@@ -112,9 +184,18 @@
 		{/if}
 		{#if open}
 			<div
-				class="absolute top-[calc(100%+0.35rem)] right-0 z-40 w-80 rounded-lg border bg-popover p-1 text-sm shadow-lg max-md:w-[min(20rem,90vw)]"
+				bind:this={menu}
+				popover="manual"
+				class="fixed inset-auto m-0 max-h-[calc(100dvh-0.75rem)] w-80 overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg max-md:w-[min(20rem,calc(100vw-0.75rem))]"
+				style:top="{place?.top ?? 0}px"
+				style:left="{place?.left ?? 0}px"
+				style:visibility={place ? null : 'hidden'}
 				role="menu"
+				aria-label="Ways to review"
+				tabindex="-1"
+				{onkeydown}
 				data-review-menu-items
+				data-side={place?.side}
 			>
 				{#if liveHref}
 					<a
