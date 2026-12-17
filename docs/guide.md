@@ -180,7 +180,7 @@ On a Google TV, sideload the Wheelhouse app ([tv/android](../tv/android/README.m
 
 ### Wheelhouse on a phone: the simple view
 
-A phone opens Wheelhouse in its **simple view**, `/m`: the TV's glance made for a thumb. Five tabs run along the foot (**Home**, **Bridge**, **Decisions**, **Health**, **Fleet**), with a reply box above them on every screen.
+The simple view is off until **Simple phone view** is switched on in **Settings → Experimental features**; until then a phone opens the full Wheelhouse and `/m` opens it too. While it is on, a phone opens Wheelhouse in its **simple view**, `/m`: the TV's glance made for a thumb. Five tabs run along the foot (**Home**, **Bridge**, **Decisions**, **Health**, **Fleet**), with a reply box above them on every screen.
 
 - **Home** says in a line what waits on you, what is being built and what landed today, then lists the calls waiting on you (each opens its card), the work under way with its passage, the latest events and today's landings. Its **menu** (top corner) opens the **terminal**, the **vault** and the full Wheelhouse, and sets **Appearance**: Light, Dark or Match phone. That is the same setting as the full Wheelhouse's dark mode switch, so both views stay in step; with Match phone, Wheelhouse follows the phone's dark mode as it changes.
 - **Bridge** shows the task rail as rows that swipe sideways. A task opens with a rail of every task across the top: swipe for the next one. Its tabs are **Overview** (what it waits on, its facts and its own decision), **Preview** (the crewmate's app, which you can use, and full screen) and **Timeline** (the crew's lanes running down the page, every event written out).

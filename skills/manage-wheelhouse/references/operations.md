@@ -1486,9 +1486,9 @@ Options:
 | `/api/soundings/beacon` | POST | page only (while Soundings is on) |
 | `/api/soundings/monitor` | GET | read |
 | `/api/soundings/settings` | POST | page only (while Soundings is on) |
-| `/api/specs` | GET | read |
-| `/api/specs` | POST | page only |
-| `/api/specs/[id]` | PATCH | page only |
+| `/api/specs` | GET | read (experimental: newTask) |
+| `/api/specs` | POST | page only (experimental: newTask) |
+| `/api/specs/[id]` | PATCH | page only (experimental: newTask) |
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |

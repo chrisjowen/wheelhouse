@@ -283,6 +283,12 @@
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
+	/**
+	 * A New task conversation kept apart (out of All conversation and the thread switcher), only
+	 * while New task is on (Settings → Experimental features); off, it reads as any other thread.
+	 */
+	const newTaskOn = $derived(!!(page.data.features as { newTask?: boolean } | undefined)?.newTask);
+	const apart = (topic: string) => newTaskOn && isSpecTopic(topic);
 	const chat = $derived(firstmateChat.chat);
 	const items = $derived(chat.items);
 	const lastItem = $derived(items[items.length - 1]);
@@ -656,7 +662,7 @@
 	$effect(() => {
 		// One sender's Fleet thread is listed only while it is read.
 		chatThreads.rows = rows
-			.filter((r) => (!topicSender(r.topic) && !isSpecTopic(r.topic)) || r.topic === current)
+			.filter((r) => (!topicSender(r.topic) && !apart(r.topic)) || r.topic === current)
 			.map((r) => ({
 				topic: r.topic,
 				name: threadName(r.topic),
@@ -691,7 +697,7 @@
 		const seen = new Set(
 			rows
 				.map((r) => r.topic)
-				.filter((t) => t !== UNSORTED && !topicSender(t) && (!isSpecTopic(t) || t === current))
+				.filter((t) => t !== UNSORTED && !topicSender(t) && (!apart(t) || t === current))
 		);
 		const topics = [
 			...seen,
@@ -715,7 +721,7 @@
 		const topics = topicsOf.get(key);
 		if (!topics) return 'show';
 		if (!current)
-			return topics.length && topics.every((t) => t === HEALTH || isSpecTopic(t)) ? 'hide' : 'show';
+			return topics.length && topics.every((t) => t === HEALTH || apart(t)) ? 'hide' : 'show';
 		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
 		if (!topics.includes(current)) return 'hide';
 		return current === HEALTH && !healthAll && healthGone(key) ? 'hide' : 'show';

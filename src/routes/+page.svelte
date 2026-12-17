@@ -189,7 +189,9 @@
 	const labels = $derived(projectLabels(fleet?.projects ?? [], aliases.names));
 
 	// ---- New task conversations (lib/chat/specs.ts) ----
-	const specId = $derived(!focus && isSpecTopic(thread) ? thread : null);
+	// Only while New task is on (Settings → Experimental features); off, a spec- thread reads as any other.
+	const newTaskOn = $derived(!!data.features?.newTask);
+	const specId = $derived(newTaskOn && !focus && isSpecTopic(thread) ? thread : null);
 	const spec = $derived(specs.get(specId));
 	const chatItems = $derived(firstmateChat.chat.items);
 	const news = $derived(specNews(chatItems));
@@ -209,7 +211,7 @@
 			.map((p) => ({ id: p.id, label: labels.get(p.id)?.label ?? p.name }))
 	);
 	const specRows = $derived<SpecRow[] | null>(
-		specs.available
+		newTaskOn && specs.available
 			? specs.open.map((s) => {
 					const r = readiness(draftOf(s.id));
 					return {
@@ -505,7 +507,7 @@
 			return;
 		}
 		if (!e.altKey || e.metaKey || e.ctrlKey) return;
-		if (e.code === 'KeyN' && specs.available) {
+		if (e.code === 'KeyN' && newTaskOn && specs.available) {
 			e.preventDefault();
 			void newTask();
 			return;
@@ -536,8 +538,9 @@
 		sync();
 		mq.addEventListener('change', sync);
 		const disconnect = firstmateChat.connect();
-		void specs.refresh();
-		const again = () => document.visibilityState === 'visible' && void specs.refresh();
+		const refresh = () => newTaskOn && void specs.refresh();
+		refresh();
+		const again = () => document.visibilityState === 'visible' && refresh();
 		document.addEventListener('visibilitychange', again);
 		return () => {
 			mq.removeEventListener('change', sync);

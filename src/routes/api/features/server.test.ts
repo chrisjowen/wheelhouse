@@ -34,7 +34,9 @@ async function post(body: unknown, headers: Record<string, string> = {}) {
 describe('/api/features', () => {
 	const DEFAULTS = {
 		soundings: true,
-		automaticProviderSwitching: true
+		automaticProviderSwitching: true,
+		newTask: false,
+		simplePhoneView: false
 	};
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
@@ -50,9 +52,18 @@ describe('/api/features', () => {
 		const secondBody = await second.json();
 		expect(secondBody.saved).toEqual({
 			soundings: false,
-			automaticProviderSwitching: false
+			automaticProviderSwitching: false,
+			newTask: false,
+			simplePhoneView: false
 		});
 		expect(secondBody.restartRequired).toBe(false);
+	});
+
+	it('switches New task and the simple phone view on and off', async () => {
+		const on = await (await post({ feature: 'newTask', enabled: true })).json();
+		expect(on.saved).toEqual({ ...DEFAULTS, newTask: true });
+		const phone = await (await post({ feature: 'simplePhoneView', enabled: true })).json();
+		expect(phone.enabled).toEqual({ ...DEFAULTS, newTask: true, simplePhoneView: true });
 	});
 
 	it('rejects unknown feature names, the flags now part of Wheelhouse or Fleet, and non-boolean values', async () => {

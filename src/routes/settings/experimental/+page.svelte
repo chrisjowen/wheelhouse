@@ -11,6 +11,27 @@
 	let message = $state('');
 	let problem = $state('');
 
+	const FEATURES: { id: FeatureFlag; title: string; detail: string }[] = [
+		{
+			id: 'automaticProviderSwitching',
+			title: 'Automatic provider switching',
+			detail:
+				'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.'
+		},
+		{
+			id: 'newTask',
+			title: 'New task',
+			detail:
+				'New task on the home rail (⌥N): spec a task with Firstmate in a conversation of its own, with a draft beside the chat, before the task exists.'
+		},
+		{
+			id: 'simplePhoneView',
+			title: 'Simple phone view',
+			detail:
+				'A phone opens the simple view at /m instead of the full Wheelhouse, and the phone menu offers Simple view.'
+		}
+	];
+
 	async function change(feature: FeatureFlag, input: HTMLInputElement) {
 		const enabled = input.checked;
 		busy = feature;
@@ -36,7 +57,7 @@
 			message =
 				feature === 'automaticProviderSwitching'
 					? 'Saved. Automatic provider switching is updated immediately.'
-					: 'Saved. Restart Wheelhouse to apply the change.';
+					: 'Saved. Pages opened from now on follow it.';
 		} catch (error) {
 			problem = (error as Error).message;
 			input.checked = saved[feature];
@@ -53,12 +74,13 @@
 		<SettingsNav />
 		<h1 class="mt-6 text-2xl">Experimental features</h1>
 		<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-			Automatic provider switching is on by default and can be disabled here. Fleet, live mode, live
-			review sessions and chat lanes are now part of Wheelhouse, always on.
+			Automatic provider switching is on by default and can be disabled here. New task and the
+			simple phone view are off until switched on. Fleet, live mode, live review sessions and chat
+			lanes are now part of Wheelhouse, always on.
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">
-			{#each [{ id: 'automaticProviderSwitching' as const, title: 'Automatic provider switching', detail: 'Detect worker usage-limit and credit errors, mark the provider out, and relaunch the task on an eligible dispatch profile.' }] as feature (feature.id)}
+			{#each FEATURES as feature (feature.id)}
 				<label class="flex cursor-pointer items-start gap-4 p-4">
 					<input
 						class="mt-1 size-4 accent-primary"
