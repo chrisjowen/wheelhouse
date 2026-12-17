@@ -28,18 +28,22 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers only automatic switching: Fleet and the rest are part of Wheelhouse now, All hands and Fleet panels are gone, and Soundings is on the Health page', () => {
+	it('offers automatic switching, New task and the simple phone view, both off: Fleet and the rest are part of Wheelhouse now, All hands and Fleet panels are gone, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
 				data: {
 					saved: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					},
 					enabled: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					}
 				}
 			} as never
@@ -48,7 +52,13 @@ describe('Settings → Experimental features', () => {
 			[...document.querySelectorAll('input[type="checkbox"]')].map((i) =>
 				i.getAttribute('aria-label')
 			)
-		).toEqual(['Enable Automatic provider switching']);
+		).toEqual([
+			'Enable Automatic provider switching',
+			'Enable New task',
+			'Enable Simple phone view'
+		]);
+		expect(checkbox('New task').checked).toBe(false);
+		expect(checkbox('Simple phone view').checked).toBe(false);
 		for (const gone of [
 			'All hands',
 			'Fleet panels',
@@ -75,11 +85,15 @@ describe('Settings → Experimental features', () => {
 				data: {
 					saved: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					},
 					enabled: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					}
 				}
 			} as never
@@ -103,7 +117,9 @@ describe('Settings → Experimental features', () => {
 			return Response.json({
 				saved: {
 					soundings: false,
-					automaticProviderSwitching: false
+					automaticProviderSwitching: false,
+					newTask: false,
+					simplePhoneView: false
 				},
 				restartRequired: false
 			});
@@ -115,11 +131,15 @@ describe('Settings → Experimental features', () => {
 				data: {
 					saved: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					},
 					enabled: {
 						soundings: false,
-						automaticProviderSwitching: true
+						automaticProviderSwitching: true,
+						newTask: false,
+						simplePhoneView: false
 					}
 				}
 			} as never

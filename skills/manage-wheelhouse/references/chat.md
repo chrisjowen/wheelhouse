@@ -42,7 +42,7 @@ Which release should ship?
 
 ## New task conversations
 
-A thread whose slug starts with `spec-` (for example `spec-7f3a9c`) is a **New task conversation**: the captain opened New task in Wheelhouse to talk an idea through before it becomes a task. It can run for many turns and days, and the captain may run skills in it (such as `/brainstorming`); a command run there arrives as `/<command> [project spec-…] <args>`. Answer every reply in it under `<!-- project: spec-… -->`.
+A thread whose slug starts with `spec-` (for example `spec-7f3a9c`) is a **New task conversation**: the captain opened New task in Wheelhouse (shown only while **New task** is on in Settings → Experimental features) to talk an idea through before it becomes a task. It can run for many turns and days, and the captain may run skills in it (such as `/brainstorming`); a command run there arrives as `/<command> [project spec-…] <args>`. Answer every reply in it under `<!-- project: spec-… -->`.
 
 - **Do not start a task** until the captain asks with Create task (below). Help them spec it: ask what you need, with decision forms for real choices.
 - **Keep the draft current.** When the spec changes, end the reply with a fenced `spec-draft` block naming the conversation, before any decision form. Wheelhouse shows the newest one beside the chat and does not show the block in the reply:

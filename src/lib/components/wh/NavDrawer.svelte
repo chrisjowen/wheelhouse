@@ -31,7 +31,7 @@
 	 * project the pages are scoped to (`scope`, which opens the project picker), the
 	 * main sections with their counts, On deck as "Needs you", the ship's bell's
 	 * Notifications (which opens its sheet), then Install Wheelhouse while the
-	 * browser offers it (lib/client/install.svelte.ts), Simple view (lib/phone.ts),
+	 * browser offers it (lib/client/install.svelte.ts), Simple view (lib/phone.ts) while it is on,
 	 * More, Settings and the light/dark switch. A link taken from it, a tap beside it, Escape and
 	 * the back gesture close it (lib/client/navdrawer.svelte.ts). It keeps clear of
 	 * the notch and the home bar.
@@ -48,6 +48,10 @@
 	} = $props();
 
 	const home = $derived(homeLabel(currentHealth()?.firstmate.home));
+	/** Simple view is offered only while the simple phone view is on (Settings → Experimental features). */
+	const simpleOn = $derived(
+		!!(page.data.features as { simplePhoneView?: boolean } | undefined)?.simplePhoneView
+	);
 	const discussions = $derived(currentCrew()?.discussions.length ?? 0);
 	const countOf = (s: Section) =>
 		s.key === 'firstmate'
@@ -204,11 +208,13 @@
 						<span class="flex-1 truncate">Install Wheelhouse</span>
 					</button>
 				{/if}
-				<!-- Back to the simple phone view, which forgets the choice of the full Wheelhouse. -->
-				<a href="{SIMPLE_PATH}?view=simple" class="nav-item" data-sveltekit-reload>
-					<Smartphone class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-					<span class="flex-1 truncate">Simple view</span>
-				</a>
+				{#if simpleOn}
+					<!-- Back to the simple phone view, which forgets the choice of the full Wheelhouse. -->
+					<a href="{SIMPLE_PATH}?view=simple" class="nav-item" data-sveltekit-reload>
+						<Smartphone class="size-[1.1rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+						<span class="flex-1 truncate">Simple view</span>
+					</a>
+				{/if}
 				{@render row('/more', 'More', onMore, MoreHorizontal)}
 				{@render row('/settings', 'Settings', onSettings, Settings)}
 				<div class="flex min-h-11 items-center justify-between gap-3 px-3" data-theme-row>

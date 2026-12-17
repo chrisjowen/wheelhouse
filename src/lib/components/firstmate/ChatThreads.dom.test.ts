@@ -405,3 +405,25 @@ describe('the Health thread', () => {
 		});
 	});
 });
+
+describe('a New task conversation', () => {
+	beforeEach(() => {
+		firstmateChat.records = [
+			...firstmateChat.records,
+			firstmate('s1', '05', '<!-- project: spec-abc123 -->\nWhat should the export cover?'),
+			done('ds', '05')
+		];
+	});
+
+	it('reads in All conversation as any other thread while New task is off', () => {
+		open(null);
+		expect(bubble('s1-t')).not.toBeNull();
+	});
+
+	it('is kept apart from All conversation while New task is on', () => {
+		state.page.data = { features: { newTask: true } };
+		open(null);
+		expect(bubble('s1-t')).toBeNull();
+		expect(bubble('u1')).not.toBeNull();
+	});
+});
