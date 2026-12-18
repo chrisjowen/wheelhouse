@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,6 +9,7 @@ import {
 	parseAllowance,
 	parseProviderHeadroom,
 	parseProviderStatus,
+	READ_CHUNK_BYTES,
 	runsOutAt,
 	TranscriptUsage,
 	weight,
@@ -145,6 +147,112 @@ describe('TranscriptUsage', () => {
 		);
 		const u = new TranscriptUsage(root, () => ctx);
 		await u.poll(now);
+		expect(u.totals(now)).toEqual([{ who: 'other', fiveHour: 5, week: 5 }]);
+	});
+
+	it('never reads more than one small chunk at a time, however much there is to catch up on', async () => {
+		root = mkdtempSync(path.join(tmpdir(), 'wh-usage-'));
+		mkdirSync(path.join(root, 'fm'));
+		const f = path.join(root, 'fm', 's.jsonl');
+		// About 6 MB: 3 MB of one user line, then usage rows.
+		writeFileSync(f, rec({ cwd: '/fm', gitBranch: 'main', note: 'x'.repeat(3 * 1024 * 1024) }));
+		for (let i = 0; i < 3000; i++)
+			appendFileSync(
+				f,
+				use(now - 3600 + i, 1, { cwd: '/fm', gitBranch: 'main', pad: 'y'.repeat(1000) })
+			);
+		const asked: number[] = [];
+		const u = new TranscriptUsage(
+			root,
+			() => ctx,
+			async (file) => {
+				const fh = await open(file, 'r');
+				return {
+					read: ((buf: Buffer, offset: number, length: number, position: number) => {
+						asked.push(length);
+						return fh.read(buf, offset, length, position);
+					}) as typeof fh.read,
+					close: () => fh.close()
+				};
+			}
+		);
+		await u.poll(now);
+		expect(asked.length).toBeGreaterThan(4);
+		expect(Math.max(...asked)).toBeLessThanOrEqual(READ_CHUNK_BYTES);
+		expect(u.totals(now)).toEqual([{ who: 'firstmate', fiveHour: 15000, week: 15000 }]);
+	});
+
+	it('passes over a line too long to carry usage, and reads on after it', async () => {
+		root = mkdtempSync(path.join(tmpdir(), 'wh-usage-'));
+		mkdirSync(path.join(root, 'fm'));
+		writeFileSync(
+			path.join(root, 'fm', 's.jsonl'),
+			use(now - 100, 1, { cwd: '/fm', gitBranch: 'main' }) +
+				use(now - 90, 7, { cwd: '/fm', gitBranch: 'main', note: 'z'.repeat(5 * 1024 * 1024) }) +
+				use(now - 10, 2, { cwd: '/fm', gitBranch: 'main' })
+		);
+		const u = new TranscriptUsage(root, () => ctx);
+		await u.poll(now);
+		expect(u.totals(now)).toEqual([{ who: 'firstmate', fiveHour: 15, week: 15 }]);
+	});
+
+	it('gives the same totals and hourly counts as summing every row', async () => {
+		root = mkdtempSync(path.join(tmpdir(), 'wh-usage-'));
+		const at = Math.floor(now / 60) * 60;
+		// A seeded spread of rows over eight days, on whole minutes, across consumers.
+		let seed = 7;
+		const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+		const sessions: [string, string, Record<string, unknown>][] = [
+			['fm', 'a.jsonl', { cwd: '/fm', gitBranch: 'main' }],
+			['w', 'b.jsonl', { cwd: '/pool/3/repo', gitBranch: 'fm/alpha' }],
+			['w', 'c.jsonl', { cwd: '/pool/4/repo', gitBranch: 'fm/beta' }],
+			['x', 'd.jsonl', { cwd: '/elsewhere', gitBranch: 'main' }],
+			['x', 'e.jsonl', { cwd: '/pool/9/repo', gitBranch: 'HEAD' }]
+		];
+		const rows: { who: string; ts: number; w: number }[] = [];
+		const whoOf = ['firstmate', 'task:alpha', 'task:beta', 'other', 'other'];
+		sessions.forEach(([d, n, extra], i) => {
+			mkdirSync(path.join(root, d), { recursive: true });
+			let body = '';
+			for (let k = 0; k < 400; k++) {
+				const ts = at - 60 * Math.floor(rand() * 8 * 1440);
+				const out = 1 + Math.floor(rand() * 50);
+				body += use(ts, out, extra);
+				rows.push({ who: whoOf[i], ts, w: 5 * out });
+			}
+			writeFileSync(path.join(root, d, n), body);
+		});
+		const u = new TranscriptUsage(root, () => ctx);
+		await u.poll(at);
+
+		const week = new Map<string, { fiveHour: number; week: number }>();
+		const hourly = Array<number>(24).fill(0);
+		for (const r of rows) {
+			const i = Math.floor((at - r.ts) / 3600);
+			if (i >= 0 && i < 24) hourly[23 - i] += r.w;
+			if (r.ts < at - 7 * 86400) continue;
+			const t = week.get(r.who) ?? { fiveHour: 0, week: 0 };
+			t.week += r.w;
+			if (r.ts >= at - 5 * 3600) t.fiveHour += r.w;
+			week.set(r.who, t);
+		}
+		const byWho = (a: { who: string }, b: { who: string }) => a.who.localeCompare(b.who);
+		expect(u.totals(at).sort(byWho)).toEqual(
+			[...week].map(([who, t]) => ({ who, ...t })).sort(byWho)
+		);
+		expect(u.hourly(at)).toEqual(hourly);
+	});
+
+	it('forgets a transcript once it is gone, still counting its unattributed use as other', async () => {
+		root = mkdtempSync(path.join(tmpdir(), 'wh-usage-'));
+		mkdirSync(path.join(root, 'p'));
+		const f = path.join(root, 'p', 's.jsonl');
+		writeFileSync(f, use(now - 10, 1, { cwd: '/pool/9/repo', gitBranch: 'HEAD' }));
+		const u = new TranscriptUsage(root, () => ctx);
+		await u.poll(now);
+		rmSync(f);
+		await u.poll(now);
+		expect((u as unknown as { files: Map<string, unknown> }).files.size).toBe(0);
 		expect(u.totals(now)).toEqual([{ who: 'other', fiveHour: 5, week: 5 }]);
 	});
 });
