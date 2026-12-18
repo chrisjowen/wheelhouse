@@ -15,12 +15,13 @@ import type { ShipAlert } from '$lib/types';
 import type { CrewView } from '$lib/crew';
 import type { SoundingsChat } from '$lib/soundings';
 import type { RequestHandler } from './$types';
-import { streamOpened } from '$lib/server/soundings/counters';
+import { eventStream } from '$lib/server/sse';
 import { localComms } from '$lib/server/cloud/local';
 import type { CommsStreamEvent } from '$lib/comms';
 import type { NotificationsView } from '$lib/notifications';
 
-const HEARTBEAT_MS = 15_000;
+/** How often the events' paused state is told again. */
+const EVENTS_STATUS_MS = 15_000;
 
 type StreamEvent =
 	| CollectorEvent
@@ -69,104 +70,63 @@ export const GET: RequestHandler = async ({ request }) => {
 	const comms = (await fleetLaterOn()) ? localComms() : null;
 	// Fleet notifications (cloud/notifications.ts): the whole view, whenever it changes.
 	const notify = (await fleetNotifyOn()) ? localNotify().notify : null;
-	const encoder = new TextEncoder();
-	let cleanup = () => {};
+	return eventStream(request, (send) => {
+		const event = (e: StreamEvent) => {
+			send(`event: ${e.type}\ndata: ${eventData(e)}\n\n`);
+		};
 
-	const stream = new ReadableStream<Uint8Array>({
-		start(controller) {
-			let closed = false;
-			// Counted for Soundings' vitals while it is open.
-			const counted = streamOpened();
-			const send = (chunk: string) => {
-				if (closed) return;
-				try {
-					controller.enqueue(encoder.encode(chunk));
-				} catch {
-					cleanup();
-				}
-			};
-			const event = (e: StreamEvent) => {
-				send(`event: ${e.type}\ndata: ${eventData(e)}\n\n`);
-			};
-
-			send('retry: 3000\n\n');
-			send(`event: server\ndata: ${JSON.stringify({ id: serverInstance() })}\n\n`);
-			if (runtime.configured) {
-				event({ type: 'fleet', data: runtime.collector.getFleet() });
-				event({ type: 'health', data: runtime.collector.health() });
-				event({ type: 'alerts', data: runtime.bell.recent() });
-			} else {
-				event({ type: 'fleet', data: unconfiguredFleet(runtime.error) });
-				event({ type: 'health', data: unconfiguredHealth(runtime.error) });
-			}
-			event({ type: 'messages', data: messages });
-			event({ type: 'crew', data: crew });
-			const unsubscribe = runtime.configured ? runtime.collector.subscribe(event) : () => {};
-			const uncrew = runtime.configured
-				? runtime.crew.subscribe((data) => event({ type: 'crew', data }))
-				: () => {};
-			const unring = runtime.configured ? runtime.bell.subscribe(event) : () => {};
-			const uncomms = comms
-				? comms.tail.subscribe((fleet, r) => event({ type: 'comms', data: { fleet, ...r } }))
-				: () => {};
-			const unnotify = notify
-				? notify.subscribe((data) => event({ type: 'notifications', data }))
-				: () => {};
-			if (notify)
-				void notify
+		send(`event: server\ndata: ${JSON.stringify({ id: serverInstance() })}\n\n`);
+		if (runtime.configured) {
+			event({ type: 'fleet', data: runtime.collector.getFleet() });
+			event({ type: 'health', data: runtime.collector.health() });
+			event({ type: 'alerts', data: runtime.bell.recent() });
+		} else {
+			event({ type: 'fleet', data: unconfiguredFleet(runtime.error) });
+			event({ type: 'health', data: unconfiguredHealth(runtime.error) });
+		}
+		event({ type: 'messages', data: messages });
+		event({ type: 'crew', data: crew });
+		const unsubscribe = runtime.configured ? runtime.collector.subscribe(event) : () => {};
+		const uncrew = runtime.configured
+			? runtime.crew.subscribe((data) => event({ type: 'crew', data }))
+			: () => {};
+		const unring = runtime.configured ? runtime.bell.subscribe(event) : () => {};
+		const uncomms = comms
+			? comms.tail.subscribe((fleet, r) => event({ type: 'comms', data: { fleet, ...r } }))
+			: () => {};
+		const unnotify = notify
+			? notify.subscribe((data) => event({ type: 'notifications', data }))
+			: () => {};
+		if (notify)
+			void notify
+				.view()
+				.then((data) => event({ type: 'notifications', data }))
+				.catch(() => {});
+		const unsound = runtime.configured
+			? runtime.soundings.subscribe((data) => event({ type: 'soundings', data }))
+			: () => {};
+		if (runtime.configured)
+			void runtime.soundings
+				.chat()
+				.then((data) => event({ type: 'soundings', data }))
+				.catch(() => {});
+		const eventsStatus = () => {
+			if (runtime.configured && runtime.events)
+				void runtime.events
 					.view()
-					.then((data) => event({ type: 'notifications', data }))
+					.then((v) => event({ type: 'events-status', data: { paused: v.settings.paused } }))
 					.catch(() => {});
-			const unsound = runtime.configured
-				? runtime.soundings.subscribe((data) => event({ type: 'soundings', data }))
-				: () => {};
-			if (runtime.configured)
-				void runtime.soundings
-					.chat()
-					.then((data) => event({ type: 'soundings', data }))
-					.catch(() => {});
-			const eventsStatus = () => {
-				if (runtime.configured && runtime.events)
-					void runtime.events
-						.view()
-						.then((v) => event({ type: 'events-status', data: { paused: v.settings.paused } }))
-						.catch(() => {});
-			};
-			eventsStatus();
-			const heartbeat = setInterval(() => {
-				send(': keep-alive\n\n');
-				eventsStatus();
-			}, HEARTBEAT_MS);
-			cleanup = () => {
-				if (closed) return;
-				closed = true;
-				counted();
-				clearInterval(heartbeat);
-				unsubscribe();
-				uncrew();
-				unring();
-				uncomms();
-				unnotify();
-				unsound();
-				try {
-					controller.close();
-				} catch {
-					// already closed
-				}
-			};
-			request.signal.addEventListener('abort', () => cleanup());
-		},
-		cancel() {
-			cleanup();
-		}
-	});
-
-	return new Response(stream, {
-		headers: {
-			'content-type': 'text/event-stream; charset=utf-8',
-			'cache-control': 'no-store',
-			connection: 'keep-alive',
-			'x-accel-buffering': 'no'
-		}
+		};
+		eventsStatus();
+		const status = setInterval(eventsStatus, EVENTS_STATUS_MS);
+		return () => {
+			clearInterval(status);
+			unsubscribe();
+			uncrew();
+			unring();
+			uncomms();
+			unnotify();
+			unsound();
+		};
 	});
 };

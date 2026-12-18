@@ -1,4 +1,4 @@
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type { AllowanceWindow, HeadroomProvider, HeadroomProviderWindow } from '../../types';
 
@@ -67,36 +67,77 @@ export function weight(u: Record<string, unknown>): number {
 
 // ------------------------------------------------------------------ transcripts
 
-interface Row {
-	ts: number;
-	w: number;
-}
+/** Weighted use per minute: minute (epoch seconds / 60) → weight. */
+type Minutes = Map<number, number>;
 
 interface FileState {
 	offset: number;
 	/** The start of a line still being written, copied out of the read it came in. */
 	partial: Buffer;
+	/** The rest of a line too long to be one that matters is passed over. */
+	skipping: boolean;
+	mtime: number;
 	who: Who | null;
 	cwd: string | null;
-	/** Rows seen before the session could be attributed. */
-	pending: Row[];
+	/** Use seen before the session could be attributed. */
+	pending: Minutes;
 }
 
+/** What a poll reads a transcript through; fs/promises' `open` by default. */
+export type OpenTranscript = (file: string) => Promise<Pick<FileHandle, 'read' | 'close'> | null>;
+
 const WEEK = 7 * 86400;
-const MAX_FILE_BYTES = 32 * 1024 * 1024;
-const MAX_POLL_BYTES = 64 * 1024 * 1024;
+/** The most of a transcript read when it is first seen: its last few MB hold the week that counts. */
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+/** The most read across all transcripts in one poll, so catching up after a restart is spread out. */
+const MAX_POLL_BYTES = 8 * 1024 * 1024;
+/** Each read is at most this, into one buffer kept for every poll. */
+export const READ_CHUNK_BYTES = 1024 * 1024;
+/** A longer line is passed over: only huge tool output runs this long, and it carries no usage. */
+const MAX_LINE_BYTES = 4 * 1024 * 1024;
+
+const NL = 0x0a;
+const USAGE = Buffer.from('"usage"');
+const BRANCH = Buffer.from('"gitBranch"');
+
+/** The [start, end) of each complete line in `buf` that holds one of `markers`, in order. */
+function markedLines(buf: Buffer, markers: Buffer[]): [number, number][] {
+	const starts = new Set<number>();
+	const lines: [number, number][] = [];
+	for (const m of markers) {
+		let i = buf.indexOf(m);
+		while (i !== -1) {
+			const s = buf.lastIndexOf(NL, i) + 1;
+			const e = buf.indexOf(NL, i);
+			if (e === -1) break;
+			if (!starts.has(s)) {
+				starts.add(s);
+				lines.push([s, e]);
+			}
+			i = buf.indexOf(m, e);
+		}
+	}
+	return lines.sort((a, b) => a[0] - b[0]);
+}
+
+function addMinutes(into: Minutes, from: Minutes) {
+	for (const [m, w] of from) into.set(m, (into.get(m) ?? 0) + w);
+}
 
 /**
  * Incremental reader of transcript token counts: each poll reads only what was
- * appended since the last one, bounded per poll, and keeps a week of rows.
+ * appended since the last one, in small reads and bounded per poll, and keeps a
+ * week of use summed per consumer and minute (never the rows themselves).
  */
 export class TranscriptUsage {
 	private files = new Map<string, FileState>();
-	private rows = new Map<Who, Row[]>();
+	private use = new Map<Who, Minutes>();
+	private buf: Buffer | null = null;
 
 	constructor(
 		private root: string,
-		private ctx: () => AttributionContext
+		private ctx: () => AttributionContext,
+		private openFile: OpenTranscript = (file) => open(file, 'r').catch(() => null)
 	) {}
 
 	async poll(now: number): Promise<void> {
@@ -108,7 +149,8 @@ export class TranscriptUsage {
 			return;
 		}
 		const ctx = this.ctx();
-		for (const d of dirs) {
+		const seen = new Set<string>();
+		scan: for (const d of dirs) {
 			let names: string[];
 			try {
 				names = (await readdir(path.join(this.root, d))).filter((n) => n.endsWith('.jsonl'));
@@ -116,60 +158,122 @@ export class TranscriptUsage {
 				continue;
 			}
 			for (const n of names) {
+				if (budget <= 0) break scan;
 				const file = path.join(this.root, d, n);
 				const st = await stat(file).catch(() => null);
 				if (!st?.isFile() || st.mtimeMs / 1000 < now - WEEK) continue;
-				budget -= await this.read(file, st.size, ctx, budget);
-				if (budget <= 0) break;
+				seen.add(file);
+				budget -= await this.read(file, st.size, st.mtimeMs / 1000, ctx, budget);
 			}
-			if (budget <= 0) break;
 		}
-		for (const [who, rows] of this.rows) {
-			const keep = rows.filter((r) => r.ts >= now - WEEK);
-			if (keep.length) this.rows.set(who, keep);
-			else this.rows.delete(who);
-		}
-		for (const f of this.files.values()) f.pending = f.pending.filter((r) => r.ts >= now - WEEK);
+		this.prune(now, budget > 0 ? seen : null);
 	}
 
-	private async read(file: string, size: number, ctx: AttributionContext, budget: number) {
+	/**
+	 * Forget use older than a week, and transcripts untouched for a week or gone
+	 * (`seen` holds every live one when the poll looked at them all). A forgotten
+	 * session's unattributed use stays counted as other use.
+	 */
+	private prune(now: number, seen: Set<string> | null) {
+		const oldest = Math.ceil((now - WEEK) / 60);
+		const trim = (m: Minutes) => {
+			for (const k of m.keys()) if (k < oldest) m.delete(k);
+		};
+		for (const [file, f] of this.files) {
+			if (f.mtime < now - WEEK || (seen && !seen.has(file))) {
+				this.files.delete(file);
+				if (!f.who && f.pending.size) this.add('other', f.pending);
+			} else trim(f.pending);
+		}
+		for (const [who, m] of this.use) {
+			trim(m);
+			if (!m.size) this.use.delete(who);
+		}
+	}
+
+	private async read(
+		file: string,
+		size: number,
+		mtime: number,
+		ctx: AttributionContext,
+		budget: number
+	): Promise<number> {
 		let f = this.files.get(file);
 		if (!f || size < f.offset) {
+			const offset = Math.max(0, size - MAX_FILE_BYTES);
 			f = {
-				offset: Math.max(0, size - MAX_FILE_BYTES),
+				offset,
 				partial: Buffer.alloc(0),
+				// Starting mid-file, the first line is the end of one already passed.
+				skipping: offset > 0,
+				mtime,
 				who: null,
 				cwd: null,
-				pending: []
+				pending: new Map()
 			};
 			this.files.set(file, f);
 		}
-		const length = Math.min(size - f.offset, budget);
-		if (length <= 0) return 0;
-		let chunk: Buffer;
-		const fh = await open(file, 'r').catch(() => null);
+		f.mtime = mtime;
+		const want = Math.min(size - f.offset, budget);
+		if (want <= 0) return 0;
+		const fh = await this.openFile(file);
 		if (!fh) return 0;
+		const buf = (this.buf ??= Buffer.alloc(READ_CHUNK_BYTES));
+		let done = 0;
 		try {
-			const buf = Buffer.alloc(length);
-			const { bytesRead } = await fh.read(buf, 0, length, f.offset);
-			chunk = Buffer.concat([f.partial, buf.subarray(0, bytesRead)]);
-			f.offset += bytesRead;
+			while (done < want) {
+				const { bytesRead } = await fh.read(buf, 0, Math.min(buf.length, want - done), f.offset);
+				if (bytesRead <= 0) break;
+				f.offset += bytesRead;
+				done += bytesRead;
+				this.chunk(f, buf.subarray(0, bytesRead), ctx);
+			}
 		} finally {
 			await fh.close();
 		}
-		// Whole lines only. The rest is copied: a slice of the read (or of a string made
-		// from it) would keep the whole read alive until the file grows again.
-		const end = chunk.lastIndexOf(0x0a) + 1;
-		f.partial = Buffer.from(chunk.subarray(end));
-		const lines = chunk.subarray(0, end).toString('utf8').split('\n');
-		lines.pop();
-		for (const l of lines) this.line(f, l, ctx);
-		return length;
+		return done;
+	}
+
+	/** Take the marked whole lines out of one read; keep (a copy of) the line it ends inside. */
+	private chunk(f: FileState, data: Buffer, ctx: AttributionContext) {
+		let start = 0;
+		if (f.skipping || f.partial.length) {
+			const nl = data.indexOf(NL);
+			if (nl === -1) {
+				this.hold(f, data);
+				return;
+			}
+			if (!f.skipping) {
+				const line = Buffer.concat([f.partial, data.subarray(0, nl)]);
+				if (line.includes(USAGE) || line.includes(BRANCH)) this.line(f, line.toString('utf8'), ctx);
+			}
+			f.partial = Buffer.alloc(0);
+			f.skipping = false;
+			start = nl + 1;
+		}
+		const end = data.lastIndexOf(NL) + 1;
+		if (end > start) {
+			const body = data.subarray(start, end);
+			// Once a session belongs to a task, only its usage lines matter.
+			const markers = f.who?.startsWith('task:') ? [USAGE] : [USAGE, BRANCH];
+			for (const [s, e] of markedLines(body, markers))
+				this.line(f, body.toString('utf8', s, e), ctx);
+		}
+		this.hold(f, data.subarray(Math.max(start, end)));
+	}
+
+	/** Keep the start of an unfinished line, copied so the shared read buffer can be reused. */
+	private hold(f: FileState, rest: Buffer) {
+		if (f.skipping || !rest.length) return;
+		if (f.partial.length + rest.length > MAX_LINE_BYTES) {
+			f.partial = Buffer.alloc(0);
+			f.skipping = true;
+			return;
+		}
+		f.partial = Buffer.concat([f.partial, rest]);
 	}
 
 	private line(f: FileState, l: string, ctx: AttributionContext) {
-		// Cheap filter before parsing: only lines that carry usage or a branch.
-		if (!l.includes('"usage"') && !l.includes('"gitBranch"')) return;
 		let r: Record<string, unknown>;
 		try {
 			r = JSON.parse(l);
@@ -182,42 +286,53 @@ export class TranscriptUsage {
 			const who = attribute(f.cwd, branch, ctx);
 			if (who && who !== f.who && (who.startsWith('task:') || !f.who)) {
 				f.who = who;
-				if (f.pending.length) this.add(who, f.pending.splice(0));
+				if (f.pending.size) {
+					this.add(who, f.pending);
+					f.pending = new Map();
+				}
 			}
 		}
 		const msg = r.message as Record<string, unknown> | undefined;
 		const usage = msg && typeof msg === 'object' ? (msg.usage as Record<string, unknown>) : null;
 		const ts = typeof r.timestamp === 'string' ? Date.parse(r.timestamp) / 1000 : NaN;
 		if (!usage || typeof usage !== 'object' || !Number.isFinite(ts)) return;
-		const row = { ts, w: weight(usage) };
-		if (f.who) this.add(f.who, [row]);
-		else f.pending.push(row);
+		const one: Minutes = new Map([[Math.floor(ts / 60), weight(usage)]]);
+		if (f.who) this.add(f.who, one);
+		else addMinutes(f.pending, one);
 	}
 
-	private add(who: Who, rows: Row[]) {
-		const list = this.rows.get(who) ?? [];
-		list.push(...rows);
-		this.rows.set(who, list);
+	private add(who: Who, from: Minutes) {
+		let m = this.use.get(who);
+		if (!m) this.use.set(who, (m = new Map()));
+		addMinutes(m, from);
 	}
 
-	/** Rows of sessions never attributed count as other use. */
-	private settled(): Map<Who, Row[]> {
-		const out = new Map(this.rows);
-		const loose = [...this.files.values()].flatMap((f) => (f.who ? [] : f.pending));
-		if (loose.length) out.set('other', [...(out.get('other') ?? []), ...loose]);
+	/** Use of sessions never attributed counts as other use. */
+	private settled(): Map<Who, Minutes> {
+		const out = new Map(this.use);
+		const loose: Minutes = new Map();
+		for (const f of this.files.values()) if (!f.who) addMinutes(loose, f.pending);
+		if (loose.size) {
+			addMinutes(loose, out.get('other') ?? new Map());
+			out.set('other', loose);
+		}
 		return out;
 	}
 
-	/** Weighted use per consumer over the last 5 hours and 7 days, and per hour for a day. */
+	/**
+	 * Weighted use per consumer over the last 5 hours and 7 days, and per hour for a day.
+	 * Use counts at the start of the minute it fell in.
+	 */
 	totals(now: number): { who: Who; fiveHour: number; week: number }[] {
 		const out: { who: Who; fiveHour: number; week: number }[] = [];
-		for (const [who, rows] of this.settled()) {
+		for (const [who, minutes] of this.settled()) {
 			let fiveHour = 0;
 			let week = 0;
-			for (const r of rows) {
-				if (r.ts < now - WEEK) continue;
-				week += r.w;
-				if (r.ts >= now - 5 * 3600) fiveHour += r.w;
+			for (const [m, w] of minutes) {
+				const ts = m * 60;
+				if (ts < now - WEEK) continue;
+				week += w;
+				if (ts >= now - 5 * 3600) fiveHour += w;
 			}
 			if (week > 0) out.push({ who, fiveHour, week });
 		}
@@ -227,10 +342,10 @@ export class TranscriptUsage {
 	/** Weighted use per hour over the last 24 hours, oldest first. */
 	hourly(now: number): number[] {
 		const h = Array<number>(24).fill(0);
-		for (const rows of this.settled().values())
-			for (const r of rows) {
-				const i = Math.floor((now - r.ts) / 3600);
-				if (i >= 0 && i < 24) h[23 - i] += r.w;
+		for (const minutes of this.settled().values())
+			for (const [m, w] of minutes) {
+				const i = Math.floor((now - m * 60) / 3600);
+				if (i >= 0 && i < 24) h[23 - i] += w;
 			}
 		return h;
 	}
