@@ -23,11 +23,13 @@ async function configDir() {
 }
 
 describe('feature settings', () => {
-	it('defaults Soundings and provider switching on', async () => {
+	it('defaults Soundings and provider switching on, New task and the simple phone view off', async () => {
 		const config = await configDir();
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
-			automaticProviderSwitching: true
+			automaticProviderSwitching: true,
+			newTask: false,
+			simplePhoneView: false
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
 		expect(() => parseFeatureList('soundings,other')).toThrow('Unknown feature "other"');
@@ -45,13 +47,17 @@ describe('feature settings', () => {
 		const config = await configDir();
 		await saveFeatureSettings(config, {
 			soundings: false,
-			automaticProviderSwitching: true
+			automaticProviderSwitching: true,
+			newTask: false,
+			simplePhoneView: false
 		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
 		).toEqual({
 			soundings: true,
-			automaticProviderSwitching: true
+			automaticProviderSwitching: true,
+			newTask: false,
+			simplePhoneView: false
 		});
 	});
 
@@ -73,7 +79,9 @@ describe('feature settings', () => {
 		);
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
-			automaticProviderSwitching: true
+			automaticProviderSwitching: true,
+			newTask: false,
+			simplePhoneView: false
 		});
 	});
 
@@ -81,19 +89,27 @@ describe('feature settings', () => {
 		const config = await configDir();
 		await saveFeatureSettings(config, {
 			soundings: false,
-			automaticProviderSwitching: true
+			automaticProviderSwitching: true,
+			newTask: false,
+			simplePhoneView: false
 		});
 		await saveFeatureSettings(config, {
 			soundings: true,
-			automaticProviderSwitching: false
+			automaticProviderSwitching: false,
+			newTask: false,
+			simplePhoneView: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
-			automaticProviderSwitching: false
+			automaticProviderSwitching: false,
+			newTask: false,
+			simplePhoneView: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
-			automaticProviderSwitching: false
+			automaticProviderSwitching: false,
+			newTask: false,
+			simplePhoneView: false
 		});
 	});
 
@@ -110,7 +126,9 @@ describe('feature settings', () => {
 		await writeFile(file, JSON.stringify({ automaticProviderSwitching: false }));
 		expect(await readSavedFeatures(config)).toMatchObject({
 			soundings: true,
-			automaticProviderSwitching: false
+			automaticProviderSwitching: false,
+			newTask: false,
+			simplePhoneView: false
 		});
 	});
 
@@ -133,6 +151,10 @@ describe('feature settings', () => {
 		// Soundings owns its API; the Health page and what is running now on it are always there.
 		expect(featureForPath('/api/soundings')).toBe('soundings');
 		expect(featureForPath('/api/soundings/settings')).toBe('soundings');
+		// New task conversations' store is there only while New task is on.
+		expect(featureForPath('/api/specs')).toBe('newTask');
+		expect(featureForPath('/api/specs/spec-abc')).toBe('newTask');
+		expect(featureForPath('/api/specsheet')).toBeNull();
 		expect(featureForPath('/health')).toBeNull();
 		expect(featureForPath('/api/soundings/monitor')).toBeNull();
 		// Live mode and live review are part of Wheelhouse.

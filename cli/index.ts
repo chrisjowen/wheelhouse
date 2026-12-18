@@ -10,6 +10,7 @@ import { DEFAULT_GATEWAY } from '../src/lib/cloud';
 import { parseHarness, type Harness } from '../src/lib/harness';
 import { resolveHarness, savedAgentForServer, savedHarnessNow } from './harness';
 import { UPLOAD_MAX_BYTES } from '../src/lib/chat/attachments';
+import { defaultCacheControl } from '../src/lib/pwa';
 import { detectHosted, PREVIEW_PROXY_ENV, PREVIEW_URL_ENV } from '../src/lib/hosted';
 import { ALLOWED_HOSTS_ENV, parseAllowedHosts } from '../src/lib/server/session';
 import { parsePreviewPorts, PREVIEW_PORTS_ENV } from '../src/lib/server/previewproxy';
@@ -38,11 +39,11 @@ import { setRestart } from '../src/lib/server/restart';
 import { setAgentToken } from '../src/lib/server/agentauth';
 import { takeHandoff } from '../src/lib/server/upgrade/settings';
 import { addPluginAgentCommands, agentCommands, defaultAgentDeps } from './agent';
-import { fleetBridgeCommand } from './fleet-bridge';
+import { fleetBridgeCommand, fleetPanelCommand } from './fleet-bridge';
 import { gatewayCommand } from './gateway';
 import { bridgeCommand, knowledgeCommand } from './knowledge';
 import { pluginCommand } from './plugin';
-import { localPreviewPorts, registerOpenGateway, remoteCommand } from './remote';
+import { localPreviewPorts, localReviewGrants, registerOpenGateway, remoteCommand } from './remote';
 import { newToken, removeRunning, restartHandler, RESTART_EXIT, writeRunning } from './running';
 import { skillsCommand } from './skills';
 import { supervise } from './supervise';
@@ -353,6 +354,7 @@ async function open(opts: OpenOptions): Promise<void> {
 		version,
 		appPort: () => serverPort,
 		previewPorts: localPreviewPorts(() => serverPort),
+		reviews: localReviewGrants(() => serverPort),
 		// Its teams' Docket, for Firstmate and its crews, through this install's `knowledge mcp`.
 		// None while the Fleet plugin, which brings it, is off in the plugins file.
 		knowledge: {
@@ -435,7 +437,11 @@ async function serve(opts: { port: number }): Promise<void> {
 	);
 	// Requests for *.localhost names go to plugins' host routes, never to SvelteKit's handler.
 	const server = createServer((req, res) => {
-		if (!restart(req, res) && !runtimeHolder()?.request?.(req, res)) handler(req, res);
+		if (restart(req, res) || runtimeHolder()?.request?.(req, res)) return;
+		// Pages and the version file are checked with this server each time, so a new build shows at once (lib/pwa.ts).
+		const keep = defaultCacheControl(new URL(req.url ?? '/', 'http://wheelhouse').pathname);
+		if (keep) res.setHeader('cache-control', keep);
+		handler(req, res);
 	});
 	// So an upgrade or plugin change made from a page can restart this server too.
 	setRestart(() => close(RESTART_EXIT));
@@ -617,6 +623,7 @@ export function program(): Command {
 	cli.addCommand(remoteCommand());
 	cli.addCommand(gatewayCommand());
 	cli.addCommand(fleetBridgeCommand());
+	cli.addCommand(fleetPanelCommand());
 	cli.addCommand(skillsCommand());
 	cli.addCommand(knowledgeCommand());
 	for (const c of agentCommands(agent)) cli.addCommand(c);

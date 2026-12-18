@@ -60,3 +60,12 @@ export function andList(items: string[]): string {
 	if (items.length <= 1) return items.join('');
 	return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
+
+/** A change in a few words, as a passkey prompt names it: "Let lumen use VERCEL_TOKEN". */
+export function changeWords(c: VaultChange): string {
+	if (c.action === 'set')
+		return `Store ${c.name} in the vault${c.projects.length ? ` for ${andList(c.projects)}` : ''}`;
+	if (c.action === 'grant') return `Let ${andList(c.projects)} use ${c.name}`;
+	if (c.action === 'revoke') return `Stop ${andList(c.projects)} using ${c.name}`;
+	return `Remove ${c.name} from the vault`;
+}

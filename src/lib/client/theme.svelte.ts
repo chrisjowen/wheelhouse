@@ -6,6 +6,9 @@ import { reducedMotion } from '$lib/motion';
  */
 export const theme = $state({ dark: false });
 
+/** Where the choice is kept; app.html reads it before first paint. */
+const THEME_KEY = 'wheelhouse-theme';
+
 /** The phone's status and navigation bar colours, as app.html's theme-color tags give them. */
 export const BAR = { dark: '#0a1016', light: '#fbfaf6' } as const;
 
@@ -46,8 +49,67 @@ export function toggleTheme(e?: MouseEvent) {
 		);
 	}
 	try {
-		localStorage.setItem('wheelhouse-theme', next ? 'dark' : 'light');
+		localStorage.setItem(THEME_KEY, next ? 'dark' : 'light');
 	} catch {
 		// storage unavailable; the choice lasts for this page only
 	}
+}
+
+/** The saved choice: light, dark, or the device's own (nothing saved). */
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+export function themeChoice(): ThemeChoice {
+	try {
+		const t = localStorage.getItem(THEME_KEY);
+		return t === 'dark' || t === 'light' ? t : 'system';
+	} catch {
+		return 'system';
+	}
+}
+
+const systemDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+
+/** Draw the page in `choice`: the device's own scheme, and its bar colours, for `system`. */
+function apply(choice: ThemeChoice) {
+	const dark = choice === 'system' ? systemDark() : choice === 'dark';
+	theme.dark = dark;
+	document.documentElement.classList.toggle('dark', dark);
+	if (choice !== 'system') return paintBars(dark);
+	document.documentElement.style.colorScheme = '';
+	for (const m of document.querySelectorAll('meta[name="theme-color"]'))
+		m.setAttribute('content', m.getAttribute('media')?.includes('dark') ? BAR.dark : BAR.light);
+}
+
+/**
+ * Save Light, Dark or Match my device (the simple phone view's Appearance), the same
+ * setting the header's switch changes, so the full and simple views stay in step.
+ */
+export function setThemeChoice(choice: ThemeChoice) {
+	try {
+		if (choice === 'system') localStorage.removeItem(THEME_KEY);
+		else localStorage.setItem(THEME_KEY, choice);
+	} catch {
+		// storage unavailable; the choice lasts for this page only
+	}
+	apply(choice);
+}
+
+/**
+ * While nothing is saved, follow the device as its dark mode turns on and off; and
+ * take a choice made in another tab. Returns a stop function.
+ */
+export function followTheme(): () => void {
+	const media = matchMedia('(prefers-color-scheme: dark)');
+	const onmedia = () => {
+		if (themeChoice() === 'system') apply('system');
+	};
+	const onstorage = (e: StorageEvent) => {
+		if (e.key === THEME_KEY || e.key === null) apply(themeChoice());
+	};
+	media.addEventListener('change', onmedia);
+	addEventListener('storage', onstorage);
+	return () => {
+		media.removeEventListener('change', onmedia);
+		removeEventListener('storage', onstorage);
+	};
 }

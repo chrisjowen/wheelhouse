@@ -920,6 +920,11 @@
 	border-color: var(--bubble-captain-border);
 	white-space: pre-wrap;
 }
+/* A message the captain sent the fleet from the chat, not Firstmate. */
+.bubble-fleet {
+	border-color: color-mix(in oklab, var(--brass) 45%, transparent);
+	white-space: normal;
+}
 .bubble-firstmate {
 	background: var(--bubble-firstmate);
 	border-color: var(--border);

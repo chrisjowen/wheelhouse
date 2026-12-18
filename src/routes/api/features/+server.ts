@@ -1,7 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { defaultConfigDir } from '$lib/server/plugins/config';
 import {
-	FEATURE_FLAGS,
 	FEATURE_SETTINGS,
 	featureSettings,
 	readSavedFeatures,
@@ -31,7 +30,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	) {
 		return json(
 			{
-				message: `Choose ${FEATURE_FLAGS.join(', ')}, or automaticProviderSwitching, and set enabled to true or false.`
+				message: `Choose ${FEATURE_SETTINGS.join(', ')}, and set enabled to true or false.`
 			},
 			{ status: 400, headers: NO_STORE }
 		);
@@ -44,7 +43,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ message: (error as Error).message }, { status: 500, headers: NO_STORE });
 	}
 	// Soundings looks at its flag every minute, and its page on each load; provider switching at
-	// once: neither needs a restart.
+	// once; New task and the simple phone view on the next page: none needs a restart.
 	return json(
 		{ saved, enabled: await featureSettings(), restartRequired: false },
 		{ headers: NO_STORE }

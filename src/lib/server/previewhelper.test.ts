@@ -130,7 +130,7 @@ describe('readPage', () => {
 describe('the preview helper’s summary of a feedback list', () => {
 	const list = {
 		task: { id: 'lumen-checkout', title: 'Checkout' },
-		subject: 'the shared review “Checkout”',
+		subject: 'the review “Checkout”',
 		items: [
 			{ text: 'Ana: Bigger button', points: 'the “Pay now” button' },
 			{ text: 'Ben: Agreed, bigger', points: null }

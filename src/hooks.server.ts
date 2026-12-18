@@ -8,6 +8,10 @@ import { cloudSignInPending } from '$lib/server/setup/cloud';
 import { featureForPath, featureSettings, fleetApi, fleetMoved } from '$lib/server/features';
 import { remoteStarter } from '$lib/server/cloud/starter';
 import { relayResponse } from '$lib/server/cloud/remote';
+import { refuseReview, reviewRequest } from '$lib/server/cloud/review-guard';
+import { refuseScreen } from '$lib/server/cloud/screen-guard';
+import { screenOf } from '$lib/tv';
+import { VIEW_COOKIE, VIEW_COOKIE_MAX_AGE } from '$lib/phone';
 import { agentDecision } from '$lib/server/agentauth';
 import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
@@ -31,6 +35,29 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!acceptedHost(host)) {
 		return new Response('Misdirected request', { status: 421 });
 	}
+	// A TV's relay session (lib/tv.ts): only the TV's page and API, never the rest of Wheelhouse.
+	const screen = screenOf(event.request.headers);
+	if (screen) {
+		const refused = refuseScreen(event.request, event.url);
+		if (refused) return json({ error: 'not_on_tv', message: refused }, { status: 403 });
+		event.locals.screen = screen;
+	}
+	// A fleet member's live review of a preview, relayed: only that review, never the captain's Wheelhouse.
+	const review = reviewRequest(event.request);
+	if (review) {
+		const refused = await refuseReview(
+			event.request,
+			event.url,
+			review,
+			servedOrigin(event.request)
+		);
+		if (refused) return json({ message: refused }, { status: 403 });
+		const flags = await featureSettings();
+		const feature = featureForPath(event.url.pathname);
+		if (feature && !flags[feature]) return new Response('Not found', { status: 404 });
+		event.locals.fleetReview = review;
+		return relayResponse(event.request, await resolve(event));
+	}
 	if (isMutating(event.request.method)) {
 		const origin = servedOrigin(event.request);
 		const agent = agentDecision(event.request, event.url.pathname, origin);
@@ -52,6 +79,28 @@ export const handle: Handle = async ({ event, resolve }) => {
 			{ message: 'Fleet is off. Turn it on in Settings → Plugins → Fleet.' },
 			{ status: 404 }
 		);
+	}
+	// A link that picks the phone's view (lib/phone.ts): remember it, then the same page without it.
+	const view = event.url.searchParams.get('view');
+	if (
+		(view === 'full' || view === 'simple') &&
+		event.request.method === 'GET' &&
+		!event.isDataRequest
+	) {
+		const clean = new URL(event.url);
+		clean.searchParams.delete('view');
+		return new Response(null, {
+			status: 303,
+			headers: {
+				location: `${clean.pathname}${clean.search}`,
+				'set-cookie': event.cookies.serialize(VIEW_COOKIE, view === 'full' ? 'full' : '', {
+					path: '/',
+					maxAge: view === 'full' ? VIEW_COOKIE_MAX_AGE : 0,
+					sameSite: 'lax',
+					httpOnly: false
+				})
+			}
+		});
 	}
 	const moved = oldTaskLink(event);
 	if (moved) return new Response(null, { status: 307, headers: { location: moved } });

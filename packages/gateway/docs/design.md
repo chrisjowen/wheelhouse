@@ -872,8 +872,7 @@ These came from reading Wheelhouse (`cli/index.ts`, `src/hooks.server.ts`,
    server child. The tunnel then survives server restarts (the per-process session token
    changes, and pages reload as they already do).
 7. Not in phase 1: MCP app sandboxes (ephemeral loopback servers that require `?host=` to be a
-   loopback origin) and the shared-review plugin's loopback-only peek. Through the relay they
-   show as unavailable.
+   loopback origin). Through the relay they show as unavailable.
 8. CLI shape: `wheelhouse remote connect` (starts pairing, prints the short code, the pairing
    URL and the fingerprint, and polls until approved), `wheelhouse remote status`,
    `wheelhouse remote disconnect` (unpairs via `/v1/device/unpair` and deletes the key) and

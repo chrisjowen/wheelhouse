@@ -15,6 +15,7 @@
 		KeyRound,
 		LoaderCircle,
 		Maximize2,
+		Megaphone,
 		MessageCircleQuestion,
 		Minimize2,
 		PanelLeft,
@@ -117,31 +118,43 @@
 	import { clearedAfter, handled, HEALTH } from '$lib/chat/health';
 	import { healthTidy, tidyHealth } from '$lib/client/healththread';
 	import {
+		aboutTask,
 		FLEET,
 		fleetAlerts,
+		fleetMessage,
 		handId,
 		isFleetTopic,
 		isGone,
 		isOpen,
+		KIND_WORDS,
 		markYours,
 		parseNotifyCommand,
 		senderOf,
 		topicSender,
-		type FleetNotification
+		toWords,
+		type FleetNotification,
+		type NotifyKind,
+		type NotifyTo
 	} from '$lib/notifications';
 	import {
 		clearNotifications,
 		loadNotifications,
 		sendNotification,
-		sendSample
+		sendSample,
+		sentToFleet,
+		type SentToFleet
 	} from '$lib/client/notifications.svelte';
 	import FleetCard from './FleetCard.svelte';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
+	import { undo } from '$lib/client/dismiss.svelte';
 	import FleetSendAsk from './FleetSendAsk.svelte';
 	import FleetAlertProposal from './FleetAlertProposal.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
 	import ChatSearch from './ChatSearch.svelte';
+	import { isSpecTopic, specBlocks, specTitle } from '$lib/chat/specs';
+	import { specs } from '$lib/client/specs.svelte';
 	import Composer from './Composer.svelte';
 	import DecisionForm from './DecisionForm.svelte';
 	import MenuCard from './MenuCard.svelte';
@@ -193,6 +206,12 @@
 	 * back through Wheelhouse's chat archive (lib/server/chatarchive), earlier
 	 * sessions included, each after a divider, and the search in the session bar
 	 * looks through all of it (ChatSearch).
+	 *
+	 * A New task conversation (lib/chat/specs.ts) is a thread of its own,
+	 * kept out of All conversation and the thread switcher, with `header` (its
+	 * title, project and Create task) over it and `threadEmpty` while it has
+	 * nothing in it yet. Firstmate's draft spec blocks show beside the chat, not
+	 * in its bubbles.
 	 */
 	let {
 		token,
@@ -213,7 +232,11 @@
 		cover,
 		covered = false,
 		taskEvents = [],
-		onTaskTab
+		onTaskTab,
+		header,
+		threadEmpty,
+		sendContext = null,
+		sendHint = null
 	}: {
 		token: string;
 		railOpen: boolean;
@@ -249,9 +272,23 @@
 		taskEvents?: TaskEvent[];
 		/** Switches the focused task to another of its tabs (an event's Open preview). */
 		onTaskTab?: (tab: string) => void;
+		/** Drawn over the thread read (not a task): a New task conversation's header. */
+		header?: Snippet;
+		/** Drawn while the thread read has nothing in it yet. */
+		threadEmpty?: Snippet;
+		/** What goes with the next message sent (see Composer). */
+		sendContext?: string | null;
+		/** The message box's placeholder in place of the usual one. */
+		sendHint?: string | null;
 	} = $props();
 
 	const session = $derived(firstmateChat.session);
+	/**
+	 * A New task conversation kept apart (out of All conversation and the thread switcher), only
+	 * while New task is on (Settings → Experimental features); off, it reads as any other thread.
+	 */
+	const newTaskOn = $derived(!!(page.data.features as { newTask?: boolean } | undefined)?.newTask);
+	const apart = (topic: string) => newTaskOn && isSpecTopic(topic);
 	const chat = $derived(firstmateChat.chat);
 	const items = $derived(chat.items);
 	const lastItem = $derived(items[items.length - 1]);
@@ -431,13 +468,18 @@
 	/** A reply's words as its bubble shows them: without the form it ends with, its secret requests, a retired All hands block, or its thread markers. */
 	const replyWords = (part: { id: string; text: string }) =>
 		parseMarkers(
-			fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words).words
+			specBlocks(
+				fleetAlerts(vaultRequests(allHands(forms.get(part.id)?.words ?? part.text).words).words)
+					.words
+			).words
 		)
 			.map((s) => s.text)
 			.join('\n\n');
 	/** Firstmate's Markdown, without the secret requests that show as cards under it, or a retired All hands block. */
 	const md = (text: string) =>
-		markdown(fleetAlerts(vaultRequests(allHands(text).words).words).words, { docLinks: true });
+		markdown(specBlocks(fleetAlerts(vaultRequests(allHands(text).words).words).words).words, {
+			docLinks: true
+		});
 
 	// Secrets Firstmate asked for in its replies (lib/chat/vaultrequest.ts), stored or not yet.
 	const asks = $derived(vaultAsks(items, firstmateChat.pending, currentMessages()?.messages ?? []));
@@ -524,11 +566,13 @@
 	const threadName = (topic: string) =>
 		topic === UNSORTED
 			? 'Unsorted'
-			: isFleetTopic(topic)
-				? topic === FLEET
-					? 'Fleet'
-					: `Fleet · ${fleetName}`
-				: (labels.get(topic)?.label ?? topicName(topic));
+			: isSpecTopic(topic)
+				? specTitle(specs.get(topic), specs.draft(topic))
+				: isFleetTopic(topic)
+					? topic === FLEET
+						? 'Fleet'
+						: `Fleet · ${fleetName}`
+					: (labels.get(topic)?.label ?? topicName(topic));
 	const threadHue = (topic: string) =>
 		topic === UNSORTED ? null : (labels.get(topic)?.hue ?? hueOf(topic));
 	const decisionTag = (d: Decision) =>
@@ -618,7 +662,7 @@
 	$effect(() => {
 		// One sender's Fleet thread is listed only while it is read.
 		chatThreads.rows = rows
-			.filter((r) => !topicSender(r.topic) || r.topic === current)
+			.filter((r) => (!topicSender(r.topic) && !apart(r.topic)) || r.topic === current)
 			.map((r) => ({
 				topic: r.topic,
 				name: threadName(r.topic),
@@ -650,7 +694,11 @@
 	});
 	/** Where a message can be moved: the threads in the chat, then the other projects, then Unsorted. */
 	const moveTo = $derived.by(() => {
-		const seen = new Set(rows.map((r) => r.topic).filter((t) => t !== UNSORTED && !topicSender(t)));
+		const seen = new Set(
+			rows
+				.map((r) => r.topic)
+				.filter((t) => t !== UNSORTED && !topicSender(t) && (!apart(t) || t === current))
+		);
 		const topics = [
 			...seen,
 			...projects
@@ -665,13 +713,15 @@
 	const reading = $derived(!current || entries.some((e) => view(e.key) === 'show'));
 	/**
 	 * How an entry shows while a thread or a task is read: in full, or not at
-	 * all. All conversation leaves out what is only about the Health thread, and
-	 * the Health thread what was cleared or dismissed, until asked for.
+	 * all. All conversation leaves out what is only about the Health thread or
+	 * New task conversations, and the Health thread what was cleared or
+	 * dismissed, until asked for.
 	 */
 	function view(key: string): 'show' | 'hide' {
 		const topics = topicsOf.get(key);
 		if (!topics) return 'show';
-		if (!current) return topics.length && topics.every((t) => t === HEALTH) ? 'hide' : 'show';
+		if (!current)
+			return topics.length && topics.every((t) => t === HEALTH || apart(t)) ? 'hide' : 'show';
 		if (currentTask) return tasksOf.get(key)?.some((t) => readTasks.has(t)) ? 'show' : 'hide';
 		if (!topics.includes(current)) return 'hide';
 		return current === HEALTH && !healthAll && healthGone(key) ? 'hide' : 'show';
@@ -768,8 +818,46 @@
 			.then((v) => (samples = (v as { samples?: typeof samples } | null)?.samples ?? []))
 			.catch(() => {});
 	});
-	/** `/notify <fleet | login | team:slug> <message>` from the box: sent to the fleet, never to Firstmate. */
+	/**
+	 * Tells the fleet from the box (an `@fleet` mention, or `/notify`), never Firstmate: about the
+	 * focused task (and its PR) when there is one; the message then shows in this conversation.
+	 */
 	let notifyNotice = $state<{ text: string; tone: 'ok' | 'fail' } | null>(null);
+	const focused = $derived(focusTask ? (tasks.find((t) => t.id === focusTask) ?? null) : null);
+	async function tellFleet(m: {
+		to: NotifyTo;
+		kind: NotifyKind;
+		title: string;
+		body: string;
+		via: 'manual' | 'slash';
+		fleet?: string;
+	}): Promise<boolean> {
+		const r = await sendNotification(
+			{ ...m, ...(focused ? { about: aboutTask(focused) } : {}) },
+			token
+		);
+		if (!r.ok) {
+			notifyNotice = { text: `Not sent: ${r.error}`, tone: 'fail' };
+			return false;
+		}
+		notifyNotice = null;
+		const sent = r.value as { recipients?: number | null; fleet?: string } | undefined;
+		sentToFleet.list = [
+			...sentToFleet.list,
+			{
+				id: crypto.randomUUID(),
+				at: Date.now(),
+				where: sentWhere,
+				kind: m.kind,
+				to: m.to,
+				title: m.title,
+				body: m.body,
+				recipients: sent?.recipients ?? null,
+				fleet: (fleetView?.fleets.length ?? 0) > 1 ? (sent?.fleet ?? m.fleet ?? null) : null
+			}
+		];
+		return true;
+	}
 	async function notifyFromBox(text: string): Promise<boolean> {
 		const cmd = parseNotifyCommand(text);
 		if (!cmd) return false;
@@ -777,37 +865,57 @@
 			notifyNotice = { text: cmd.why, tone: 'fail' };
 			return false;
 		}
-		const task = focusTask ? tasks.find((t) => t.id === focusTask) : null;
-		const r = await sendNotification(
-			{
-				kind: cmd.kind,
-				to: cmd.to,
-				title: cmd.title,
-				body: cmd.body,
-				...(task
-					? {
-							about: {
-								task: {
-									id: task.id,
-									title: task.shortTitle,
-									...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
-								}
-							}
-						}
-					: {}),
-				via: 'slash'
-			},
-			token
-		);
-		const sent = r.ok ? (r.value as { recipients?: number | null } | undefined) : null;
-		notifyNotice = r.ok
-			? {
-					text: `Sent to the fleet${sent?.recipients ? ` (${sent.recipients} ${sent.recipients === 1 ? 'person' : 'people'})` : ''}: ${cmd.title}`,
-					tone: 'ok'
-				}
-			: { text: `Not sent: ${r.error}`, tone: 'fail' };
-		return r.ok;
+		return tellFleet({ ...cmd, via: 'slash' });
 	}
+	/** An `@` mention's message, as the kind picked beside it. */
+	async function mentionFromBox(m: {
+		to: NotifyTo;
+		kind: NotifyKind;
+		words: string;
+		fleet?: string;
+	}): Promise<boolean> {
+		const said = fleetMessage(m.kind, m.words, focused?.shortTitle ?? null);
+		if (!said) {
+			notifyNotice = { text: 'Say something to send to the fleet.', tone: 'fail' };
+			return false;
+		}
+		return tellFleet({
+			to: m.to,
+			kind: m.kind,
+			...said,
+			via: 'manual',
+			...(m.fleet ? { fleet: m.fleet } : {})
+		});
+	}
+	/** The fleet's people "@" offers: those who have sent this ship something. */
+	const fleetPeople = $derived.by(() => {
+		// Made for this list only, never kept: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const seen = new Map<string, string>();
+		for (const n of fleetView?.notifications ?? []) {
+			const login = n.source.member?.login;
+			if (n.source.type !== 'source' && login && !seen.has(login))
+				seen.set(login, n.source.member?.name ?? login);
+		}
+		return [...seen].map(([login, name]) => ({ login, name }));
+	});
+	/** Where a message to the fleet shows: the focused task's conversation, or the thread's. */
+	const sentWhere = $derived(focusTask ? `task:${focusTask}` : `thread:${current ?? ''}`);
+	/** What the captain told the fleet from here, each before the first message after it. */
+	const sentPlaced = $derived.by(() => {
+		// Rebuilt from scratch on each change, never mutated afterwards: a plain Map.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const before = new Map<number, SentToFleet[]>();
+		const end: SentToFleet[] = [];
+		const times = items.map((it) => Date.parse(it.at));
+		for (const m of sentToFleet.list) {
+			if (m.where !== sentWhere) continue;
+			const i = times.findIndex((t) => !Number.isNaN(t) && t > m.at);
+			if (i < 0) end.push(m);
+			else if (i > drawnFrom) before.set(i, [...(before.get(i) ?? []), m]);
+		}
+		return { before, end };
+	});
 	const notifyCommand = {
 		name: 'notify',
 		description: 'Tell your fleet: /notify <fleet | login | team:slug> <message>',
@@ -1283,7 +1391,7 @@
 	let replyTag = $state<Tag | null>(null);
 	/** A captain's message as its bubble shows it: no quote of its own, no attached-file lines. */
 	const captainWords = (text: string) =>
-		parseAttachments(parseThread(parseReply(text).body).text).text;
+		specBlocks(parseAttachments(parseThread(parseReply(text).body).text).text).words;
 	function startReply(who: ReplyTo['who'], text: string, key: string) {
 		if (!via) return;
 		const snippet = snippetOf(who === 'captain' ? captainWords(text) : text);
@@ -1314,12 +1422,10 @@
 				{ topic: current ?? UNSORTED, task: currentTask },
 				'the task you’re focused on'
 			);
-		// One sender's Fleet thread files what is said in it under Fleet.
+		// The Fleet thread holds only the fleet's events: what is said there goes to All conversation.
+		if (current && isFleetTopic(current)) return null;
 		if (current && current !== UNSORTED)
-			return option(
-				{ topic: isFleetTopic(current) ? FLEET : current },
-				'the thread you’re reading'
-			);
+			return option({ topic: current }, 'the thread you’re reading');
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const e = entries[i];
 			const t = e.threads.findLast((x) => x.topic !== UNSORTED);
@@ -1585,20 +1691,27 @@
 {/snippet}
 
 {#snippet dismissButton(id: string)}
-	{@const gone = tidy.dismissed.includes(id)}
-	<button
-		type="button"
-		class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-		title={gone
-			? 'Bring this finding back to the Health thread'
-			: 'Dismiss this finding: it is handled, and leaves the Health thread'}
-		data-health-dismiss={id}
-		onclick={() => dismissFinding(id, gone)}
-		>{#if gone}<Undo2 class="size-3" aria-hidden="true" />Bring back{:else}<X
-				class="size-3"
-				aria-hidden="true"
-			/>Dismiss{/if}</button
-	>
+	{#if tidy.dismissed.includes(id)}
+		<button
+			type="button"
+			class="ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+			title="Bring this finding back to the Health thread"
+			data-health-dismiss={id}
+			onclick={() => dismissFinding(id, true)}
+			><Undo2 class="size-3" aria-hidden="true" />Bring back</button
+		>
+	{:else}
+		<CloseButton
+			label="Dismiss this finding"
+			title="Dismiss this finding: it is handled, and leaves the Health thread (Undo brings it back)"
+			class="ml-auto"
+			onclose={() => {
+				dismissFinding(id);
+				undo.show('Dismissed a Health finding', () => dismissFinding(id, true));
+			}}
+			data-health-dismiss={id}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet soundingsEntry(c: SoundingsCard)}
@@ -1610,6 +1723,35 @@
 			<SoundingsChatCard card={c} message={sentById.get(askId(c)) ?? null} {token} now={live.now} />
 		</div>
 	{/if}
+{/snippet}
+
+{#snippet sentEntry(m: SentToFleet)}
+	<article class="msg msg-captain" aria-label="You told {toWords(m.to)}" data-sent-to-fleet>
+		<span class="captain-avatar">C</span>
+		<div class="min-w-0 flex-1">
+			<header class="msg-head">
+				<span class="msg-name">You</span><time datetime={new Date(m.at).toISOString()}
+					>{time(new Date(m.at).toISOString())}</time
+				>
+				<span class="inline-flex min-w-0 items-center gap-1 text-brass"
+					><Megaphone class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate"
+						>{KIND_WORDS[m.kind].name} to {toWords(m.to)}{m.fleet
+							? ` in ${fleetView?.fleets.find((f) => f.slug === m.fleet)?.name ?? m.fleet}`
+							: ''}{m.recipients
+							? ` · ${m.recipients} ${m.recipients === 1 ? 'person' : 'people'}`
+							: ''}</span
+					></span
+				>
+			</header>
+			<div class="bubble-row">
+				<div class="bubble bubble-captain bubble-fleet">
+					<p class="font-medium">{m.title}</p>
+					{#if m.body}<p class="whitespace-pre-wrap">{m.body}</p>{/if}
+					<p class="mt-1 text-xs text-muted-foreground">Sent to the fleet, not to Firstmate</p>
+				</div>
+			</div>
+		</div>
+	</article>
 {/snippet}
 
 {#snippet fleetEntry(n: FleetNotification)}
@@ -1823,7 +1965,7 @@
 		/>
 	{/if}
 
-	{#if focusTask && focusHeader}{@render focusHeader()}{/if}
+	{#if focusTask && focusHeader}{@render focusHeader()}{:else if !focusTask && header}{@render header()}{/if}
 
 	{#if focusTask && cover}
 		<!-- Another of the task's switches, in place of the conversation; both are kept for coming back. -->
@@ -2049,6 +2191,8 @@
 									: 'Nothing from your fleet yet. When someone asks for your review, is blocked on you, or one of your fleet’s sources says something failed, it shows here.'}
 						</p>
 					{/if}
+				{:else if threadEmpty && !focusTask && current && !reading}
+					{@render threadEmpty()}
 				{:else if current === HEALTH && !healthShown && !healthAll}
 					<p class="max-w-xl py-16 text-sm text-muted-foreground" data-health-empty>
 						{healthHidden
@@ -2087,11 +2231,12 @@
 					{#each fleetPlaced.before.get(i) ?? [] as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(
 							n
 						)}{/each}
+					{#each sentPlaced.before.get(i) ?? [] as m (m.id)}{@render sentEntry(m)}{/each}
 					{#if discussed.hidden.has(item.id) || v === 'hide'}
 						<!-- In its decision's thread, or another thread's. -->
 					{:else if item.kind === 'user'}
 						{@const reply = parseReply(item.text)}
-						{@const sent = parseAttachments(parseThread(reply.body).text)}
+						{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
 						{@const tag = tagged.users.get(item.id) ?? UNSORTED_TAG}
 						{@const prevAt = previousShown(i)}
 						{@const brief = !reply.to ? readBrief(sent.text) : null}
@@ -2437,6 +2582,7 @@
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
 				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
 				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+				{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
 				{#if fleetThread}
 					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
 					{#if !fleetSender}
@@ -2446,7 +2592,7 @@
 				{#each chatPending as p, pi (p.id)}
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
-					{@const sent = parseAttachments(parseThread(reply.body).text)}
+					{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
 					{@const brief = !reply.to ? readBrief(sent.text) : null}
 					<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
 					<article
@@ -2631,6 +2777,13 @@
 			onclear={() =>
 				current === HEALTH ? clearHealth() : fleetThread ? clearFleet() : clearView()}
 			onnotify={fleetView?.on ? notifyFromBox : undefined}
+			ontellfleet={fleetView?.on ? mentionFromBox : undefined}
+			{fleetPeople}
+			fleetKind={focused?.pr ? 'review' : 'note'}
+			fleets={fleetView?.fleets ?? []}
+			fleetIn={sentToFleet.list.findLast((m) => m.fleet)?.fleet ?? null}
+			context={sendContext}
+			hint={sendHint}
 		/>
 	</div>
 	<VaultAdd

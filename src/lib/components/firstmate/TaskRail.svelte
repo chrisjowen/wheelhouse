@@ -20,6 +20,11 @@
 	 * thread, and under it each member (or event source) with notifications
 	 * open reads theirs (`onFleet`); one about a task of the captain's sits
 	 * under that task's row instead (lib/notifications.ts).
+	 *
+	 * New task, under All conversation, starts a conversation with Firstmate
+	 * that has no task yet (lib/chat/specs.ts), to talk an idea through for as
+	 * long as it takes (`onNewTask`); each one open sits under it, with how far
+	 * its draft spec has come and its project, and reads its own thread (`onSpec`).
 	 */
 	import {
 		ArrowLeftRight,
@@ -36,9 +41,10 @@
 	} from '@lucide/svelte';
 	import {
 		FLEET,
-		KIND_WORDS,
+		isOpen,
 		senderOf,
 		senderTopic,
+		wordsOf,
 		type FleetNotification,
 		type SenderRow
 	} from '$lib/notifications';
@@ -54,6 +60,8 @@
 		type TaskRail
 	} from '$lib/taskrail';
 	import StateIcon from './StateIcon.svelte';
+	import SpecIcon from './SpecIcon.svelte';
+	import type { SpecRow } from '$lib/chat/specs';
 
 	let {
 		rail,
@@ -68,10 +76,15 @@
 		fleet = null,
 		fleetActive = null,
 		onFleet,
+		onDismissFleet,
 		onClose,
 		side = 'left',
 		onSwap,
-		onHide
+		onHide,
+		specs = null,
+		specActive = null,
+		onSpec,
+		onNewTask
 	}: {
 		rail: TaskRail;
 		/** Each project's tag and hue. */
@@ -95,16 +108,26 @@
 			toSend?: number;
 			senders: SenderRow[];
 			byTask: Map<string, FleetNotification[]>;
+			/** Every notification, for dismissing a sender's open ones from its row. */
+			list?: FleetNotification[];
 		} | null;
 		/** The Fleet thread read (`fleet`, or one sender's), or null. */
 		fleetActive?: string | null;
 		onFleet?: (topic: string) => void;
+		/** A row's ×: these notifications are handled (`what` names them for the Undo). */
+		onDismissFleet?: (list: FleetNotification[], what: string) => void;
 		/** As a sheet (a narrow screen): put it away. */
 		onClose?: () => void;
 		/** Docked: which side of the chat it is on, moving it to the other, and hiding it. */
 		side?: 'left' | 'right';
 		onSwap?: () => void;
 		onHide?: () => void;
+		/** The open New task conversations, newest first; null hides New task. */
+		specs?: SpecRow[] | null;
+		/** The conversation read, or null. */
+		specActive?: string | null;
+		onSpec?: (id: string) => void;
+		onNewTask?: () => void;
 	} = $props();
 
 	/** The heading's counts: what waits on the captain and stuck work stand out. */
@@ -277,25 +300,45 @@
 		</button>
 		{#each fleet?.byTask.get(t.id) ?? [] as n (`${n.fleet}/${n.id}`)}
 			{@const who = senderOf(n)}
-			<button
-				type="button"
-				class="rail-fleet"
-				data-rail-fleet={n.id}
-				title="{who.name}, {KIND_WORDS[n.kind].chip}: {n.title}"
-				onclick={() => onFocus(t.id)}
-			>
-				<span class="rail-avatar" aria-hidden="true"
-					>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
-							0,
-							1
-						)}{/if}</span
-				><span class="min-w-0 truncate"
-					><span class="font-semibold text-foreground">{who.name}</span>
-					<span class={TONE[KIND_WORDS[n.kind].tone]}>{KIND_WORDS[n.kind].chip}</span></span
+			<div class="relative">
+				<button
+					type="button"
+					class="rail-fleet"
+					data-rail-fleet={n.id}
+					title="{who.name}, {wordsOf(n).chip}: {n.title}"
+					onclick={() => onFocus(t.id)}
 				>
-			</button>
+					<span class="rail-avatar" aria-hidden="true"
+						>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
+								0,
+								1
+							)}{/if}</span
+					><span class="min-w-0 truncate"
+						><span class="font-semibold text-foreground">{who.name}</span>
+						<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
+					>
+				</button>
+				{#if onDismissFleet}{@render railX(`Dismiss: ${who.name}, ${n.title}`, () =>
+						onDismissFleet([n], `${who.name}: ${n.title}`)
+					)}{/if}
+			</div>
 		{/each}
 	{/if}
+{/snippet}
+
+{#snippet railX(label: string, onclose: () => void)}
+	<!-- Crossed off from the rail: always shown, quiet until pointed at. -->
+	<button
+		type="button"
+		class="rail-x"
+		aria-label={label}
+		title="{label} (Undo brings it back)"
+		onclick={(e) => {
+			e.stopPropagation();
+			onclose();
+		}}
+		data-rail-dismiss><X class="size-3.5" aria-hidden="true" /></button
+	>
 {/snippet}
 
 {#snippet heading(label: string, count: number, open: boolean | null, toggle?: () => void)}
@@ -374,7 +417,9 @@
 		<button
 			type="button"
 			class="rail-row"
-			aria-current={focused === null && !healthActive && !fleetActive ? 'true' : undefined}
+			aria-current={focused === null && !healthActive && !fleetActive && !specActive
+				? 'true'
+				: undefined}
 			data-rail-card="all"
 			title="Everything with Firstmate, every task (⌥0)"
 			onclick={() => onFocus(null)}
@@ -388,6 +433,72 @@
 				>
 			</span>
 		</button>
+
+		{#if specs && onNewTask}
+			<button
+				type="button"
+				class="rail-row"
+				data-rail-card="new-task"
+				title="Talk an idea through with Firstmate before it becomes a task (⌥N)"
+				onclick={onNewTask}
+			>
+				<SpecIcon kind="new" class="size-[1.15rem] shrink-0 text-gold" />
+				<span class="rail-body">
+					<span class="rail-top"
+						><span class="rail-title">New task</span><span class="rail-key" aria-hidden="true"
+							>⌥N</span
+						></span
+					>
+				</span>
+			</button>
+			{#each specs as s (s.id)}
+				{@const p = projectOf(s.project ?? '')}
+				<button
+					type="button"
+					class="rail-row rail-sub"
+					aria-current={specActive === s.id ? 'true' : undefined}
+					data-rail-card="spec:{s.id}"
+					data-rail-spec={s.id}
+					title="{s.title}: a New task conversation, no task yet"
+					onclick={() => onSpec?.(s.id)}
+				>
+					<SpecIcon kind="spec" class="mt-0.5 size-4 shrink-0 text-gold" />
+					<span class="rail-body">
+						<span class="rail-top"
+							><span class="rail-title rail-spec-title">{s.title}</span><span
+								class="rail-age"
+								title={ago(s.createdAt, now)}>{shortAge(s.createdAt, now)}</span
+							></span
+						>
+						<span class="rail-line">
+							{#if s.state === 'linked'}<span class="rail-flag text-teal">Task created</span>
+							{:else if s.state === 'asked'}<span class="rail-flag text-gold"
+									>Creating the task…</span
+								>
+							{:else if s.ready}<span class="rail-flag text-teal" data-spec-ready
+									>Ready to create</span
+								>
+							{:else}
+								<span
+									class="flex shrink-0 gap-[3px]"
+									role="img"
+									aria-label="Draft spec: {s.filled} of 5 parts"
+									data-spec-meter={s.filled}
+								>
+									{#each [0, 1, 2, 3, 4] as i (i)}<span
+											class="size-[5px] rounded-full {i < s.filled ? 'bg-gold' : 'bg-border'}"
+										></span>{/each}
+								</span>
+								<span class="shrink-0">Draft {s.filled}/5</span>
+								{#if s.open}<span class="rail-flag text-gold">{s.open} open</span>{/if}
+							{/if}
+							{#if p}{@render project(p)}{:else}<span class="rail-tag rail-none">no project</span
+								>{/if}
+						</span>
+					</span>
+				</button>
+			{/each}
+		{/if}
 
 		{#if health && onHealth}
 			<button
@@ -441,32 +552,48 @@
 			</button>
 			{#each fleet.senders as r (r.sender.key)}
 				{@const topic = senderTopic(r.sender.key)}
-				<button
-					type="button"
-					class="rail-row rail-sub"
-					aria-current={fleetActive === topic ? 'true' : undefined}
-					data-rail-card="fleet:{r.sender.key}"
-					title="{r.sender.name}: {r.lead?.title ?? ''}"
-					onclick={() => onFleet(topic)}
-				>
-					{#if r.sender.type === 'source'}
-						<span class="rail-avatar" aria-hidden="true"><Webhook class="size-3" /></span>
-					{:else}
-						<span class="rail-avatar" aria-hidden="true">{r.sender.name.slice(0, 1)}</span>
+				<div class="relative">
+					<button
+						type="button"
+						class="rail-row rail-sub"
+						aria-current={fleetActive === topic ? 'true' : undefined}
+						data-rail-card="fleet:{r.sender.key}"
+						title="{r.sender.name}: {r.lead?.title ?? ''}"
+						onclick={() => onFleet(topic)}
+					>
+						{#if r.sender.type === 'source'}
+							<span class="rail-avatar" aria-hidden="true"><Webhook class="size-3" /></span>
+						{:else}
+							<span class="rail-avatar" aria-hidden="true">{r.sender.name.slice(0, 1)}</span>
+						{/if}
+						<span class="rail-body">
+							<span class="rail-top"
+								><span class="rail-title">{r.sender.name}</span>{#if r.sender.sub}<span
+										class="rail-tag">{r.sender.sub}</span
+									>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
+							>
+							{#if r.lead}<span class="rail-line"
+									><span class="rail-flag {TONE[wordsOf(r.lead).tone]}">{wordsOf(r.lead).chip}</span
+									><span class="min-w-0 truncate">{r.lead.title}</span></span
+								>{/if}
+						</span>
+					</button>
+					{#if onDismissFleet && fleet.list}
+						{@const mine = fleet.list.filter(
+							(n) => !n.about.yours && isOpen(n, now) && senderOf(n).key === r.sender.key
+						)}
+						{@render railX(
+							`Dismiss ${r.open === 1 ? 'the notification' : `all ${r.open} notifications`} from ${r.sender.name}`,
+							() =>
+								onDismissFleet(
+									mine,
+									mine.length === 1
+										? `${r.sender.name}: ${mine[0].title}`
+										: `${mine.length} from ${r.sender.name}`
+								)
+						)}
 					{/if}
-					<span class="rail-body">
-						<span class="rail-top"
-							><span class="rail-title">{r.sender.name}</span>{#if r.sender.sub}<span
-									class="rail-tag">{r.sender.sub}</span
-								>{/if}<span class="rail-age tabular-nums">{r.open}</span></span
-						>
-						{#if r.lead}<span class="rail-line"
-								><span class="rail-flag {TONE[KIND_WORDS[r.lead.kind].tone]}"
-									>{KIND_WORDS[r.lead.kind].chip}</span
-								><span class="min-w-0 truncate">{r.lead.title}</span></span
-							>{/if}
-					</span>
-				</button>
+				</div>
 			{/each}
 		{/if}
 
@@ -654,6 +781,41 @@
 		text-align: left;
 		color: var(--muted-foreground);
 	}
+	.rail-x {
+		position: absolute;
+		top: 50%;
+		right: 0.15rem;
+		display: grid;
+		width: 1.5rem;
+		height: 1.5rem;
+		transform: translateY(-50%);
+		cursor: pointer;
+		place-items: center;
+		border-radius: 0.3rem;
+		color: color-mix(in oklab, var(--muted-foreground), transparent 30%);
+	}
+	.rail-x:hover,
+	.rail-x:focus-visible {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	@media (pointer: coarse) {
+		.rail-x {
+			width: 2.5rem;
+			height: 2.5rem;
+		}
+	}
+	/* Room for the × at the row's end. */
+	.relative > :global(.rail-sub),
+	.relative > .rail-fleet {
+		padding-right: 1.9rem;
+	}
+	@media (pointer: coarse) {
+		.relative > :global(.rail-sub),
+		.relative > .rail-fleet {
+			padding-right: 2.9rem;
+		}
+	}
 	.rail-fleet:hover {
 		background: color-mix(in oklab, var(--gold), transparent 85%);
 	}
@@ -661,6 +823,17 @@
 		.rail-fleet {
 			min-height: 2.75rem;
 		}
+	}
+	.rail-spec-title {
+		font-family: var(--font-title);
+		font-size: 1.02rem;
+		font-style: italic;
+		font-weight: 400;
+	}
+	.rail-none {
+		border: 1px dashed var(--border);
+		border-radius: 0.25rem;
+		padding: 0 0.3rem;
 	}
 	.rail-rule {
 		height: 1px;

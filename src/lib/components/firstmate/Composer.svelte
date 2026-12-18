@@ -3,10 +3,12 @@
 	import {
 		ArrowUp,
 		GitPullRequest,
+		AtSign,
 		Hash,
 		KeyRound,
 		LoaderCircle,
 		Paperclip,
+		Megaphone,
 		Plus,
 		Reply,
 		Square,
@@ -20,13 +22,24 @@
 	import { act, firstmateChat } from '$lib/client/chat.svelte';
 	import { chipLabel, compose, expandRef, type Piece, type Ref } from '$lib/chat/refs';
 	import { composeReply, type ReplyTo } from '$lib/chat/reply';
-	import { slugify, withThread } from '$lib/chat/topics';
+	import { commandInThread, slugify, withThread } from '$lib/chat/topics';
+	import { isSpecTopic } from '$lib/chat/specs';
 	import { commandGroup } from '$lib/chat/commands';
 	import type { SlashCommand } from '$lib/types';
 	import { dictation, editableTarget } from '$lib/voice/dictation.svelte';
 	import MicButton from '$lib/components/wh/MicButton.svelte';
 	import { spaceToTalk } from '$lib/voice/spacehold';
 	import { composerBus } from './bus.svelte';
+	import {
+		KIND_WORDS,
+		mentionLabel,
+		mentionsTo,
+		parseRecipients,
+		SENDABLE_KINDS,
+		toWords,
+		type NotifyKind,
+		type NotifyTo
+	} from '$lib/notifications';
 
 	/**
 	 * The message box, pinned under the chat. Enter sends (Shift+Enter is a new
@@ -52,7 +65,16 @@
 	 * or `[project <id>/<task>]` with its task, lib/chat/topics.ts), shown above
 	 * the box with why it goes there (a reply goes in the thread of the message
 	 * it answers); "#" also offers the threads, and picking one (or starting
-	 * with `#<thread>`) sends this message there instead.
+	 * with `#<thread>`) sends this message there instead. In a New task
+	 * conversation (lib/chat/specs.ts) a command of Firstmate's, the captain's
+	 * or a plugin's (a skill such as /brainstorming) names the conversation
+	 * after its own name, so it runs there with the conversation's context;
+	 * Claude Code's own commands still go as typed. `context` (the draft so far,
+	 * after Firstmate restarted) goes with the next message.
+	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
+	 * a message that mentions them goes to them, as the kind picked beside the mention
+	 * (a note, a review request, …), and never to Firstmate. A captain in several team fleets
+	 * picks which beside it (`fleets`), starting at `fleetIn`.
 	 */
 	let {
 		via,
@@ -68,7 +90,14 @@
 		talkArea = null,
 		onvault,
 		onclear,
-		onnotify
+		onnotify,
+		ontellfleet,
+		fleetPeople = [],
+		fleetKind = 'note',
+		fleets = [],
+		fleetIn = null,
+		context = null,
+		hint = null
 	}: {
 		/** session: typed into Wheelhouse's session; inbox: Firstmate's inbox; null: nowhere. */
 		via: 'session' | 'inbox' | null;
@@ -94,6 +123,25 @@
 		onclear?: () => void;
 		/** With it, `/notify …` goes to the fleet instead of Firstmate; true once it is sent. */
 		onnotify?: (text: string) => Promise<boolean>;
+		/** With it, "@" mentions the fleet, and a message mentioning it goes there; true once sent. */
+		ontellfleet?: (m: {
+			to: NotifyTo;
+			kind: NotifyKind;
+			words: string;
+			fleet?: string;
+		}) => Promise<boolean>;
+		/** The fleet's people "@" offers, by login. */
+		fleetPeople?: { login: string; name: string }[];
+		/** The kind a mention starts as (a review request for a task with a PR). */
+		fleetKind?: NotifyKind;
+		/** The team fleets the captain is in: with more than one, a mention picks which. */
+		fleets?: { slug: string; name: string }[];
+		/** The fleet a mention starts at, when it is one of them (else the first). */
+		fleetIn?: string | null;
+		/** What goes with the next message, after its words (not shown in its bubble). */
+		context?: string | null;
+		/** The box's placeholder in place of the usual one. */
+		hint?: string | null;
 	} = $props();
 
 	type ThreadOption = { topic: string; name: string; hue: number | null };
@@ -161,9 +209,15 @@
 	let stopping = $state(false);
 	let error = $state<string | null>(null);
 
-	type Menu = { kind: '/' | '#'; query: string; node: Text; start: number; end: number };
+	type Menu = { kind: '/' | '#' | '@'; query: string; node: Text; start: number; end: number };
 	let menu = $state<Menu | null>(null);
 	let active = $state(0);
+	/** Who the message mentions (`@fleet`, `@maya`), and the kind it goes to them as. */
+	let mentioned = $state<NotifyTo[]>([]);
+	let fleetAs = $state<NotifyKind>('note');
+	/** Which fleet it goes to, when the captain is in several. */
+	let fleetTo = $state<string | null>(null);
+	const mentionTo = $derived(mentioned.length ? mentionsTo(mentioned) : null);
 
 	const fleet = $derived(currentFleet());
 	const refs = $derived.by((): Ref[] => {
@@ -181,10 +235,30 @@
 	type Item =
 		| { kind: 'command'; c: SlashCommand }
 		| { kind: 'ref'; r: Ref }
-		| { kind: 'thread'; t: ThreadOption };
+		| { kind: 'thread'; t: ThreadOption }
+		| { kind: 'mention'; to: NotifyTo; name: string; sub: string };
+	/** Who "@" offers: the fleet, its people, and a login or team typed in full. */
+	function mentionItems(q: string): Item[] {
+		const out: Item[] = [];
+		if (!q || 'fleet everyone all'.split(' ').some((w) => w.startsWith(q)))
+			out.push({
+				kind: 'mention',
+				to: { fleet: true },
+				name: 'fleet',
+				sub: 'Everyone in the fleet'
+			});
+		for (const p of fleetPeople)
+			if (`${p.login} ${p.name}`.toLowerCase().includes(q))
+				out.push({ kind: 'mention', to: { people: [p.login] }, name: p.login, sub: p.name });
+		const typed = q && !out.length ? parseRecipients(q) : null;
+		if (typed && !('fleet' in typed))
+			out.push({ kind: 'mention', to: typed, name: q, sub: toWords(typed) });
+		return out.slice(0, 8);
+	}
 	const items = $derived.by((): Item[] => {
 		if (!menu) return [];
 		const q = menu.query.toLowerCase();
+		if (menu.kind === '@') return mentionItems(q);
 		if (menu.kind === '/') {
 			if (via !== 'session') return [];
 			// Each source stays one group under its heading; within it, names that start with the query first.
@@ -217,7 +291,15 @@
 
 	function refresh() {
 		if (!editor) return;
-		empty = !editor.textContent?.trim() && !editor.querySelector('[data-ref]');
+		empty = !editor.textContent?.trim() && !editor.querySelector('[data-ref], [data-mention]');
+		const was = mentioned.length;
+		mentioned = [...editor.querySelectorAll<HTMLElement>('[data-mention]')].map(
+			(el) => JSON.parse(el.dataset.mention!) as NotifyTo
+		);
+		if (!was && mentioned.length) {
+			fleetAs = fleetKind;
+			fleetTo = fleets.some((f) => f.slug === fleetIn) ? fleetIn : (fleets[0]?.slug ?? null);
+		}
 		const sel = window.getSelection();
 		const node = sel?.anchorNode;
 		if (!sel || !sel.isCollapsed || !(node instanceof Text) || !editor.contains(node)) {
@@ -225,7 +307,9 @@
 			return;
 		}
 		const before = node.data.slice(0, sel.anchorOffset);
-		const m = before.match(/(?:^|[\s\u00a0])([/#])([\w.:-]*)$/);
+		const m = before.match(
+			ontellfleet ? /(?:^|[\s\u00a0])([/#@])([\w.:-]*)$/ : /(?:^|[\s\u00a0])([/#])([\w.:-]*)$/
+		);
 		if (!m) {
 			menu = null;
 			return;
@@ -241,7 +325,7 @@
 				return;
 			}
 		}
-		const kind = m[1] as '/' | '#';
+		const kind = m[1] as Menu['kind'];
 		if (!menu || menu.kind !== kind || menu.query !== m[2]) active = 0;
 		menu = { kind, query: m[2], node, start, end: sel.anchorOffset };
 	}
@@ -265,6 +349,17 @@
 		return s;
 	}
 
+	/** A mention of the fleet or its people: the message goes to them, not to Firstmate. */
+	function mentionChip(to: NotifyTo): HTMLSpanElement {
+		const s = document.createElement('span');
+		s.contentEditable = 'false';
+		s.dataset.mention = JSON.stringify(to);
+		s.className = 'mention-chip';
+		s.textContent = mentionLabel(to);
+		s.title = `Sent to ${toWords(to)}, not to Firstmate`;
+		return s;
+	}
+
 	function choose(item: Item) {
 		if (!menu || !editor) return;
 		const { node, start, end } = menu;
@@ -282,6 +377,10 @@
 		} else if (item.kind === 'command') {
 			last = document.createTextNode(`/${item.c.name}\u00a0`);
 			r.insertNode(last);
+		} else if (item.kind === 'mention') {
+			last = document.createTextNode('\u00a0');
+			r.insertNode(last);
+			r.insertNode(mentionChip(item.to));
 		} else {
 			last = document.createTextNode('\u00a0');
 			r.insertNode(last);
@@ -309,6 +408,30 @@
 		refresh();
 	}
 
+	/** Tell the fleet on a focused task: the box starts with "@fleet", ready for the words. */
+	async function mentionAtStart(to: NotifyTo) {
+		if (!editor) return;
+		if (!editor.querySelector('[data-mention]')) {
+			// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
+			editor.prepend(mentionChip(to), document.createTextNode('\u00a0'));
+		}
+		editor.focus();
+		await tick();
+		const r = document.createRange();
+		r.selectNodeContents(editor);
+		r.collapse(false);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(r);
+		refresh();
+	}
+	$effect(() => {
+		const to = composerBus.mention;
+		if (to && editor && ontellfleet) {
+			composerBus.mention = null;
+			void mentionAtStart(to);
+		}
+	});
+
 	// Taken once the box can take it (the session may still be loading when it arrives).
 	$effect(() => {
 		const ref = composerBus.pending;
@@ -325,6 +448,7 @@
 		if (n instanceof Text) return [n.data];
 		if (!(n instanceof HTMLElement)) return [];
 		if (n.dataset.ref) return [JSON.parse(n.dataset.ref) as Ref];
+		if (n.dataset.mention) return [];
 		if (n.tagName === 'BR') return ['\n'];
 		const inner = [...n.childNodes].flatMap((c) => pieces(c, root));
 		return n !== root && n.tagName === 'DIV' ? ['\n', ...inner] : inner;
@@ -359,6 +483,29 @@
 			onclear();
 			return;
 		}
+		// A message mentioning the fleet goes to it, as the kind picked: never to Firstmate.
+		if (editor && ontellfleet && mentioned.length) {
+			const to = mentionsTo(mentioned);
+			if (!to) {
+				error = 'A team goes on its own: mention the team, or the fleet and people, not both.';
+				return;
+			}
+			if (attachments.drafts.length) {
+				error = 'Files can’t go to the fleet: send them to Firstmate on their own.';
+				return;
+			}
+			error = null;
+			const words = compose(pieces(editor, editor)).trim();
+			const which = fleets.length > 1 && fleetTo ? { fleet: fleetTo } : {};
+			if (await ontellfleet({ to, kind: fleetAs, words, ...which })) {
+				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
+				editor.innerHTML = '';
+				empty = true;
+				mentioned = [];
+				menu = null;
+			}
+			return;
+		}
 		// "/notify <who> <message>" tells the fleet (lib/notifications.ts): never sent to Firstmate.
 		const typed = editor ? compose(pieces(editor, editor)).trim() : '';
 		if (editor && onnotify && /^\/notify(\s|$)/i.test(typed)) {
@@ -386,11 +533,25 @@
 		// before it would stop it running.
 		const command = /^\s*[/!]/.test(words);
 		if (command) words = words.trimStart();
-		const body = [words, ...attachments.take().map(expandAttachment)].filter(Boolean).join('\n');
+		// A skill or a command of Firstmate's run in a New task conversation runs in it.
+		const name = command ? (words.match(/^\/(\S+)/)?.[1] ?? null) : null;
+		const inSpec =
+			!!name &&
+			isSpecTopic(topic) &&
+			commands.find((c) => c.name.replace(/^\//, '') === name)?.source !== 'builtin';
+		const body = [
+			words,
+			...attachments.take().map(expandAttachment),
+			...(context && (!command || inSpec) ? [context] : [])
+		]
+			.filter(Boolean)
+			.join('\n');
 		if (!body) return;
-		const filed = command
-			? body
-			: withThread(body, topic, topic === thread?.topic ? thread?.task : null);
+		const filed = inSpec
+			? commandInThread(body, topic)
+			: command
+				? body
+				: withThread(body, topic, topic === thread?.topic ? thread?.task : null);
 		const text = reply && !command ? composeReply(reply, filed) : filed;
 		oncancelreply?.();
 		chosen = undefined;
@@ -454,19 +615,23 @@
 	}
 
 	const placeholder = $derived(
-		via === 'session'
-			? 'Message Firstmate · / for commands · # for a task or thread'
-			: via === 'inbox'
-				? 'Message Firstmate’s inbox · # for a task or thread'
-				: (reason ?? 'Firstmate is not running here.')
+		hint && via
+			? hint
+			: via === 'session'
+				? 'Message Firstmate · / for commands · # for a task or thread'
+				: via === 'inbox'
+					? 'Message Firstmate’s inbox · # for a task or thread'
+					: (reason ?? 'Firstmate is not running here.')
 	);
 	/** Phones have no room for the hints. */
 	const shortPlaceholder = $derived(
-		via === 'session'
-			? 'Message Firstmate'
-			: via === 'inbox'
-				? 'Message Firstmate’s inbox'
-				: (reason ?? 'Firstmate is not running here.')
+		hint && via
+			? 'Reply to Firstmate'
+			: via === 'session'
+				? 'Message Firstmate'
+				: via === 'inbox'
+					? 'Message Firstmate’s inbox'
+					: (reason ?? 'Firstmate is not running here.')
 	);
 	/** Phones show the mic until there is something to send, then Send in its place. */
 	const sendable = $derived(!empty || attachments.ready);
@@ -477,9 +642,13 @@
 		<div
 			class="absolute right-0 bottom-full left-0 z-20 mb-2 no-scrollbar max-h-80 overflow-y-auto rounded-xl border bg-popover p-1.5 shadow-lg"
 			role="listbox"
-			aria-label={menu.kind === '/' ? 'Commands' : 'Threads, tasks and pull requests'}
+			aria-label={menu.kind === '/'
+				? 'Commands'
+				: menu.kind === '@'
+					? 'The fleet and its people'
+					: 'Threads, tasks and pull requests'}
 		>
-			{#each items as item, i (item.kind === 'command' ? item.c.name : item.kind === 'thread' ? `thread:${item.t.topic}` : `${item.r.kind}:${item.r.id}`)}
+			{#each items as item, i (item.kind === 'command' ? item.c.name : item.kind === 'thread' ? `thread:${item.t.topic}` : item.kind === 'mention' ? `@${item.name}` : `${item.r.kind}:${item.r.id}`)}
 				{@const prev = items[i - 1]}
 				{#if item.kind === 'command' && (!prev || (prev.kind === 'command' && commandGroup(prev.c) !== commandGroup(item.c)))}
 					<div class="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
@@ -499,7 +668,17 @@
 					}}
 					onmouseenter={() => (active = i)}
 				>
-					{#if item.kind === 'thread'}
+					{#if item.kind === 'mention'}
+						{#if 'fleet' in item.to}<Megaphone
+								class="size-4 shrink-0 text-brass"
+								aria-hidden="true"
+							/>{:else}<AtSign
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>{/if}
+						<span class="shrink-0 font-medium">@{item.name}</span>
+						<span class="min-w-0 truncate text-muted-foreground">{item.sub}</span>
+					{:else if item.kind === 'thread'}
 						<span
 							class="thread-dot mr-0.5 ml-1"
 							data-hue={item.t.hue ?? undefined}
@@ -529,7 +708,45 @@
 		</div>
 	{/if}
 
-	{#if sendIn || (thread && chosen === null)}
+	{#if mentioned.length}
+		<div class="fleet-bar" data-fleet-mention>
+			<Megaphone class="size-4 shrink-0 text-brass" aria-hidden="true" />
+			<span class="min-w-0 truncate"
+				>{mentionTo ? `To ${toWords(mentionTo)}` : 'A team goes on its own'}</span
+			>
+			<label class="flex shrink-0 items-center gap-1.5">
+				<span class="max-sm:sr-only">as</span>
+				<select
+					class="fleet-kind"
+					value={fleetAs}
+					onchange={(e) => (fleetAs = e.currentTarget.value as NotifyKind)}
+					aria-label="What kind of message"
+					data-fleet-kind
+					>{#each SENDABLE_KINDS as k (k)}<option value={k} selected={k === fleetAs}
+							>{KIND_WORDS[k].name}</option
+						>{/each}</select
+				>
+			</label>
+			{#if fleets.length > 1}
+				<label class="flex min-w-0 items-center gap-1.5">
+					<span class="max-sm:sr-only">in</span>
+					<select
+						class="fleet-kind min-w-0"
+						value={fleetTo}
+						onchange={(e) => (fleetTo = e.currentTarget.value)}
+						aria-label="Which fleet"
+						data-fleet-which
+						>{#each fleets as f (f.slug)}<option value={f.slug} selected={f.slug === fleetTo}
+								>{f.name}</option
+							>{/each}</select
+					>
+				</label>
+			{/if}
+			<span class="ml-auto shrink-0 text-muted-foreground max-sm:hidden">Not sent to Firstmate</span
+			>
+		</div>
+	{/if}
+	{#if !mentioned.length && (sendIn || (thread && chosen === null))}
 		<div
 			class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground max-md:hidden"
 			data-send-in
@@ -664,7 +881,9 @@
 					<KeyRound class="size-4" />
 				</button>
 			{/if}
-			{#if sendIn}
+			{#if mentioned.length}
+				<!-- To the fleet: no thread of Firstmate's. -->
+			{:else if sendIn}
 				<!-- A phone: the thread rides in the box, before the words. -->
 				<span class="send-chip md:hidden" data-send-in-inline
 					><span class="thread-tag pointer-events-none" data-hue={sendInHue ?? undefined}
@@ -781,6 +1000,43 @@
 	}
 	.editor :global(.dictation-forming) {
 		color: var(--muted-foreground);
+	}
+	.editor :global(.mention-chip) {
+		display: inline-block;
+		margin: 0 1px;
+		padding: 0 0.45em;
+		border-radius: 0.375rem;
+		background: color-mix(in oklab, var(--brass) 16%, transparent);
+		color: var(--brass);
+		font-size: 0.875em;
+		font-weight: 500;
+		line-height: 1.6;
+		white-space: nowrap;
+		user-select: all;
+	}
+	.fleet-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		margin-bottom: 0.375rem;
+		font-size: 0.75rem;
+	}
+	.fleet-kind {
+		max-width: 11rem;
+		min-height: 1.75rem;
+		border-radius: 0.375rem;
+		border: 1px solid var(--border);
+		background: var(--background);
+		padding: 0 0.375rem;
+		font-size: 0.75rem;
+		color: var(--foreground);
+	}
+	@media (width < 48rem) {
+		.fleet-kind {
+			min-height: 2.75rem;
+			font-size: 1rem;
+		}
 	}
 	.editor :global(.ref-chip) {
 		display: inline-block;

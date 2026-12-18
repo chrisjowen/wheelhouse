@@ -73,7 +73,8 @@ const TIMEOUT_MS = 10_000;
  * first mate sent to review a PR, and its verdict; what this ship's work did, sent to
  * the fleet's comms (docs/events.md, "Ships sending events"); and the captain's fleet
  * notifications: read from a seq, sent, Sent lately, one's state changed, and Clear
- * (docs/notifications.md).
+ * (docs/notifications.md); and the captain's requests for feedback on a live preview:
+ * asked, read, extended or a reviewer removed, closed, and a reviewer's verdict.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -114,6 +115,16 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern:
 			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/notifications(?:\/clear|\/[A-Za-z0-9_:-]{4,80}\/state)?$/
+	},
+	{
+		method: 'GET',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/preview-reviews(?:\/prv_[A-Za-z0-9]{4,40})?$/
+	},
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/preview-reviews(?:\/prv_[A-Za-z0-9]{4,40}(?:\/close|\/verdict)?)?$/
 	}
 ];
 
@@ -485,6 +496,8 @@ export function parserFor(method: string, path: string): ((v: unknown) => unknow
 	if (!fleetsRequest(method, path)) return null;
 	// Fleet notifications (docs/notifications.md): server/cloud/notifications.ts reads each answer itself.
 	if (/\/notifications(?:\/|\?|$)/.test(path)) return (v) => (isObj(v) ? v : null);
+	// Requests for feedback on a live preview: server/cloud/preview-reviews.ts reads each answer itself.
+	if (/\/preview-reviews(?:\/|$)/.test(path)) return (v) => (isObj(v) ? v : null);
 	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
 	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
 	if (path.endsWith('/comms/ships')) return parseShipsSent;
@@ -657,8 +670,12 @@ export class CloudFleets {
 			this.deps
 		);
 		// A change to fleets or machines moves which fleets this Mac is in: ask for the fleet
-		// document again now. A cloud machine, an event route or comms change nothing there.
-		if (got.ok && method === 'POST' && !/\/(?:cloud|events)\/|\/comms(?:\/|$)/.test(path))
+		// document again now. A cloud machine, an event route, comms or a preview review change nothing there.
+		if (
+			got.ok &&
+			method === 'POST' &&
+			!/\/(?:cloud|events)\/|\/(?:comms|preview-reviews)(?:\/|$)/.test(path)
+		)
 			await this.fleet.refresh({ force: true }).catch(() => null);
 		return got;
 	}

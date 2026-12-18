@@ -5,8 +5,9 @@
 	 * Timeline and the task's views (Live preview, Changes, Crew, Docs,
 	 * Screenshots and each plugin's), each counted and dotted while it holds
 	 * something the captain has not opened. Picking a tab shows it in the panel
-	 * (`onTab`); Widen and Fold sit at the row's end. Folded, the panel is a
-	 * narrow spine of the same tabs as icons, and picking one unfolds onto it.
+	 * (`onTab`); Widen and the × sit at the row's end. The × (or Esc inside the panel)
+	 * closes it back to the chat, leaving a narrow spine of the same tabs as icons at the
+	 * edge; picking one opens the panel onto it.
 	 */
 	import {
 		FileText,
@@ -17,12 +18,12 @@
 		Maximize2,
 		Minimize2,
 		MonitorPlay,
-		PanelRightClose,
 		PanelRightOpen,
 		Puzzle,
 		Users
 	} from '@lucide/svelte';
 	import type { TaskTab } from '$lib/taskpage';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
 
 	let {
 		tabs,
@@ -99,7 +100,8 @@
 		<button
 			type="button"
 			class="grid size-9 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-			title="Unfold the panel"
+			title="Open the panel"
+			aria-label="Open the task's panel"
 			aria-expanded="false"
 			onclick={() => onFold(false)}
 			data-panel-fold><PanelRightOpen class="size-4" aria-hidden="true" /></button
@@ -182,15 +184,12 @@
 						aria-hidden="true"
 					/>{/if}</button
 			>
-			<button
-				type="button"
-				class="grid size-7 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-				title="Fold the panel"
-				aria-label="Fold the panel"
-				aria-expanded="true"
-				onclick={() => onFold(true)}
-				data-panel-fold><PanelRightClose class="size-3.5" aria-hidden="true" /></button
-			>
+			<CloseButton
+				label="Close the task's panel"
+				title="Close the panel, back to the chat (Esc): its tabs stay at the edge"
+				onclose={() => onFold(true)}
+				data-panel-fold
+			/>
 		</div>
 	</nav>
 {/if}

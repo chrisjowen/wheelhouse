@@ -2,10 +2,12 @@
 	import { page } from '$app/state';
 	import { ChevronRight, Eye, EyeOff, KeyRound, Lock } from '@lucide/svelte';
 	import { SESSION_HEADER } from '$lib/client/messages';
+	import { postWithPasskey } from '$lib/client/passkey.svelte';
 	import type { SlotEntry } from '$lib/plugins/types';
 	import type { Project } from '$lib/types';
 	import {
 		andList,
+		changeWords,
 		SECRET_NAME,
 		storeWhere,
 		type VaultChange,
@@ -122,14 +124,18 @@
 		error = null;
 		notice = null;
 		try {
-			const r = await fetch('/api/vault', {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					[SESSION_HEADER]: page.data.sessionToken as string
+			const r = await postWithPasskey(
+				'/api/vault',
+				{
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						[SESSION_HEADER]: page.data.sessionToken as string
+					},
+					body: JSON.stringify(change)
 				},
-				body: JSON.stringify(change)
-			});
+				changeWords(change)
+			);
 			const body = (await r.json().catch(() => null)) as {
 				message?: string;
 				secrets?: VaultSecret[];

@@ -271,3 +271,36 @@ export function digest(text: string): string {
 	}
 	return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
 }
+
+/**
+ * Where a reply to an alert goes, or why it has none: an alert about a task is answered
+ * in that task's conversation, one from the fleet on its card in the Fleet thread (whose
+ * id the alert's carries), and Firstmate's own question in the chat. A watched issue is
+ * answered on GitHub, and what Wheelhouse raised itself has no one to answer.
+ */
+export type AlertReply =
+	| { to: 'task'; taskId: string; draft: string }
+	| { to: 'firstmate'; draft: string }
+	| { to: 'fleet'; fleet: string; id: string }
+	| { to: 'none'; why: string };
+
+export function alertReply(alert: Pick<ShipAlert, 'id' | 'kind' | 'taskId' | 'text'>): AlertReply {
+	const draft = `About “${cut(alert.text).slice(0, 100)}”: `;
+	if (alert.kind === 'fleet') {
+		const m = /^fleet:([^:]+):(.+)$/.exec(alert.id);
+		return m
+			? { to: 'fleet', fleet: m[1], id: m[2] }
+			: { to: 'none', why: 'The fleet notification it came from is gone.' };
+	}
+	if (alert.taskId) return { to: 'task', taskId: alert.taskId, draft };
+	if (alert.kind === 'issue') return { to: 'none', why: 'From GitHub: reply on the issue.' };
+	if (alert.kind === 'health' || alert.kind === 'events-paused')
+		return { to: 'none', why: 'Wheelhouse raised this itself: no one to reply to.' };
+	return { to: 'firstmate', draft };
+}
+
+/** The home page address a reply starts from: the task's conversation, or the whole chat. */
+export function replyHref(r: Extract<AlertReply, { to: 'task' | 'firstmate' }>): string {
+	const draft = `draft=${encodeURIComponent(r.draft)}`;
+	return r.to === 'task' ? `/?task=${encodeURIComponent(r.taskId)}&${draft}` : `/?${draft}`;
+}

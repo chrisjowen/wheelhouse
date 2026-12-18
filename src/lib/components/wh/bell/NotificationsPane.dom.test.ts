@@ -156,6 +156,39 @@ describe('notifications pane', () => {
 		expect(titles()).toEqual(['upload']);
 	});
 
+	it('undoes a clear from the toast', async () => {
+		const { undo } = await import('$lib/client/dismiss.svelte');
+		const a = alertOf(question('backup'));
+		ring(a);
+		openPane();
+		button('Clear backup')!.click();
+		flushSync();
+		expect(titles()).toEqual([]);
+		expect(undo.current?.text).toBe('Cleared: backup');
+		undo.take();
+		flushSync();
+		expect(titles()).toEqual(['backup']);
+		expect(JSON.parse(localStorage.getItem('wheelhouse-bell-dismissed')!)).toEqual([]);
+	});
+
+	it('replies in the task’s conversation, the message started', () => {
+		ring(alertOf(question('restore')));
+		openPane();
+		document.querySelector<HTMLElement>('[data-alert-reply="task"]')!.click();
+		flushSync();
+		expect(goto).toHaveBeenCalledWith(expect.stringMatching(/^\/\?task=restore&draft=About/));
+		expect(bell.open).toBe(false);
+	});
+
+	it('says so on an alert no one sent', () => {
+		ring({ ...alertOf(question('watched')), kind: 'issue', taskId: null, id: 'issue:1' });
+		openPane();
+		expect(document.querySelector('[data-alert-reply]')).toBeNull();
+		expect(document.querySelector('[data-alert-no-reply]')?.textContent).toContain(
+			'reply on the issue'
+		);
+	});
+
 	it('clears the history but keeps what still needs you', () => {
 		ring(alertOf(taskSummary('m', 'landed')));
 		ring(alertOf(prGreen('p')));

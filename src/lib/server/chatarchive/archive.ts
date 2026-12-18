@@ -162,11 +162,29 @@ export function searchable(
 /** Thread markers and other HTML comments, which a search neither reads nor shows. */
 const COMMENT = /<!--[\s\S]*?-->/g;
 
-/** The words of a record a search reads, without thread markers; null when it has none. */
+/** A New task conversation's marker in a reply (lib/chat/specs.ts). */
+const SPEC_MARKER = /<!--\s*project:\s*(spec-[a-z0-9]+)/gi;
+/** Before a reply's words as kept for searching: the New task conversations it is filed under. */
+const MARK = '\u0000';
+
+/**
+ * The words of a record a search reads, without thread markers; null when it
+ * has none. A reply filed under New task conversations starts with their ids
+ * between MARK characters, so a removed one can be left out (`unmark`).
+ */
 function searchText(r: TranscriptRecord): { who: 'captain' | 'firstmate'; text: string } | null {
 	const found = searchable(r);
 	const text = found?.text.replace(COMMENT, '').trim() || null;
-	return found && text ? { who: found.who, text } : null;
+	if (!found || !text) return null;
+	const specs = [...found.text.matchAll(SPEC_MARKER)].map((m) => m[1].toLowerCase());
+	return { who: found.who, text: specs.length ? `${MARK}${specs.join(' ')}${MARK}${text}` : text };
+}
+
+/** Searched words back as the New task conversations they are filed under and the words themselves. */
+function unmark(kept: string): { specs: string[]; text: string } {
+	if (!kept.startsWith(MARK)) return { specs: [], text: kept };
+	const end = kept.indexOf(MARK, 1);
+	return { specs: kept.slice(1, end).split(' '), text: kept.slice(end + 1) };
 }
 
 function entryOf(r: TranscriptRecord, pos: number, len: number): Entry {
@@ -602,11 +620,14 @@ export class ChatArchive {
 	 * `query` (ignoring case), newest first. Their words are read from the
 	 * session files, newest session first, as far back as the search goes, and
 	 * kept while searching goes on (SEARCH_KEEP_MS after the last search).
+	 * Messages filed only under one of the `hidden` threads (removed New task
+	 * conversations) are left out.
 	 */
-	async search(query: string, limit = 50): Promise<SearchHit[]> {
+	async search(query: string, limit = 50, hidden: readonly string[] = []): Promise<SearchHit[]> {
 		await this.loaded();
 		const terms = searchTerms(query);
 		if (!terms.length) return [];
+		const gone = hiddenThreads(hidden);
 		this.keepWords();
 		const hits: SearchHit[] = [];
 		for (let si = this.order.length - 1; si >= 0 && hits.length < limit; si--) {
@@ -614,10 +635,11 @@ export class ChatArchive {
 			const texts = await this.wordsOf(s);
 			for (let i = s.entries.length - 1; i >= 0 && hits.length < limit; i--) {
 				const e = s.entries[i];
-				const text = texts[i];
-				if (!text || !e.who) continue;
+				if (!texts[i] || !e.who) continue;
+				const { specs, text } = unmark(texts[i]!);
 				const lower = text.toLowerCase();
 				if (!terms.every((t) => lower.includes(t))) continue;
+				if (specs.some((x) => hidden.includes(x)) || gone?.test(text)) continue;
 				hits.push({
 					uuid: e.uuid,
 					bubble: e.who === 'firstmate' ? `${e.uuid}-t` : e.uuid,
@@ -749,6 +771,14 @@ export function searchTerms(query: string): string[] {
 }
 
 /** About 160 characters of `text` around a match at `at`, on one line. */
+/** A test for a captain's message sent in one of these threads (its thread tag, after any quote or command). */
+function hiddenThreads(topics: readonly string[]): RegExp | null {
+	const ids = topics.filter((t) => /^[\w.-]+$/.test(t));
+	if (!ids.length) return null;
+	const any = ids.map((t) => t.replace(/\./g, '\\.')).join('|');
+	return new RegExp(`^\\s*(?:/\\S+\\s+)?\\[project (?:${any})(?:/[^\\]\\s]*)?\\]`, 'im');
+}
+
 function snippet(text: string, at: number, len: number): string {
 	const flat = (s: string) => s.replace(/\s+/g, ' ');
 	const from = Math.max(0, at - 60);

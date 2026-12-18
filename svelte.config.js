@@ -5,7 +5,9 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 const config = {
 	preprocess: vitePreprocess(),
 	kit: {
-		adapter: adapter({ out: 'build' })
+		adapter: adapter({ out: 'build' }),
+		// An open page asks now and then whether Wheelhouse was updated (src/lib/client/appupdate.ts).
+		version: { pollInterval: 5 * 60_000 }
 	}
 };
 

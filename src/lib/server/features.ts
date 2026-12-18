@@ -6,15 +6,25 @@ import { defaultConfigDir } from './plugins/config';
 import { fleetPageFor } from '../fleet';
 
 export const FEATURE_FLAGS = ['soundings'] as const;
-export const FEATURE_SETTINGS = [...FEATURE_FLAGS, 'automaticProviderSwitching'] as const;
+export const FEATURE_SETTINGS = [
+	...FEATURE_FLAGS,
+	'automaticProviderSwitching',
+	'newTask',
+	'simplePhoneView'
+] as const;
 export type FeatureFlag = (typeof FEATURE_SETTINGS)[number];
 export type FeatureSettings = Record<FeatureFlag, boolean>;
 
-/** A machine's defaults: Soundings and automatic provider switching start on. */
+/**
+ * A machine's defaults: Soundings and automatic provider switching start on; New task
+ * conversations and the simple phone view start off until switched on in Settings.
+ */
 export const defaultFeatures = (): FeatureSettings => ({
 	// Soundings is Health's health check: on unless switched off on the Health page.
 	soundings: true,
-	automaticProviderSwitching: true
+	automaticProviderSwitching: true,
+	newTask: false,
+	simplePhoneView: false
 });
 
 /** Feature-owned pages and APIs return 404 while their feature is disabled. */
@@ -26,6 +36,8 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 		pathname !== '/api/soundings/monitor'
 	)
 		return 'soundings';
+	// New task conversations' store (lib/server/firstmate/specs.ts).
+	if (pathname === '/api/specs' || pathname.startsWith('/api/specs/')) return 'newTask';
 	return null;
 }
 
@@ -98,10 +110,7 @@ export async function featureSettings(
 	} catch {
 		// Invalid environment configuration fails closed rather than enabling anything unexpectedly.
 	}
-	return {
-		soundings: saved.soundings || forced.includes('soundings'),
-		automaticProviderSwitching: saved.automaticProviderSwitching
-	};
+	return { ...saved, soundings: saved.soundings || forced.includes('soundings') };
 }
 
 /**
@@ -142,13 +151,11 @@ async function readSavedFile(configDir: string): Promise<FeatureSettings> {
 		const record = raw as Record<string, unknown>;
 		// A `fleet` (or older `remotes`, `events`) value saved before Fleet was always on is ignored,
 		// and so are the retired `allHands` and `fleetPanels`.
-		return {
-			soundings: typeof record.soundings === 'boolean' ? record.soundings : defaults.soundings,
-			automaticProviderSwitching:
-				typeof record.automaticProviderSwitching === 'boolean'
-					? record.automaticProviderSwitching
-					: defaults.automaticProviderSwitching
-		};
+		const pick = (name: FeatureFlag) =>
+			typeof record[name] === 'boolean' ? (record[name] as boolean) : defaults[name];
+		return Object.fromEntries(
+			FEATURE_SETTINGS.map((name) => [name, pick(name)])
+		) as FeatureSettings;
 	} catch {
 		return defaults;
 	}

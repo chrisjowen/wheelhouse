@@ -84,6 +84,17 @@ export interface NotifyAbout {
 	topic?: string;
 	/** Added by this Wheelhouse: the task or PR is one of the captain's own. */
 	yours?: boolean;
+	/** A request for feedback on a live preview (lib/fleetreview.ts), and the review on Fleetyard. */
+	previewReview?: { id: string; url: string | null };
+}
+
+/** A fleet member's verdict on the captain's live preview, on its `verdict` notification. */
+export interface NotifyReview {
+	verdict: 'approve' | 'changes';
+	reviewer: { id: string; name: string };
+	summary: string;
+	/** The session the verdict came from, kept on the captain's computer. */
+	session: { id: string };
 }
 
 /** Who a notification was sent to, as sent. */
@@ -121,6 +132,8 @@ export interface FleetNotification {
 	test?: boolean;
 	/** Its reply goes back to this notification. */
 	re?: string | null;
+	/** A fleet member's verdict on the captain's live preview (lib/fleetreview.ts). */
+	review?: NotifyReview;
 }
 
 /** §6.14's `GET …/notifications?after=`. */
@@ -253,7 +266,30 @@ function about(v: unknown): NotifyAbout {
 	const topic = line(v.topic, 64);
 	if (topic) out.topic = topic;
 	if (v.yours === true) out.yours = true;
+	// Fleetyard's `preview_review`, or `previewReview` as this Wheelhouse keeps it.
+	const pv = isObj(v.preview_review)
+		? v.preview_review
+		: isObj(v.previewReview)
+			? v.previewReview
+			: null;
+	const pvId = pv ? line(pv.id, 64) : null;
+	if (pv && pvId && /^prv_[A-Za-z0-9]{4,40}$/.test(pvId))
+		out.previewReview = { id: pvId, url: safeHref(pv.url) };
 	return out;
+}
+
+function notifyReview(v: unknown): NotifyReview | null {
+	if (!isObj(v) || (v.verdict !== 'approve' && v.verdict !== 'changes')) return null;
+	const reviewer = isObj(v.reviewer) ? v.reviewer : {};
+	const id = line(reviewer.id, 128);
+	const session = isObj(v.session) ? line(v.session.id, 160) : null;
+	if (!id || !session) return null;
+	return {
+		verdict: v.verdict,
+		reviewer: { id, name: line(reviewer.name, 80) ?? 'Someone' },
+		summary: text(v.summary, 1000),
+		session: { id: session }
+	};
 }
 
 function to(v: unknown): NotifyTo {
@@ -327,7 +363,8 @@ export function parseNotification(v: unknown, fleet: string): FleetNotification 
 		stateAt: ms(v.stateAt) ?? at,
 		task,
 		...(v.test === true ? { test: true } : {}),
-		...(typeof v.re === 'string' ? { re: line(v.re, 80) } : {})
+		...(typeof v.re === 'string' ? { re: line(v.re, 80) } : {}),
+		...(notifyReview(v.review) ? { review: notifyReview(v.review)! } : {})
 	};
 }
 
@@ -369,6 +406,19 @@ export const KIND_WORDS: Record<NotifyKind, KindWords> = {
 	note: { chip: 'sent a note', name: 'Note', tone: 'teal' },
 	health: { chip: 'wants a look', name: 'Health', tone: 'warning' }
 };
+
+/**
+ * A notification's words: its kind's, but for a request for feedback on a live preview
+ * (lib/fleetreview.ts), whose `review` asks you to look at someone's preview and whose
+ * `verdict` is a fleet member's on yours, not a first mate's on a PR.
+ */
+export function wordsOf(n: Pick<FleetNotification, 'kind' | 'about'>): KindWords {
+	if (n.about.previewReview && n.kind === 'review')
+		return { ...KIND_WORDS.review, chip: 'asks for your review of a live preview' };
+	if (n.about.previewReview && n.kind === 'verdict')
+		return { ...KIND_WORDS.verdict, chip: 'verdict on your live preview' };
+	return KIND_WORDS[n.kind];
+}
 
 /** The kinds a member can send (not `health`, which never leaves the computer, nor `verdict`, which is built in). */
 export const SENDABLE_KINDS: NotifyKind[] = [
@@ -451,6 +501,27 @@ export function senderOf(n: Pick<FleetNotification, 'source'>): Sender {
 	};
 }
 
+/**
+ * Who a reply to a notification goes to: the person who sent it (from their ship or by
+ * hand), by their login. An event source, this computer and someone Fleetyard has no login
+ * for have no one to reply to, and the card says why.
+ */
+export function replyTarget(
+	n: Pick<FleetNotification, 'source'>
+): { ok: true; login: string; name: string } | { ok: false; why: string } {
+	const who = senderOf(n);
+	if (who.type === 'source')
+		return {
+			ok: false,
+			why: `Sent by ${who.name}${who.sub ? ` (${who.sub})` : ''}, not a person: no one to reply to.`
+		};
+	if (who.type === 'local') return { ok: false, why: 'Sent by this computer: no one to reply to.' };
+	const login = n.source.member?.login;
+	return login
+		? { ok: true, login, name: who.name }
+		: { ok: false, why: `${who.name} has no Fleetyard login to reply to.` };
+}
+
 /** The Fleet thread's topic, and each sender's own (`fleet~m:maya`): the chat's thread keys. */
 export const FLEET = 'fleet';
 export const senderTopic = (key: string) => `${FLEET}~${key}`;
@@ -475,7 +546,7 @@ export interface SenderRow {
 	sender: Sender;
 	open: number;
 	/** The newest open one's kind and title, for the row's second line. */
-	lead: Pick<FleetNotification, 'kind' | 'title' | 'at'> | null;
+	lead: Pick<FleetNotification, 'kind' | 'title' | 'at' | 'about'> | null;
 	last: number;
 }
 
@@ -490,7 +561,8 @@ export function senderRows(list: readonly FleetNotification[], now: number): Sen
 		const sender = senderOf(n);
 		const r = rows.get(sender.key) ?? { sender, open: 0, lead: null, last: 0 };
 		r.open++;
-		if (!r.lead || n.at >= r.lead.at) r.lead = { kind: n.kind, title: n.title, at: n.at };
+		if (!r.lead || n.at >= r.lead.at)
+			r.lead = { kind: n.kind, title: n.title, at: n.at, about: n.about };
 		r.last = Math.max(r.last, n.at);
 		rows.set(sender.key, r);
 	}
@@ -564,7 +636,7 @@ export function fleetAlert(n: FleetNotification) {
 		kind: 'fleet' as const,
 		taskId: null,
 		projectId: n.about.task?.project ?? null,
-		title: `${who.name} ${KIND_WORDS[n.kind].chip}`.slice(0, 120),
+		title: `${who.name} ${wordsOf(n).chip}`.slice(0, 120),
 		text: n.title,
 		captain: n.kind !== 'alert',
 		actions: [
@@ -610,7 +682,7 @@ export function handNote(n: FleetNotification): string {
 		who.type === 'source'
 			? `${who.name} (${who.sub ?? 'an event source'})`
 			: `${n.source.member?.name ?? who.name}${n.source.ship ? ` (their ship ${n.source.ship.name})` : ''}`;
-	const lines = [`A fleet notification from ${from}, ${KIND_WORDS[n.kind].chip}: ${n.title}`];
+	const lines = [`A fleet notification from ${from}, ${wordsOf(n).chip}: ${n.title}`];
 	if (n.body) lines.push(n.body);
 	if (n.about.pr)
 		lines.push(`PR: ${n.about.pr.url}${n.about.pr.title ? ` (${n.about.pr.title})` : ''}`);
@@ -729,6 +801,96 @@ export function titleBody(message: string): { title: string; body: string } {
 	if (first.length <= 120)
 		return { title: first, body: m.slice(first.length).trim().slice(0, 1000) };
 	return { title: `${first.slice(0, 117).trimEnd()}…`, body: m.slice(0, 1000) };
+}
+
+/* -------------------------------------------------- @mentions in the chat */
+
+/**
+ * Who one or more `@` mentions in the chat's box send to, together: the fleet if any names it,
+ * else the people named; a team only on its own (one notification has one kind of recipient).
+ */
+export function mentionsTo(list: readonly NotifyTo[]): NotifyTo | null {
+	if (!list.length) return null;
+	if (list.some((t) => 'fleet' in t && t.fleet === true)) return { fleet: true };
+	const teams = list.filter((t) => 'team' in t && typeof t.team === 'string');
+	if (teams.length) return teams.length === list.length && teams.length === 1 ? teams[0] : null;
+	const people = list.flatMap((t) => ('people' in t ? (t.people as string[]) : []));
+	return people.length ? { people: [...new Set(people)] } : null;
+}
+
+/** A mention's words in the box: `@fleet`, `@maya`, `@team:platform`. */
+export function mentionLabel(to: NotifyTo): string {
+	if ('fleet' in to && to.fleet === true) return '@fleet';
+	if ('team' in to && typeof to.team === 'string') return `@team:${to.team}`;
+	if ('people' in to && Array.isArray(to.people)) return `@${(to.people as string[]).join(', @')}`;
+	return '@fleet';
+}
+
+const ABOUT_TITLES: Partial<Record<NotifyKind, (t: string) => string>> = {
+	review: (t) => `Review: ${t}`,
+	question: (t) => `A question about ${t}`,
+	waiting: (t) => `Blocked: ${t}`,
+	alert: (t) => `Something failed: ${t}`,
+	fyi: (t) => `For your information: ${t}`
+};
+
+/**
+ * What a message to the fleet says: about a task, a kind other than a note is titled by the
+ * task ("Review: <task>") with the words as its body; otherwise the words are title and body.
+ * Null when there is nothing to say.
+ */
+export function fleetMessage(
+	kind: NotifyKind,
+	words: string,
+	taskTitle: string | null
+): { title: string; body: string } | null {
+	const w = words.trim();
+	const head = taskTitle ? ABOUT_TITLES[kind]?.(taskTitle) : undefined;
+	if (head) return { title: head.slice(0, 120), body: w.slice(0, 1000) };
+	return w ? titleBody(w) : null;
+}
+
+/** A task (and its PR, when on GitHub) as a notification is about it. */
+export function aboutTask(task: {
+	id: string;
+	shortTitle: string;
+	projectId: string;
+	pr?: { url: string } | null;
+}): NotifyAbout {
+	const pr = task.pr?.url && /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(task.pr.url);
+	return {
+		task: {
+			id: task.id,
+			title: task.shortTitle,
+			...(task.projectId !== 'unassigned' ? { project: task.projectId } : {})
+		},
+		...(pr && task.pr
+			? { pr: { url: task.pr.url, repo: pr[1], number: Number(pr[2]), title: task.shortTitle } }
+			: {})
+	};
+}
+
+/**
+ * The team fleet a message sent by hand goes to: the one picked (beside the mention), the
+ * captain's only one, or the current fleet while it is one of them. With several and none of
+ * those, nothing guesses between them: the answer says to pick one.
+ */
+export function handFleet(
+	fleets: readonly { slug: string; name: string }[],
+	picked: string | null,
+	current: string | null
+): { ok: true; slug: string } | { ok: false; why: string } {
+	if (picked)
+		return fleets.some((f) => f.slug === picked)
+			? { ok: true, slug: picked }
+			: { ok: false, why: 'Name one of your fleets.' };
+	if (!fleets.length) return { ok: false, why: 'This computer is in no team fleet yet.' };
+	if (fleets.length === 1) return { ok: true, slug: fleets[0].slug };
+	if (current && fleets.some((f) => f.slug === current)) return { ok: true, slug: current };
+	return {
+		ok: false,
+		why: `You are in ${fleets.length} fleets (${fleets.map((f) => f.name).join(', ')}): pick the one to tell beside the mention.`
+	};
 }
 
 /* ---------------------------------------------------------------- rules */

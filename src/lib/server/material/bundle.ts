@@ -212,6 +212,7 @@ export function sessionContext(inputs: ContextInputs): string {
 		'- Answer a note Wheelhouse relayed with `fm-inbox.sh reply <note-id> -`.',
 		"- File replies to a `Soundings (Wheelhouse's health check)` note under `<!-- project: health -->`.",
 		'- A `A fleet notification from` note: start the task it asks for; reply naming its task id. Propose a fleet alert only as a `fleet-alert` block.',
+		'- A `spec-` thread is a New task conversation: spec it with the captain, keep a `spec-draft` block current, start no task until its Create task message, then link it with `<!-- spec-task: <spec-id> -> <task-id> -->` (manage-wheelhouse chat reference).',
 		`- Review surface: ${reviewSurfaceLine(inputs.reviewSurface)}`,
 		...knowledgeContextLine(inputs.knowledge),
 		'Load the manage-wheelhouse, wheelhouse-preview or wheelhouse-passage skill when its trigger applies.'

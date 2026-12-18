@@ -18,8 +18,11 @@
  * message names (its id, pull request or preview address), and the task when
  * it names one, else, for Firstmate's answer to the captain, the thread of the
  * message it answers; else the message is Unsorted. A captain's re-tag, kept
- * in this browser, overrides everything. Pure, so it is unit-tested.
+ * in this browser, overrides everything. The Fleet thread is reserved for the
+ * fleet's own events: chat filed there by a marker, prefix or re-tag goes to
+ * All conversation instead. Pure, so it is unit-tested.
  */
+import { isFleetTopic } from '../notifications';
 import type { Project, TaskSummary } from '../types';
 import { parseAttachments } from './attachments';
 import type { Item } from './fold';
@@ -47,6 +50,9 @@ const tagOf = (topic: string, source: TagSource | null, task?: string | null): T
 	task ? { topic, task, source } : { topic, source };
 
 export const UNSORTED_TAG: Tag = { topic: UNSORTED, source: null };
+
+/** Whether chat can't be filed in a thread: the Fleet thread holds only the fleet's events. */
+export const reserved = (topic: string) => isFleetTopic(topic);
 
 /** A reply's words between its markers: `slug` as written, or null before the first marker. */
 export interface Section {
@@ -96,6 +102,8 @@ export function parseMarkers(text: string): Section[] {
 }
 
 const PREFIX = /^\[project ([^\]\s]+)\][ \u00a0]?/;
+/** A command sent in a thread names it after the command's name: `/brainstorming [project <slug>] …`. */
+const COMMAND_PREFIX = /^(\/\S+)[ \u00a0]+\[project ([^\]\s]+)\][ \u00a0]?/;
 
 /** A captain's message with its thread (and task, when there is one) named first, as Firstmate receives it. */
 export function withThread(text: string, topic: string | null, task?: string | null): string {
@@ -114,7 +122,18 @@ export function splitThread(written: string): { slug: string; task: string | nul
 /** A captain's message back as the thread it was sent in (null for none) and its words. */
 export function parseThread(text: string): { topic: string | null; text: string } {
 	const m = text.match(PREFIX);
-	return m ? { topic: m[1], text: text.slice(m[0].length) } : { topic: null, text };
+	if (m) return { topic: m[1], text: text.slice(m[0].length) };
+	const c = text.match(COMMAND_PREFIX);
+	return c
+		? { topic: c[2], text: `${c[1]} ${text.slice(c[0].length)}`.trimEnd() }
+		: { topic: null, text };
+}
+
+/** A command sent in a thread, its thread named after the command's name (see parseThread). */
+export function commandInThread(command: string, topic: string | null): string {
+	if (!topic || topic === UNSORTED) return command;
+	const m = command.match(/^(\/\S+)(?:\s+([\s\S]*))?$/);
+	return m ? `${m[1]} [project ${topic}]${m[2] ? ` ${m[2]}` : ''}` : command;
 }
 
 /** "Time capsule" → "time-capsule". */
@@ -209,11 +228,14 @@ export function tagChat(
 	};
 	const named = (written: string, source: TagSource): Tag => {
 		const { slug, task } = splitThread(written);
-		return tagOf(resolveTopic(slug, projects), source, taskId(task, tasks));
+		const topic = resolveTopic(slug, projects);
+		return reserved(slug.toLowerCase()) || reserved(topic)
+			? UNSORTED_TAG
+			: tagOf(topic, source, taskId(task, tasks));
 	};
 	const own = (key: string, tag: Tag): Tag => {
 		const mine = retags[key];
-		if (!mine) return tag;
+		if (!mine || reserved(mine)) return tag;
 		if (mine === UNSORTED) return UNSORTED_TAG;
 		return mine === tag.topic ? { ...tag, source: 'you' } : { topic: mine, source: 'you' };
 	};
@@ -282,7 +304,7 @@ export function cardTag(
 	retags: Readonly<Record<string, string>> = {},
 	task: string | null = null
 ): Tag {
-	const mine = retags[key];
+	const mine = retags[key] && !reserved(retags[key]) ? retags[key] : undefined;
 	if (mine === UNSORTED) return UNSORTED_TAG;
 	if (mine) return mine === projectId ? tagOf(mine, 'you', task) : { topic: mine, source: 'you' };
 	return projectId && projectId !== 'unassigned' ? tagOf(projectId, source, task) : UNSORTED_TAG;

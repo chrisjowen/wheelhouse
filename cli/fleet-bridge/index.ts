@@ -7,15 +7,15 @@ import { Command } from 'commander';
 import { version } from '../../package.json';
 import type { Status } from './bridge';
 import { answering, runDaemon } from './daemon';
-import { serveMcp } from './mcp';
 import { BridgeClient } from './socket';
 import { BRIDGE_DIR_ENV, BridgeStore, bridgeDir, logPath, pidPath, socketPath } from './store';
 
 /**
- * `wheelhouse fleet-bridge …`: the Fleet bridge, which joins Infinitary to a Wheelhouse fleet
- * (docs/infinitary.md). `start` runs it in the background from the person's own terminal,
- * `run` in the foreground; `mcp` is the connection Infinitary runs; the rest ask the running
- * bridge, the same requests the Infinitary Fleet panel makes.
+ * `wheelhouse fleet-bridge …`: the optional Fleet bridge, which shares what Infinitary's first
+ * mate does with a Wheelhouse fleet without the first mate reporting it (docs/infinitary.md).
+ * `start` runs it in the background from the person's own terminal, `run` in the foreground;
+ * the rest ask the running bridge. `wheelhouse fleet-panel` hands out the Infinitary Fleet
+ * panel, which needs no bridge.
  */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,14 +30,6 @@ export function panelFolder(): string | null {
 	return null;
 }
 
-/** The line Infinitary's MCP form takes in "What it runs": this Node, this Wheelhouse, this directory. */
-export function mcpLine(dir: string, env: NodeJS.ProcessEnv = process.env): string {
-	const q = (s: string) => (/[\s"'\\]/.test(s) ? `"${s.replace(/(["\\])/g, '\\$1')}"` : s);
-	const cli = process.argv[1] ? path.resolve(process.argv[1]) : 'wheelhouse';
-	const own = dir === bridgeDir({ ...env, [BRIDGE_DIR_ENV]: undefined }) ? '' : ` --dir ${q(dir)}`;
-	return `${q(process.execPath)} ${q(cli)} fleet-bridge${own} mcp`;
-}
-
 function describe(s: Status, line: (l: string) => void) {
 	line(`running      yes (Wheelhouse ${s.version})`);
 	line(
@@ -49,9 +41,7 @@ function describe(s: Status, line: (l: string) => void) {
 		);
 	if (s.pairingError) line(`pairing      ${s.pairingError}`);
 	line(`fleet        ${s.fleet ? `${s.fleet.name} (${s.fleet.slug})` : 'none yet'}`);
-	line(
-		`each way     share ${s.settings.share ? 'on' : 'off'} · notifications ${s.settings.inbound ? 'on' : 'off'}${s.settings.autoHand ? ' · hands each to the first mate' : ''}`
-	);
+	line(`share        ${s.settings.share ? 'on' : 'off'}`);
 	line(
 		`infinitary   ${s.infinitary.ok ? `answers (views ${s.infinitary.views})` : (s.infinitary.message ?? 'not checked yet')}`
 	);
@@ -62,7 +52,7 @@ function describe(s: Status, line: (l: string) => void) {
 export function fleetBridgeCommand(): Command {
 	const cmd = new Command('fleet-bridge')
 		.description(
-			'The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship of its own, shares what Infinitary’s first mate does, and brings the fleet’s feed, people, notifications and reviews to the Infinitary Fleet panel (docs/infinitary.md).'
+			'The Fleet bridge, optional: shares what Infinitary’s first mate does with a Wheelhouse fleet as it happens, without the first mate reporting it. Pairs as a ship of its own (docs/infinitary.md).'
 		)
 		.option(
 			'--dir <dir>',
@@ -116,7 +106,6 @@ export function fleetBridgeCommand(): Command {
 				if (await answering(dir)) {
 					console.log(`The Fleet bridge is running (pid ${child.pid}, ${dir}).`);
 					console.log(`Its log: ${logPath(dir)}`);
-					console.log(`Infinitary's MCP connection "Fleet bridge" runs: ${mcpLine(dir)}`);
 					return;
 				}
 			}
@@ -164,7 +153,6 @@ export function fleetBridgeCommand(): Command {
 			}
 			const s = await ask<Status>(dir, 'status');
 			if (s) describe(s, console.log);
-			console.log(`mcp          ${mcpLine(dir)}`);
 		});
 
 	cmd
@@ -208,20 +196,13 @@ export function fleetBridgeCommand(): Command {
 	cmd
 		.command('use')
 		.argument('[fleet]', 'the fleet, by its slug')
-		.description('Pick the fleet, and what goes each way.')
+		.description('Pick the fleet, and whether to share.')
 		.option('--invite <link>', 'join a fleet with an invite link')
 		.option('--share', 'share what Infinitary’s first mate does, as ship events (the default)')
-		.option('--no-share', 'share nothing')
-		.option('--inbound', 'bring fleet notifications to Infinitary (the default)')
-		.option('--no-inbound', 'bring none')
-		.option('--auto-hand', 'hand each new notification that asks something to the first mate')
-		.option('--no-auto-hand', 'hand one only when you click (the default)')
+		.option('--no-share', 'share nothing for now')
 		.action(async (fleet: string | undefined, o: Record<string, unknown>, c: Command) => {
 			const params: Record<string, unknown> = { fleet, invite: o.invite };
-			const given = (name: string) => c.getOptionValueSource(name) === 'cli';
-			if (given('share')) params.share = o.share;
-			if (given('inbound')) params.inbound = o.inbound;
-			if (given('autoHand')) params.autoHand = o.autoHand;
+			if (c.getOptionValueSource('share') === 'cli') params.share = o.share;
 			const s = await ask<Status>(dirOf(c), 'setup', params);
 			if (s) describe(s, console.log);
 		});
@@ -240,7 +221,7 @@ export function fleetBridgeCommand(): Command {
 
 	cmd
 		.command('sync')
-		.description('Read the fleet again now.')
+		.description('Share what is new in Infinitary now.')
 		.action(async (_o, c: Command) => {
 			const s = await ask<Status>(dirOf(c), 'sync');
 			if (s) describe(s, console.log);
@@ -257,29 +238,26 @@ export function fleetBridgeCommand(): Command {
 				);
 		});
 
-	cmd
-		.command('mcp')
-		.description(
-			'The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet bridge" connection.'
-		)
-		.action(async (_o, c: Command) => {
-			await serveMcp(socketPath(dirOf(c)), version);
-		});
+	return cmd;
+}
 
-	cmd
-		.command('panel')
+/** `wheelhouse fleet-panel`: the Infinitary Fleet panel's folder, or a copy of it to add in Infinitary. */
+export function fleetPanelCommand(): Command {
+	return new Command('fleet-panel')
 		.description(
-			'Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere.'
+			'Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere (docs/infinitary.md).'
 		)
 		.option('--copy <dir>', 'copy the panel folder here')
 		.action(async (o: { copy?: string }) => {
 			const dir = panelFolder();
-			if (!dir) return fail('the Fleet panel’s folder is not in this Wheelhouse');
+			if (!dir) {
+				console.error('wheelhouse: the Fleet panel’s folder is not in this Wheelhouse');
+				process.exitCode = 1;
+				return;
+			}
 			if (!o.copy) return console.log(dir);
 			const to = path.resolve(o.copy);
 			await cp(dir, to, { recursive: true });
 			console.log(to);
 		});
-
-	return cmd;
 }

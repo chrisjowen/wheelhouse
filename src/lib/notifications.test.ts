@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+	aboutTask,
 	byTask,
 	decide,
 	fleetAlerts,
+	fleetMessage,
 	fleetSummary,
+	handFleet,
 	handNote,
 	markYours,
+	mentionsTo,
 	parseNotification,
 	parseNotifyCommand,
+	replyTarget,
 	ruleNotification,
 	senderRows,
 	startedTask,
@@ -171,6 +176,82 @@ describe('/notify', () => {
 	});
 });
 
+describe('@ mentions in the chat', () => {
+	it('sends to the fleet if any mention names it, else the people, and a team only alone', () => {
+		expect(mentionsTo([{ people: ['maya'] }, { fleet: true }])).toEqual({ fleet: true });
+		expect(mentionsTo([{ people: ['maya'] }, { people: ['jonas', 'maya'] }])).toEqual({
+			people: ['maya', 'jonas']
+		});
+		expect(mentionsTo([{ team: 'platform' }])).toEqual({ team: 'platform' });
+		expect(mentionsTo([{ team: 'platform' }, { people: ['maya'] }])).toBeNull();
+		expect(mentionsTo([])).toBeNull();
+	});
+
+	it('titles a kind by the task, and a note (or no task) by its words', () => {
+		expect(fleetMessage('review', 'have a look', 'Login page')).toEqual({
+			title: 'Review: Login page',
+			body: 'have a look'
+		});
+		expect(fleetMessage('note', 'Shipping today\nafter lunch', 'Login page')).toEqual({
+			title: 'Shipping today',
+			body: 'after lunch'
+		});
+		expect(fleetMessage('question', 'Anyone on v1?', null)).toEqual({
+			title: 'Anyone on v1?',
+			body: ''
+		});
+		expect(fleetMessage('note', '  ', 'Login page')).toBeNull();
+	});
+
+	it('attaches the task, and its PR when on GitHub', () => {
+		expect(
+			aboutTask({
+				id: 'login',
+				shortTitle: 'Login page',
+				projectId: 'web',
+				pr: { url: 'https://github.com/acme/web/pull/42' }
+			})
+		).toEqual({
+			task: { id: 'login', title: 'Login page', project: 'web' },
+			pr: {
+				url: 'https://github.com/acme/web/pull/42',
+				repo: 'acme/web',
+				number: 42,
+				title: 'Login page'
+			}
+		});
+		expect(aboutTask({ id: 'x', shortTitle: 'X', projectId: 'unassigned', pr: null })).toEqual({
+			task: { id: 'x', title: 'X' }
+		});
+	});
+
+	it('goes to the fleet picked, the only team fleet, or the current one; else says which to pick', () => {
+		const two = [
+			{ slug: 'org_core', name: 'Core Wheelhouse' },
+			{ slug: 'org_test', name: 'Test' }
+		];
+		expect(handFleet(two, 'org_test', null)).toEqual({ ok: true, slug: 'org_test' });
+		expect(handFleet(two.slice(0, 1), null, 'chrisjowen')).toEqual({
+			ok: true,
+			slug: 'org_core'
+		});
+		expect(handFleet(two, null, 'org_core')).toEqual({ ok: true, slug: 'org_core' });
+		// The captain's own fleet is current, and they are in two team fleets: which one?
+		expect(handFleet(two, null, 'chrisjowen')).toEqual({
+			ok: false,
+			why: 'You are in 2 fleets (Core Wheelhouse, Test): pick the one to tell beside the mention.'
+		});
+		expect(handFleet(two, 'org_gone', 'org_core')).toEqual({
+			ok: false,
+			why: 'Name one of your fleets.'
+		});
+		expect(handFleet([], null, null)).toEqual({
+			ok: false,
+			why: 'This computer is in no team fleet yet.'
+		});
+	});
+});
+
 describe('rules', () => {
 	const rule = (over: Partial<NotifyRule>): NotifyRule => ({
 		id: 'r_1111',
@@ -257,5 +338,32 @@ describe('fleet-alert blocks', () => {
 		const text = '```fleet-alert\non: ship.pr.raised\nsecret: x\n```';
 		expect(fleetAlerts(text)).toEqual({ words: text, alerts: [] });
 		expect(fleetAlerts('```fleet-alert\non: ship.pr.raised\nas: health\n```').alerts).toEqual([]);
+	});
+});
+
+describe('replyTarget', () => {
+	it('replies to the person who sent it, by their login', () => {
+		expect(replyTarget(n())).toEqual({ ok: true, login: 'tom', name: 'Tom' });
+	});
+	it('says why an event source, this computer or someone with no login has no one to reply to', () => {
+		const source = n({
+			source: {
+				type: 'source',
+				source: { id: 's1', name: 'tidepool repo', preset: 'github' },
+				via: 'rule'
+			}
+		});
+		expect(replyTarget(source)).toEqual({
+			ok: false,
+			why: 'Sent by tidepool repo (GitHub), not a person: no one to reply to.'
+		});
+		expect(replyTarget(n({ source: { ...raw().source, type: 'local' } })).ok).toBe(false);
+		const nameless = n({
+			source: { ...raw().source, member: { id: 'u1', name: 'Tom Reyes', login: null } }
+		});
+		expect(replyTarget(nameless)).toEqual({
+			ok: false,
+			why: 'Tom has no Fleetyard login to reply to.'
+		});
 	});
 });

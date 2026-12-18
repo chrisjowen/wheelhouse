@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { KeyRound, Lock, X } from '@lucide/svelte';
 	import { SESSION_HEADER } from '$lib/client/messages';
+	import { postWithPasskey } from '$lib/client/passkey.svelte';
 	import type { VaultRequest } from '$lib/chat/vaultrequest';
 	import { SECRET_NAME, storeWhere, type VaultSecret, type VaultStatus } from '$lib/vault';
 	import { Button } from '$lib/components/ui/button';
@@ -117,17 +118,21 @@
 		busy = true;
 		error = null;
 		try {
-			const r = await fetch('/api/vault', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', [SESSION_HEADER]: token },
-				body: JSON.stringify({
-					action: 'set',
-					name,
-					value,
-					projects: grants,
-					replace
-				})
-			});
+			const r = await postWithPasskey(
+				'/api/vault',
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json', [SESSION_HEADER]: token },
+					body: JSON.stringify({
+						action: 'set',
+						name,
+						value,
+						projects: grants,
+						replace
+					})
+				},
+				`Store ${name} in the vault`
+			);
 			const body = (await r.json().catch(() => null)) as {
 				message?: string;
 				secrets?: VaultSecret[];

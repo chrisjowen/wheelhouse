@@ -317,7 +317,9 @@
 			from: location.origin,
 			title: REVIEW.title,
 			preview: REVIEW.preview,
-			back: REVIEW.back
+			back: REVIEW.back,
+			// A fleet member's review of the captain's preview: the panel submits to the captain.
+			...(REVIEW.fleet ? { review: REVIEW.fleet.review } : {})
 		});
 	box.appendChild(panel);
 
@@ -1253,7 +1255,9 @@
 					? m.to
 					: REVIEW.back;
 			window.close();
-			setTimeout(() => location.assign(PARENT + to), 250);
+			// A fleet member goes back to the review on Fleetyard: the captain's Wheelhouse is not theirs.
+			const away = REVIEW.fleet ? REVIEW.fleet.away : null;
+			setTimeout(() => location.assign(away || PARENT + to), 250);
 		} else if (m.type === 'gettext') {
 			// What the page says right now, for the scribe to answer questions about it (never typed values).
 			const text = (document.body ? document.body.innerText : '')

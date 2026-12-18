@@ -207,6 +207,13 @@ export class LiveReviewSession {
 
 	/** The preview's own address (the captain uses the recorded copy of it). */
 	previewUrl = '';
+	/**
+	 * A fleet member's review of the captain's preview, relayed (lib/fleetreview.ts): the
+	 * review, who asked (`to`) and who is reviewing, in which fleet, and whether the scribe is
+	 * on. Approve and the pack go to the captain through the review's submit route, never to
+	 * Firstmate; everything else is the same.
+	 */
+	fleet: { review: string; to: string; me: string; fleet: string; scribe: boolean } | null = null;
 	problem = $state<string | null>(null);
 	on = $state(false);
 	paused = $state(false);
@@ -1160,6 +1167,16 @@ export class LiveReviewSession {
 		if (this.approving || this.approved) return false;
 		this.approving = true;
 		const notes = [...this.remarks.map((u) => u.text), note.trim()].filter(Boolean);
+		if (this.fleet) {
+			const r = await this.submit({ verdict: 'approve', notes, stats: this.submitStats(0) });
+			this.approving = false;
+			if (!r.ok) {
+				this.notice = `The approval did not go: ${r.error}`;
+				return false;
+			}
+			this.approved = { how: 'message', at: Date.now() };
+			return true;
+		}
 		const card = await this.openQuestion();
 		let how: 'answer' | 'message' = 'message';
 		let error: string | null = null;
@@ -1298,8 +1315,13 @@ export class LiveReviewSession {
 			);
 		const notes = [...this.notes, ...loose];
 		this.notes = notes;
-		const mine = this.view(quickPack(notes, { title: this.title, duration }), 'notes', duration);
-		mine.tidying = this.remarks.length > 0;
+		const mine = this.view(
+			quickPack(notes, { title: this.title, duration, who: this.fleet?.me }),
+			'notes',
+			duration
+		);
+		// With the scribe off for a fleet member, the pack is their notes as they are.
+		mine.tidying = this.remarks.length > 0 && (!this.fleet || this.fleet.scribe);
 		this.pack = mine;
 		if (!mine.tidying) return;
 		const r = await this.call<Pack>({
@@ -1369,8 +1391,44 @@ export class LiveReviewSession {
 				errors: p.errors,
 				openQuestions: p.openQuestions
 			},
-			files?.session ?? null
+			files?.session ?? null,
+			this.fleet ? { name: this.fleet.me, fleet: this.fleet.fleet } : null
 		);
+	}
+
+	/** A fleet member's verdict, to the captain (`/api/fleet/preview-reviews/<id>/submit`). */
+	private async submit(
+		body: object
+	): Promise<{ ok: true; value: { to: string | null } } | { ok: false; error: string }> {
+		try {
+			const r = await fetch(`/api/fleet/preview-reviews/${this.fleet!.review}/submit`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', [SESSION_HEADER]: this.token },
+				body: JSON.stringify(body)
+			});
+			const data = (await r.json().catch(() => null)) as {
+				to?: string | null;
+				message?: string;
+			} | null;
+			if (!r.ok || !data)
+				return {
+					ok: false,
+					error: data?.message ?? `The captain’s Wheelhouse answered ${r.status}.`
+				};
+			return { ok: true, value: { to: data.to ?? null } };
+		} catch {
+			return { ok: false, error: 'Could not reach the captain’s Wheelhouse.' };
+		}
+	}
+
+	private submitStats(duration: number) {
+		const st = this.stats();
+		return {
+			remarks: st.remarks,
+			clicks: st.clicks,
+			pages: st.pages,
+			duration: duration || this.t()
+		};
 	}
 
 	/** Keep the session and its outlined screenshots as files, then send the pack to Firstmate. */
@@ -1384,6 +1442,7 @@ export class LiveReviewSession {
 			const url = await this.outlined(x.shotId);
 			if (url) shots[x.shotId!] = url;
 		}
+		if (this.fleet) return this.sendToAsker(p, shots);
 		const saved = await this.call<{ dir: string; session: string; shots: Record<string, string> }>({
 			action: 'save',
 			session: {
@@ -1410,6 +1469,54 @@ export class LiveReviewSession {
 			return false;
 		}
 		p.sent = { dir: saved.value.dir };
+		return true;
+	}
+
+	/**
+	 * Send to the captain: the pack, the session and its screenshots go to their
+	 * Wheelhouse, which keeps them and makes the note in this reviewer's name.
+	 */
+	private async sendToAsker(p: PackView, shots: Record<string, string>): Promise<boolean> {
+		const r = await this.submit({
+			verdict: 'changes',
+			summary: p.summary,
+			duration: p.duration,
+			lines: p.points
+				.filter((x) => x.include)
+				.map((x) => ({
+					severity: x.severity,
+					title: x.title,
+					detail: x.detail,
+					where: x.el
+						? `${x.el.label}${x.page ? ` on ${x.page}` : ''}`
+						: x.page
+							? `the page ${x.page}`
+							: null,
+					quote: x.quote,
+					at: mmss(x.t),
+					shotId: x.shotId && shots[x.shotId] ? x.shotId : null
+				})),
+			errors: p.errors,
+			openQuestions: p.openQuestions,
+			stats: this.submitStats(p.duration),
+			session: {
+				task: { id: this.taskId, title: this.title },
+				preview: this.previewUrl,
+				// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a timestamp
+				startedAt: new Date(this.started).toISOString(),
+				events: this.events,
+				remarks: this.remarks,
+				notes: this.notes,
+				conversation: this.convo.map(({ who, text, t }) => ({ who, text, at: mmss(t) }))
+			},
+			shots
+		});
+		p.sending = false;
+		if (!r.ok) {
+			p.error = r.error;
+			return false;
+		}
+		p.sent = { dir: '' };
 		return true;
 	}
 }

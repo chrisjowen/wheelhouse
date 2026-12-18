@@ -3,6 +3,7 @@ import { taskSummary } from '../../../tests/helpers/task-summary';
 import type { Item } from './fold';
 import {
 	cardTag,
+	commandInThread,
 	parseMarkers,
 	parseThread,
 	resolveTopic,
@@ -343,6 +344,30 @@ describe('tagChat', () => {
 	});
 });
 
+describe('the reserved Fleet thread', () => {
+	it('files chat marked or sent for the fleet under All conversation', () => {
+		const items = [
+			captain('u1', 0, '[project fleet] Cant clear this'),
+			reply('a1', 1, ['<!-- project: fleet -->\nWhich one won’t clear?']),
+			captain('u2', 2, '[project fleet~m:maya] thanks'),
+			reply('a2', 3, ['<!-- project: fleet -->\nNoted.\n<!-- project: orgcontrol -->\nIn review.'])
+		];
+		const tags = tagChat(items, tasks, projects, { a1: 'fleet' });
+		expect(tags.users.get('u1')?.topic).toBe(UNSORTED);
+		expect(tags.users.get('u2')?.topic).toBe(UNSORTED);
+		expect(tags.parts.get('a1-t0')?.[0].tag.topic).toBe(UNSORTED);
+		expect(tags.parts.get('a2-t0')?.map((x) => x.tag.topic)).toEqual([UNSORTED, 'orgcontrol']);
+	});
+
+	it('ignores a move into the Fleet thread', () => {
+		const items = [captain('u1', 0, '[project orgcontrol] how far?')];
+		expect(tagChat(items, tasks, projects, { u1: 'fleet' }).users.get('u1')?.topic).toBe(
+			'orgcontrol'
+		);
+		expect(cardTag('d1', 'orgcontrol', 'decision', { d1: 'fleet' }).topic).toBe('orgcontrol');
+	});
+});
+
 describe('cardTag', () => {
 	it('tags a card by its project unless the captain moved it', () => {
 		expect(cardTag('d1', 'orgcontrol', 'decision')).toEqual({
@@ -387,5 +412,21 @@ describe('threadRows', () => {
 			['security', 0, 0],
 			[UNSORTED, 1, 0]
 		]);
+	});
+});
+
+describe('commands in a thread', () => {
+	it('names the thread after the command, and reads it back', () => {
+		expect(commandInThread('/brainstorming offline mode', 'spec-abc123')).toBe(
+			'/brainstorming [project spec-abc123] offline mode'
+		);
+		expect(commandInThread('/brainstorming', 'spec-abc123')).toBe(
+			'/brainstorming [project spec-abc123]'
+		);
+		expect(parseThread('/brainstorming [project spec-abc123] offline mode')).toEqual({
+			topic: 'spec-abc123',
+			text: '/brainstorming offline mode'
+		});
+		expect(parseThread('/compact')).toEqual({ topic: null, text: '/compact' });
 	});
 });

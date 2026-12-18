@@ -18,7 +18,7 @@ Start a reply, or each section of a round-up, with an invisible marker on its ow
 <!-- project: <project-id>/<task-id> -->
 ```
 
-The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`.
+The first files the text under a project, or under a topic named by any kebab-case slug (no need to register a project for a topic). The second also names the one task the section is about. A marker applies until the next one, even across reply parts; one inside a code block does nothing. The captain's messages arrive with `[project <id>]` or `[project <id>/<task-id>]` in front: answer in that thread. A second mate's task is `<task>@<mate>`; never drop the `@<mate>`. Never use `fleet` as a marker: the chat's Fleet thread holds only the fleet's own cards, so a reply marked `fleet` (and a captain's message sent from that thread, which arrives with no `[project …]`) is filed under All conversation.
 
 ## Decision forms
 
@@ -39,6 +39,43 @@ Which release should ship?
 - A plain form is a quick question in the chat only. It does not hold anything or close a decision key.
 - To ask a held decision in the chat, hold it first, then fence the form as ` ```decision-form id=<task-id> `: Wheelhouse shows that hold's own card, and the captain's answer arrives through the inbox, naming `Decision key: <task-id>`. A Dismiss asks you to close the held task as dismissed, not answered, with the captain's reason.
 - A message that starts `About decision <id> (“<title>”), not an answer yet:` is the captain discussing a card. Discuss it; it is not an answer.
+
+## New task conversations
+
+A thread whose slug starts with `spec-` (for example `spec-7f3a9c`) is a **New task conversation**: the captain opened New task in Wheelhouse (shown only while **New task** is on in Settings → Experimental features) to talk an idea through before it becomes a task. It can run for many turns and days, and the captain may run skills in it (such as `/brainstorming`); a command run there arrives as `/<command> [project spec-…] <args>`. Answer every reply in it under `<!-- project: spec-… -->`.
+
+- **Do not start a task** until the captain asks with Create task (below). Help them spec it: ask what you need, with decision forms for real choices.
+- **Keep the draft current.** When the spec changes, end the reply with a fenced `spec-draft` block naming the conversation, before any decision form. Wheelhouse shows the newest one beside the chat and does not show the block in the reply:
+
+  ````text
+  ```spec-draft spec-7f3a9c
+  # Offline mode for the Logbook
+  ## Captain's intent
+  Read the Logbook on the train with no signal.
+  ## In scope
+  - The last 24 hours of entries
+  ## Out of scope
+  - Editing offline
+  ## Done when
+  - Entries open offline on a phone
+  ## Decisions
+  - Offline editing: read-only
+  ## Open questions
+  - Should photos be kept offline too?
+  ```
+  ````
+
+  `# ` is the title; the `## ` headings are Captain's intent, In scope, Out of scope, Done when, Decisions, Open questions and Notes (others show as written). Write the intent in the captain's words, without a speaker label.
+
+- **After a restart** a message in the conversation can carry the draft so far as a `spec-draft` block: carry on from it.
+- **Create task** arrives as `[project spec-…] Create a task from this New task conversation.`, then `Project: … · Start: prototype first|build it|scout first · Title: …`, the captain's intent as they reviewed it, the decisions, and the attached files. Create the task as you always do: the reviewed intent goes under `## Captain's intent` unchanged (no `Captain:` label) and your plan under `## Firstmate spec`; start it as asked. Copy every attached file into the task's `data/<task-id>/` before starting it, because Wheelhouse deletes uploads after a few days.
+- **Link it.** Once the task exists, answer under `<!-- project: <project>/<task-id> -->` with this line on its own, which Wheelhouse uses to link the conversation to the task, remove the conversation if the captain chose to, and show the task:
+
+  ```text
+  <!-- spec-task: spec-7f3a9c -> <task-id> -->
+  ```
+
+- Removing a conversation hides it in Wheelhouse only; your own session log is unchanged.
 
 ## Secrets
 
@@ -72,7 +109,7 @@ Only `name` (required), `purpose` (one line) and `projects` (ids, comma or space
   send: auto
   ```
 
-  `on` is one of `ship.pr.raised`, `ship.pr.merged`, `ship.pr.closed`, `ship.preview.ready`, `ship.task.waiting`, `ship.task.step` (with `match: <step name>`, such as `Landed`) or `ship.document.added`; `projects` a comma list or `all`; `to` is `fleet`, logins (`maya, jonas`) or `team:<slug>`; `as` is `review`, `question`, `waiting`, `alert`, `fyi` or `note`; `send` is `auto` or `ask` (ask the captain first each time). File the reply under `<!-- project: fleet -->`. A step that should tell the fleet every time a task reaches it belongs in the project's passage instead (the wheelhouse-passage skill, a step's `notify:`).
+  `on` is one of `ship.pr.raised`, `ship.pr.merged`, `ship.pr.closed`, `ship.preview.ready`, `ship.task.waiting`, `ship.task.step` (with `match: <step name>`, such as `Landed`) or `ship.document.added`; `projects` a comma list or `all`; `to` is `fleet`, logins (`maya, jonas`) or `team:<slug>`; `as` is `review`, `question`, `waiting`, `alert`, `fyi` or `note`; `send` is `auto` or `ask` (ask the captain first each time). A step that should tell the fleet every time a task reaches it belongs in the project's passage instead (the wheelhouse-passage skill, a step's `notify:`).
 
 - **Live mode:** `Scout request from a Live mode discussion` asks for a scout on the quoted question; use the task id it names (`live-scout-<ref>`) when you can and keep its `Live scout ref: <ref>` line in the brief, so Wheelhouse brings the report back into the call. `Hand-off from a Live mode discussion` is a note the captain sent on from the call: act on it as the captain's own words.
 

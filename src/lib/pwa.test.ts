@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	OFFLINE_PAGE,
+	defaultCacheControl,
 	isShellCache,
 	keepable,
 	route,
@@ -100,5 +101,22 @@ describe('what may be kept', () => {
 		expect(keepable({ ...ok, ok: false })).toBe(false);
 		expect(keepable({ ...ok, redirected: true })).toBe(false);
 		expect(keepable({ ...ok, type: 'opaque' })).toBe(false);
+	});
+});
+
+describe('what the server says about keeping an answer', () => {
+	it('has every page, the worker and the version file checked with the server each time', () => {
+		for (const path of [
+			'/',
+			'/tasks/wh-pwa',
+			'/service-worker.js',
+			'/_app/version.json',
+			'/offline.html'
+		])
+			expect(defaultCacheControl(path)).toBe('no-cache');
+	});
+
+	it('leaves a build’s hashed files to adapter-node, which marks them immutable', () => {
+		expect(defaultCacheControl('/_app/immutable/entry/start.abc.js')).toBeNull();
 	});
 });

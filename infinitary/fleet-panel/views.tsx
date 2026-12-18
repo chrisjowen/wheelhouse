@@ -9,9 +9,9 @@ import {
 	type PrFacts,
 	type Review,
 	type Verdict
-} from './bridge';
+} from './fleet';
 
-/** The Fleet panel's five views, drawn from what the bridge answered. */
+/** The Fleet panel's five views, drawn from what Fleetyard answered. */
 
 export const ago = (at: number, now: number) => {
 	const s = Math.max(0, Math.round((now - at) / 1000));
@@ -58,8 +58,8 @@ export function FirstMateButton({
 			aria-disabled={off}
 			title={
 				off
-					? 'The bridge is out of reach. This waits until it is back.'
-					: 'Hand this to your first mate in Infinitary, as a note'
+					? 'Fleetyard is out of reach. This waits until it is back.'
+					: 'Hand this to your first mate in Infinitary'
 			}
 			onClick={(e) => {
 				e.stopPropagation();
@@ -215,11 +215,7 @@ const stepTone = (step: string | null) =>
 				: 'busy';
 
 function Member({ p }: { p: Person }) {
-	const via = p.current.some((t) => t.infinitary)
-		? 'Infinitary bridge'
-		: p.machines
-			? 'Wheelhouse'
-			: null;
+	const via = p.current.some((t) => t.infinitary) ? 'Infinitary' : p.machines ? 'Wheelhouse' : null;
 	return (
 		<div className="fp-mem">
 			<Avatar name={p.name} me={p.you} online={p.online} />
@@ -269,8 +265,8 @@ export function Members({ people }: { people: Person[] }) {
 			<MicroLabel count={off.length}>Away</MicroLabel>
 			{off.length ? off.map((p) => <Member key={p.id} p={p} />) : <Empty>Nobody is away</Empty>}
 			<p className="fp-hint">
-				Wheelhouse members share their first mate's work. Infinitary members join through the Fleet
-				bridge and share what their first mate does.
+				Wheelhouse members share their first mate's work. Infinitary members share theirs through
+				Fleetyard: their first mate reports it, or the Fleet bridge shares every step.
 			</p>
 		</div>
 	);
@@ -360,7 +356,7 @@ function NoteCard(props: {
 							size="sm"
 							variant="primary"
 							off={props.off}
-							note={props.off ? 'The bridge is out of reach' : undefined}
+							note={props.off ? 'Fleetyard is out of reach' : undefined}
 							onClick={props.onHand}
 						>
 							Send to first mate
@@ -534,7 +530,7 @@ function ReviewCard(props: {
 				<Button size="sm" variant="secondary" off={props.off} onClick={() => setCompose('COMMENT')}>
 					Comment
 				</Button>
-				<FirstMateButton sent={r.sent} off={props.off} onSend={() => props.onSend(r)} />
+				<FirstMateButton sent={!!r.sent} off={props.off} onSend={() => props.onSend(r)} />
 				<a className="fp-chip" href={r.pr.url} target="_blank" rel="noreferrer">
 					Open on GitHub
 				</a>

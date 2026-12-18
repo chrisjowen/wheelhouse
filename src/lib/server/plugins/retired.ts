@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROLES } from '../../plugins/types';
 import { chooseRole, forgetPlugin } from './config';
@@ -79,4 +80,67 @@ export async function retirePlugins(
 		log(`Removed the ${id} plugin. ${why}`);
 	}
 	return removed;
+}
+
+/**
+ * The Shared review plugin, once bundled with Wheelhouse, is retired too: on
+ * any live preview, Review ▾ → Request feedback from fleet asks fleet members
+ * for a review in Wheelhouse's own live review instead. Nothing is left to
+ * load it, and a plugins.json entry for it is ignored, as for any plugin that
+ * is not loaded. Its desk kept each closed review's comments in its state
+ * folder as bundles/<id>.json; at startup those are copied, once, to
+ * exports/shared-review/bundles/ in Wheelhouse's state directory, with a
+ * README.txt saying what they are. The originals are left where they are.
+ */
+
+/** Where the Shared review desk kept its state: $WH_REVIEW_STATE, else plugins/shared-review in Wheelhouse's state directory. */
+export function sharedReviewDir(stateDir: string, env: NodeJS.ProcessEnv): string {
+	if (env.WH_REVIEW_STATE) return path.resolve(env.WH_REVIEW_STATE);
+	return path.join(stateDir, 'plugins', 'shared-review');
+}
+
+/** Where its past review bundles are copied to. */
+export function sharedReviewExportDir(stateDir: string): string {
+	return path.join(stateDir, 'exports', 'shared-review');
+}
+
+/**
+ * Copy the desk's bundles in `from` to `to`, unless `to` already has its
+ * README.txt (written last, so an export cut short is tried again). Returns
+ * the file names copied: none when there is nothing to copy or it is done.
+ */
+export async function exportSharedReviews(from: string, to: string): Promise<string[]> {
+	if (existsSync(path.join(to, 'README.txt'))) return [];
+	let names: string[];
+	try {
+		const entries = await readdir(path.join(from, 'bundles'), { withFileTypes: true });
+		names = entries
+			.filter((e) => e.isFile() && e.name.endsWith('.json'))
+			.map((e) => e.name)
+			.sort();
+	} catch {
+		return [];
+	}
+	if (!names.length) return [];
+	// Reviewers' names and comments, kept as private as the desk kept them.
+	await mkdir(path.join(to, 'bundles'), { recursive: true, mode: 0o700 });
+	for (const name of names)
+		await copyFile(path.join(from, 'bundles', name), path.join(to, 'bundles', name));
+	await writeFile(
+		path.join(to, 'README.txt'),
+		[
+			'These are the past review bundles of the Shared review plugin, which Wheelhouse no longer ships.',
+			'',
+			'Each bundles/<id>.json is one closed review: its comment threads and replies, each marked',
+			'as sent to Firstmate or not, with the names of any attachments.',
+			'',
+			`They were copied here once from ${path.join(from, 'bundles')}, which is left as it was.`,
+			'',
+			'To ask others for feedback on a preview now: on any live preview, Review ▾ → Request',
+			'feedback from fleet.',
+			''
+		].join('\n'),
+		{ mode: 0o600 }
+	);
+	return names;
 }

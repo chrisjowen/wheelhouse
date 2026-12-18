@@ -1,6 +1,6 @@
 # Wheelhouse operations reference
 
-Generated from Wheelhouse 0.60.0 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
+Generated from Wheelhouse 0.61.0 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
 
 Route access: **read** needs no token (a GET from this computer); **agent token** takes `Authorization: Bearer <token>` from the running record, which the `wheelhouse` agent commands send for you; **page only** needs the open page’s session, so use a command or ask the captain; **captain only** is the captain’s own call and refuses the agent token with the page to make it on. Paths marked *experimental* answer 404 until that feature is on in Settings → Experimental features.
 
@@ -27,10 +27,11 @@ Commands:
                           (off until you start it in Fleet → Remote control, or `remote run`).
   gateway [options]       Run a Wheelhouse gateway on this computer (sign-in, pairing, the relay and
                           fleets, as Fleetyard runs them), with no account anywhere.
-  fleet-bridge [options]  The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship
-                          of its own, shares what Infinitary’s first mate does, and brings the
-                          fleet’s feed, people, notifications and reviews to the Infinitary Fleet
-                          panel (docs/infinitary.md).
+  fleet-bridge [options]  The Fleet bridge, optional: shares what Infinitary’s first mate does with
+                          a Wheelhouse fleet as it happens, without the first mate reporting it.
+                          Pairs as a ship of its own (docs/infinitary.md).
+  fleet-panel [options]   Where the Infinitary Fleet panel’s folder is, to add it in Infinitary;
+                          --copy puts a copy somewhere (docs/infinitary.md).
   skills [options]        The agent skills Wheelhouse installs for Firstmate and its crew: what is
                           installed, what changed, and settling local edits.
   knowledge [options]     This ship’s access to its teams’ knowledge (Docket) through its fleet:
@@ -536,9 +537,8 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge [options] [command]
 
-The Fleet bridge: joins Infinitary to a Wheelhouse fleet. Pairs as a ship of its own, shares what
-Infinitary’s first mate does, and brings the fleet’s feed, people, notifications and reviews to the
-Infinitary Fleet panel (docs/infinitary.md).
+The Fleet bridge, optional: shares what Infinitary’s first mate does with a Wheelhouse fleet as it
+happens, without the first mate reporting it. Pairs as a ship of its own (docs/infinitary.md).
 
 Options:
   --dir <dir>            the bridge's directory (default: $WHEELHOUSE_FLEET_BRIDGE_DIR, else
@@ -555,15 +555,11 @@ Commands:
   pair [options]         Pair the bridge with a gateway as a ship of its own: Fleetyard by default,
                          or --gateway <address>, or at once with a one-time --key whpk_…
   fleets                 The fleets you are in, and whether the bridge is in each.
-  use [options] [fleet]  Pick the fleet, and what goes each way.
+  use [options] [fleet]  Pick the fleet, and whether to share.
   infinitary [options]   Where Infinitary’s command is, when the bridge does not find it, and its
                          data folder for a copy that is not the release’s own.
-  sync                   Read the fleet again now.
+  sync                   Share what is new in Infinitary now.
   unpair                 Forget the pairing here, and ask the gateway to forget the bridge too.
-  mcp                    The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet
-                         bridge" connection.
-  panel [options]        Where the Infinitary Fleet panel’s folder is, to add it in Infinitary;
-                         --copy puts a copy somewhere.
   help [command]         display help for command
 ```
 
@@ -641,7 +637,7 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge use [options] [fleet]
 
-Pick the fleet, and what goes each way.
+Pick the fleet, and whether to share.
 
 Arguments:
   fleet            the fleet, by its slug
@@ -649,11 +645,7 @@ Arguments:
 Options:
   --invite <link>  join a fleet with an invite link
   --share          share what Infinitary’s first mate does, as ship events (the default)
-  --no-share       share nothing
-  --inbound        bring fleet notifications to Infinitary (the default)
-  --no-inbound     bring none
-  --auto-hand      hand each new notification that asks something to the first mate
-  --no-auto-hand   hand one only when you click (the default)
+  --no-share       share nothing for now
   -h, --help       display help for command
 ```
 
@@ -676,7 +668,7 @@ Options:
 ```text
 Usage: wheelhouse fleet-bridge sync [options]
 
-Read the fleet again now.
+Share what is new in Infinitary now.
 
 Options:
   -h, --help  display help for command
@@ -693,23 +685,13 @@ Options:
   -h, --help  display help for command
 ```
 
-### wheelhouse fleet-bridge mcp
+### wheelhouse fleet-panel
 
 ```text
-Usage: wheelhouse fleet-bridge mcp [options]
+Usage: wheelhouse fleet-panel [options]
 
-The bridge’s MCP face over stdio: what Infinitary runs as the "Fleet bridge" connection.
-
-Options:
-  -h, --help  display help for command
-```
-
-### wheelhouse fleet-bridge panel
-
-```text
-Usage: wheelhouse fleet-bridge panel [options]
-
-Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere.
+Where the Infinitary Fleet panel’s folder is, to add it in Infinitary; --copy puts a copy somewhere
+(docs/infinitary.md).
 
 Options:
   --copy <dir>  copy the panel folder here
@@ -1429,6 +1411,13 @@ Options:
 | `/api/fleet/notifications/sample` | GET | read |
 | `/api/fleet/notifications/sample` | POST | page only |
 | `/api/fleet/notifications/state` | POST | page only |
+| `/api/fleet/preview-reviews` | GET | read |
+| `/api/fleet/preview-reviews` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]/panel` | GET | read |
+| `/api/fleet/preview-reviews/[id]/pass` | POST | captain only |
+| `/api/fleet/preview-reviews/[id]/submit` | POST | page only |
+| `/api/fleet/preview-reviews/who` | GET | read |
 | `/api/fleet/share` | GET | read |
 | `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |
@@ -1451,6 +1440,7 @@ Options:
 | `/api/live/settings` | POST | page only |
 | `/api/material` | GET | read |
 | `/api/material` | POST | page only |
+| `/api/phone/decide` | POST | captain only |
 | `/api/plugins` | GET | read |
 | `/api/plugins/[plugin]/config` | GET | read |
 | `/api/plugins/[plugin]/config` | POST | agent token |
@@ -1496,6 +1486,9 @@ Options:
 | `/api/soundings/beacon` | POST | page only (while Soundings is on) |
 | `/api/soundings/monitor` | GET | read |
 | `/api/soundings/settings` | POST | page only (while Soundings is on) |
+| `/api/specs` | GET | read (experimental: newTask) |
+| `/api/specs` | POST | page only (experimental: newTask) |
+| `/api/specs/[id]` | PATCH | page only (experimental: newTask) |
 | `/api/tasks/[id]` | GET | read |
 | `/api/tasks/[id]/artifacts/[...name]` | GET | read |
 | `/api/tasks/[id]/chat` | GET | read |
@@ -1505,8 +1498,14 @@ Options:
 | `/api/tasks/[id]/output` | GET | read |
 | `/api/tasks/[id]/preview` | GET | read |
 | `/api/tasks/[id]/preview/helper` | POST | page only |
+| `/api/tv/decide` | POST | page only |
+| `/api/tv/events` | GET | read |
+| `/api/tv/reply` | POST | page only |
+| `/api/tv/state` | GET | read |
+| `/api/tv/tasks/[id]` | GET | read |
 | `/api/vault` | GET | read |
 | `/api/vault` | POST | captain only |
+| `/api/vault/secrets` | GET | read |
 | `/api/voice` | GET | read |
 | `/api/voice` | POST | page only |
 | `/api/voice/hear` | POST | page only |

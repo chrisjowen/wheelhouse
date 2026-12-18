@@ -1,0 +1,944 @@
+{
+	"note": "A real scout's crew (a worker and 10 helpers, no skills used), as the Claude transcript adapter read it on 2026-12-15.",
+	"until": 1797308203347,
+	"events": [
+		{
+			"v": 1,
+			"id": "cc-main-joined",
+			"at": 1797306387631,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"name": "The worker",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306621419,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "aaa273f83ef7d237e",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306621420,
+			"task": "scout-audit",
+			"agent": "aaa273f83ef7d237e",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit questions slice 0",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306621421,
+			"task": "scout-audit",
+			"agent": "aaa273f83ef7d237e",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit questions slice 0"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306623633,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "af4f66c20b7361439",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306623634,
+			"task": "scout-audit",
+			"agent": "af4f66c20b7361439",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit questions slice 1",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306623635,
+			"task": "scout-audit",
+			"agent": "af4f66c20b7361439",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit questions slice 1"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306625771,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "ac6b3565bc048d1a8",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306625772,
+			"task": "scout-audit",
+			"agent": "ac6b3565bc048d1a8",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit questions slice 2",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306625773,
+			"task": "scout-audit",
+			"agent": "ac6b3565bc048d1a8",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit questions slice 2"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797306627920,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "acb1656ff1fd52e38",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797306627921,
+			"task": "scout-audit",
+			"agent": "acb1656ff1fd52e38",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit questions slice 3",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797306627922,
+			"task": "scout-audit",
+			"agent": "acb1656ff1fd52e38",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit questions slice 3"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306630073,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "a7d871b8f26dda43f",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306630074,
+			"task": "scout-audit",
+			"agent": "a7d871b8f26dda43f",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit questions slice 4",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306630075,
+			"task": "scout-audit",
+			"agent": "a7d871b8f26dda43f",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit questions slice 4"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797306632560,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "a21d989531b086a12",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797306632561,
+			"task": "scout-audit",
+			"agent": "a21d989531b086a12",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit signs sheets 0-3",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797306632562,
+			"task": "scout-audit",
+			"agent": "a21d989531b086a12",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit signs sheets 0-3"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797306635121,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "a3023cc52bca13543",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797306635122,
+			"task": "scout-audit",
+			"agent": "a3023cc52bca13543",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit signs sheets 4-7",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797306635123,
+			"task": "scout-audit",
+			"agent": "a3023cc52bca13543",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit signs sheets 4-7"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797306637770,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "a2985042c5966a00d",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797306637771,
+			"task": "scout-audit",
+			"agent": "a2985042c5966a00d",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit signs sheets 8-11",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797306637772,
+			"task": "scout-audit",
+			"agent": "a2985042c5966a00d",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit signs sheets 8-11"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797306640823,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "af52fc08688d98769",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797306640824,
+			"task": "scout-audit",
+			"agent": "af52fc08688d98769",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Audit images sheets 12-16",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797306640825,
+			"task": "scout-audit",
+			"agent": "af52fc08688d98769",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Audit images sheets 12-16"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306856914,
+			"task": "scout-audit",
+			"agent": "aaa273f83ef7d237e",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit questions slice 0\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306856915,
+			"task": "scout-audit",
+			"agent": "aaa273f83ef7d237e",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit questions slice 0\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_011mU5E5oaAmp7gQsaq1spvU",
+			"at": 1797306856916,
+			"task": "scout-audit",
+			"agent": "aaa273f83ef7d237e",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit questions slice 0\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306859225,
+			"task": "scout-audit",
+			"agent": "af4f66c20b7361439",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit questions slice 1\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306859226,
+			"task": "scout-audit",
+			"agent": "af4f66c20b7361439",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit questions slice 1\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01W9djgWhuc72CNsQskamqcW",
+			"at": 1797306859227,
+			"task": "scout-audit",
+			"agent": "af4f66c20b7361439",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit questions slice 1\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306881859,
+			"task": "scout-audit",
+			"agent": "a7d871b8f26dda43f",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit questions slice 4\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306881860,
+			"task": "scout-audit",
+			"agent": "a7d871b8f26dda43f",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit questions slice 4\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01Y7ez6J5udpEAG7EAZiyKK6",
+			"at": 1797306881861,
+			"task": "scout-audit",
+			"agent": "a7d871b8f26dda43f",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit questions slice 4\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306944061,
+			"task": "scout-audit",
+			"agent": "ac6b3565bc048d1a8",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit questions slice 2\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306944062,
+			"task": "scout-audit",
+			"agent": "ac6b3565bc048d1a8",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit questions slice 2\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01Ab1s46KrsTi23YiQPWDRwi",
+			"at": 1797306944063,
+			"task": "scout-audit",
+			"agent": "ac6b3565bc048d1a8",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit questions slice 2\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797307037869,
+			"task": "scout-audit",
+			"agent": "acb1656ff1fd52e38",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit questions slice 3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797307037870,
+			"task": "scout-audit",
+			"agent": "acb1656ff1fd52e38",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit questions slice 3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01CFTywZL2VYYJPoWQAd6s2j",
+			"at": 1797307037871,
+			"task": "scout-audit",
+			"agent": "acb1656ff1fd52e38",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit questions slice 3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797307261947,
+			"task": "scout-audit",
+			"agent": "a3023cc52bca13543",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit signs sheets 4-7\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797307261948,
+			"task": "scout-audit",
+			"agent": "a3023cc52bca13543",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit signs sheets 4-7\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_019dVqmq8txkxc4abzjjiLxG",
+			"at": 1797307261949,
+			"task": "scout-audit",
+			"agent": "a3023cc52bca13543",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit signs sheets 4-7\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797307284145,
+			"task": "scout-audit",
+			"agent": "a21d989531b086a12",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit signs sheets 0-3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797307284146,
+			"task": "scout-audit",
+			"agent": "a21d989531b086a12",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit signs sheets 0-3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01WbLmiHXfvfZTAj6hRnA9hv",
+			"at": 1797307284147,
+			"task": "scout-audit",
+			"agent": "a21d989531b086a12",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit signs sheets 0-3\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797307464843,
+			"task": "scout-audit",
+			"agent": "a2985042c5966a00d",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit signs sheets 8-11\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797307464844,
+			"task": "scout-audit",
+			"agent": "a2985042c5966a00d",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit signs sheets 8-11\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01WAyAQd6WjLpQEFtqXB5x3w",
+			"at": 1797307464845,
+			"task": "scout-audit",
+			"agent": "a2985042c5966a00d",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit signs sheets 8-11\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-done-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797307583504,
+			"task": "scout-audit",
+			"agent": "af52fc08688d98769",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.finished",
+			"step": "run",
+			"outcome": "ok",
+			"summary": "Agent \"Audit images sheets 12-16\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-back-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797307583505,
+			"task": "scout-audit",
+			"agent": "af52fc08688d98769",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "main",
+			"intent": "result",
+			"step": "run",
+			"summary": "Agent \"Audit images sheets 12-16\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-left-toolu_01Ng8HPWuRzeThpSWLAZeJmv",
+			"at": 1797307583506,
+			"task": "scout-audit",
+			"agent": "af52fc08688d98769",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.left",
+			"outcome": "done",
+			"summary": "Agent \"Audit images sheets 12-16\" finished"
+		},
+		{
+			"v": 1,
+			"id": "cc-handoff-toolu_01THpym4w6k9GNrL4fuaAAgA",
+			"at": 1797307759614,
+			"task": "scout-audit",
+			"agent": "main",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "message",
+			"to": "a930216cd905796ce",
+			"intent": "handoff",
+			"step": "run"
+		},
+		{
+			"v": 1,
+			"id": "cc-joined-toolu_01THpym4w6k9GNrL4fuaAAgA",
+			"at": 1797307759615,
+			"task": "scout-audit",
+			"agent": "a930216cd905796ce",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "agent.joined",
+			"parent": "main",
+			"name": "Question-image consistency check",
+			"type": "general-purpose",
+			"harness": "claude",
+			"model": "claude-opus-5-5"
+		},
+		{
+			"v": 1,
+			"id": "cc-step-toolu_01THpym4w6k9GNrL4fuaAAgA",
+			"at": 1797307759616,
+			"task": "scout-audit",
+			"agent": "a930216cd905796ce",
+			"source": {
+				"type": "adapter",
+				"name": "claude-transcript",
+				"version": "1"
+			},
+			"kind": "step.started",
+			"step": "run",
+			"title": "Question-image consistency check"
+		}
+	]
+}

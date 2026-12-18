@@ -24,6 +24,7 @@
 	import type { TaskTab } from '$lib/taskpage';
 	import type { TaskSummary } from '$lib/types';
 	import StateIcon from './StateIcon.svelte';
+	import CloseButton from '$lib/components/wh/CloseButton.svelte';
 
 	let {
 		id,
@@ -60,7 +61,7 @@
 		split?: boolean;
 		onTab: (tab: string) => void;
 		onBack: () => void;
-		/** Tell the fleet about it (while Fleet's notifications are on). */
+		/** Tell the fleet about it (while Fleet's notifications are on): starts a message with @fleet. */
 		onTellFleet?: () => void;
 	} = $props();
 
@@ -174,7 +175,7 @@
 			<button
 				type="button"
 				class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-11"
-				title="Tell the fleet about this task: a review, a question, a blocker or a note"
+				title="Tell the fleet about this task: starts a message to @fleet, and you pick a review request, a question, a blocker or a note"
 				onclick={onTellFleet}
 				data-tell-fleet-open
 				><Megaphone class="size-4" aria-hidden="true" /><span class="sr-only @4xl:not-sr-only"
@@ -236,6 +237,17 @@
 					</button>
 				{/each}
 			</div>
+			<!-- A task's view over the chat closes back to the chat (Esc does too). -->
+			{#if active !== FIRSTMATE_TAB}
+				<CloseButton
+					label="Close {switches.find((t) => t.id === active)?.label ??
+						'this view'}, back to the chat"
+					title="Close, back to the chat (Esc)"
+					class="mr-2 sm:mr-4 lg:mr-8"
+					onclose={() => onTab(FIRSTMATE_TAB)}
+					data-switch-close
+				/>
+			{/if}
 		</div>
 	{/if}
 	<!-- Every step, on asking: picking it opens the Timeline. -->

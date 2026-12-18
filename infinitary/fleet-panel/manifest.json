@@ -1,26 +1,26 @@
 {
 	"api": 2,
 	"name": "Wheelhouse",
-	"version": "1.0.0",
+	"version": "2.0.0",
 	"title": "Fleet",
 	"placement": { "x": "right", "y": "top" },
 	"size": "fill",
 	"order": 20,
 	"integrations": [
 		{
-			"integration": "Fleet bridge",
+			"integration": "Fleetyard",
 			"actions": [
-				"bridge_status",
-				"bridge_sync",
-				"bridge_fleets",
-				"bridge_connect",
-				"bridge_setup",
-				"tell_fleet",
+				"fleet_list",
+				"fleet_feed",
+				"fleet_people",
+				"fleet_notifications",
+				"reviews_waiting",
 				"notification_state",
+				"tell_fleet",
 				"send_to_first_mate"
 			],
 			"events": ["resource_changed"],
-			"why": "Shows your fleet's feed, members, notifications and reviews through the Fleet bridge you run on this computer, sends what you write to the fleet, and hands fleet items to your first mate as Inbox notes."
+			"why": "Shows your fleet's feed, members, notifications and reviews through your Fleetyard connection, sends what you write to the fleet, and hands fleet items to your first mate."
 		},
 		{
 			"integration": "github",

@@ -25,7 +25,6 @@ describe('the plugins step', () => {
 		expect(bundled).toEqual(
 			expect.arrayContaining([
 				['vault', true],
-				['shared-review', false],
 				['github-issues', false],
 				['project-links', false]
 			])
