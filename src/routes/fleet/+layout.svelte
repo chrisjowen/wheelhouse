@@ -24,7 +24,7 @@
 >
 
 {#if bleed}
-	<main class="flex flex-col">{@render children()}</main>
+	<main class="flex h-[max(28rem,calc(100dvh-3.75rem-1px))] flex-col">{@render children()}</main>
 {:else}
 	<main class="px-4 py-6 sm:px-6 lg:px-10">
 		<div class="surface px-5 py-6 sm:px-8 sm:py-8">

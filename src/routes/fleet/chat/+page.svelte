@@ -103,7 +103,7 @@
 			</p>
 		{/if}
 	</div>
-	<div class="fleet-chat flex-1" data-testid="fleet-chat">
+	<div class="fleet-chat min-h-0 flex-1" data-testid="fleet-chat">
 		{#key fleet.slug}
 			<PluginElement {entry} data={{ transport }} />
 		{/key}
@@ -111,9 +111,9 @@
 {/if}
 
 <style>
-	/* The chat fills the panel below Wheelhouse's header, flat like Firstmate's own chat. */
+	/* The chat fills what the page leaves below the fleet switcher, flat like Firstmate's own chat. */
 	.fleet-chat :global(.fct) {
-		height: max(28rem, calc(100dvh - 3.75rem - 1px));
+		height: 100%;
 		border: 0;
 		border-radius: 0;
 		box-shadow: none;
