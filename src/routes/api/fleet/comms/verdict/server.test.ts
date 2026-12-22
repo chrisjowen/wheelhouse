@@ -14,6 +14,7 @@ const mates = { ask: vi.fn(), verdict: vi.fn() };
 
 vi.mock('$lib/server/runtime', () => ({
 	fleetCloud: async () => cloud,
+	commsCloud: async () => cloud,
 	getRuntime: async () => ({ configured: true, messenger })
 }));
 vi.mock('$lib/server/cloud/local', () => ({ localMateReviews: () => mates }));
