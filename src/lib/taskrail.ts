@@ -214,3 +214,14 @@ export function segments(
 							: 'next'
 		}));
 }
+
+/**
+ * Where in its segments a task stands: the step under way, else (landed work,
+ * every step up to where it stands done) the last one done, so landed work
+ * whose passage goes on to a release says Landed, not the release still to
+ * come. -1 when there are no steps.
+ */
+export function stepOn(segs: { state: 'done' | 'now' | 'next' }[]): number {
+	const at = segs.findIndex((s) => s.state === 'now');
+	return at >= 0 ? at : segs.findLastIndex((s) => s.state === 'done');
+}

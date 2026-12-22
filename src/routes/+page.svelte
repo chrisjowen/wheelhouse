@@ -21,7 +21,6 @@
 	import { chatDecision, chatDraft, chatMention } from '$lib/chat/mention';
 	import Chat from '$lib/components/firstmate/Chat.svelte';
 	import TaskRail from '$lib/components/firstmate/TaskRail.svelte';
-	import TaskLogbook from '$lib/components/firstmate/TaskLogbook.svelte';
 	import TaskPanelTabs from '$lib/components/firstmate/TaskPanelTabs.svelte';
 	import TaskFocus, { FIRSTMATE_TAB } from '$lib/components/firstmate/TaskFocus.svelte';
 	import TaskView, { type TaskRead, type TaskSeed } from '$lib/components/wh/TaskView.svelte';
@@ -44,9 +43,14 @@
 		taskRail,
 		type RailTask
 	} from '$lib/taskrail';
-	import { focusTabs, taskTabs as pageTabs, type TaskTab } from '$lib/taskpage';
+	import {
+		focusTabs,
+		panelTabs,
+		taskTabs as pageTabs,
+		TIMELINE,
+		type TaskTab
+	} from '$lib/taskpage';
 	import type { TaskDetail, TimelineEntry } from '$lib/types';
-	import { panelTabs, PASSAGE_TAB } from '$lib/tasklogbook';
 	import { taskEvents } from '$lib/chat/taskevents';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import {
@@ -83,11 +87,10 @@
 	 *
 	 * On a wide screen a focused task splits the page: the chat stays on the
 	 * left, never covered, and beside it a panel with tabs across its top: the
-	 * Overview (what the task is doing, what waits, its pull request and preview
-	 * at a glance, and its passage, with what happened at each step) first, then
-	 * the Timeline and the task's views; the panel resizes, widens and folds to a
-	 * spine. The rail meanwhile stays in full beside the chat. Narrower, the switches sit under the
-	 * task as tabs in place of the chat, the logbook among them as Passage.
+	 * Overview (its passage across the top, its key facts and the whole timeline
+	 * under it) first, then the task's views; the panel resizes, widens and folds
+	 * to a spine. The rail meanwhile stays in full beside the chat. Narrower, the
+	 * switches sit under the task as tabs in place of the chat.
 	 *
 	 * New task on the rail (⌥N) starts a New task conversation (lib/chat/specs.ts), read as its
 	 * own thread (`?thread=spec-…`) with its header over the chat and its draft spec beside it
@@ -104,7 +107,11 @@
 
 	// ---- focus: the task read, and its switch ----
 	const focus = $derived(page.url.searchParams.get('task'));
-	const tab = $derived(page.url.searchParams.get('tab') || FIRSTMATE_TAB);
+	// The Overview and Passage switches are now one, the Overview: their old links open it.
+	const tab = $derived.by(() => {
+		const asked = page.url.searchParams.get('tab');
+		return asked === 'overview' || asked === 'passage' ? TIMELINE : asked || FIRSTMATE_TAB;
+	});
 	/** Focuses the conversation on a task (null: all of it), on its Firstmate chat unless a switch is named. */
 	function focusOn(id: string | null, switchTo: string | null = null) {
 		const url = new URL(page.url);
@@ -353,8 +360,6 @@
 				problem: `The task’s details cannot be read: ${(e as Error)?.message ?? e}`
 			}));
 	}
-	// The task's evidence as its view last read it, for the logbook beside the chat.
-	let focusDetail = $state<{ id: string; detail: TaskDetail | null }>({ id: '', detail: null });
 	const seed = $derived<TaskSeed | null>(
 		mounted && focus ? { id: focus, detail: untrack(() => readTask(focus)), slotsAt: 0 } : null
 	);
@@ -407,10 +412,6 @@
 				: []
 	);
 	let coverScroller = $state<HTMLElement | null>(null);
-	// Narrow, the logbook is a switch of its own, after the chat's.
-	const narrowSwitches = $derived(
-		focusTask ? [{ id: PASSAGE_TAB, label: 'Passage' }, ...switches] : switches
-	);
 
 	const plugins = $derived(slots.entries(slotKey.fleet, data.slots, data.slotsAt));
 	$effect(() => {
@@ -464,10 +465,10 @@
 	// Narrow: the chat alone, the rail as a sheet. Wide: a docked rail, resizable, its width remembered.
 	let wide = $state(true);
 	let railOpen = $state(true);
-	// Wide and focused: the chat, and beside it the task's panel, its tab the switch (the Overview,
-	// the logbook, by default; it stands in for the task's own overview there too).
+	// Wide and focused: the chat, and beside it the task's panel, its tab the switch (the
+	// Overview by default).
 	const split = $derived(wide && !!focus);
-	const panelTab = $derived(tab === FIRSTMATE_TAB || tab === 'overview' ? PASSAGE_TAB : tab);
+	const panelTab = $derived(tab === FIRSTMATE_TAB ? TIMELINE : tab);
 	const panelSwitches = $derived(focusTask ? panelTabs(switches) : []);
 	// Wide, the rail stays docked in full beside the chat, a task focused or not.
 	const railDocked = $derived(wide && railOpen);
@@ -484,7 +485,7 @@
 	/** A tab shown in the panel, unfolded if it was folded. */
 	function showPanel(next: string) {
 		if (panelFolded) foldPanel(false);
-		pickTab(next === PASSAGE_TAB ? FIRSTMATE_TAB : next);
+		pickTab(next === TIMELINE ? FIRSTMATE_TAB : next);
 	}
 	function toggleRail() {
 		railOpen = !railOpen;
@@ -650,7 +651,7 @@
 			flag={focusCard?.flag ?? (focusTask ? taskFlag(focusTask) : null)}
 			sign={focusCard?.state ?? (focusTask ? stateOf(focusTask, null) : null)}
 			line={focusCard?.line ?? (focusTask ? lineOf(focusTask, null) : null)}
-			tabs={narrowSwitches}
+			tabs={switches}
 			active={tab}
 			callWaiting={!!focusCard?.call}
 			{fresh}
@@ -672,25 +673,12 @@
 				{seed}
 				embedded
 				bare
-				tab={tab === FIRSTMATE_TAB || tab === PASSAGE_TAB ? null : tab}
+				tab={tab === FIRSTMATE_TAB ? null : tab}
 				scroller={coverScroller}
 				ontabs={(tabs) => (taskTabs = { id: focus, tabs })}
 				ontab={pickTab}
-				ondetail={(detail) => (focusDetail = { id: focus, detail })}
 			/>
 		{/key}
-	{/if}
-{/snippet}
-
-{#snippet logbook(tabbed = false)}
-	{#if focusTask}
-		<TaskLogbook
-			task={focusTask}
-			detail={focusDetail.id === focusTask.id ? focusDetail.detail : null}
-			tabs={switches}
-			{tabbed}
-			onTab={split ? showPanel : pickTab}
-		/>
 	{/if}
 {/snippet}
 
@@ -714,8 +702,7 @@
 			class="[container-type:size] no-scrollbar h-full overflow-y-auto"
 			data-focus-switch={tab}
 		>
-			{#if tab === PASSAGE_TAB}{@render logbook(true)}{/if}
-			<div hidden={tab === PASSAGE_TAB}>{@render taskView()}</div>
+			{@render taskView()}
 		</div>
 	{/if}
 {/snippet}
@@ -784,16 +771,11 @@
 							aria-label="The task's {panelSwitches.find((s) => s.id === panelTab)?.label ??
 								'view'}"
 						>
-							<div class="min-h-0 flex-1" hidden={panelTab !== PASSAGE_TAB}>
-								{@render logbook()}
-							</div>
-							<!-- The task's views stay drawn behind the Overview, so a live preview keeps running.
-							     Sized as a container, so a view can fill it (the live preview). -->
+							<!-- Sized as a container, so a view can fill it (the live preview). -->
 							{#if seed}
 								<div
 									bind:this={coverScroller}
 									class="[container-type:size] no-scrollbar min-h-0 flex-1 overflow-y-auto"
-									hidden={panelTab === PASSAGE_TAB}
 									data-focus-switch={panelTab}
 								>
 									{@render taskView()}

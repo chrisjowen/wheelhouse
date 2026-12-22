@@ -40,7 +40,7 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
 
   ![A decision in the Firstmate chat: Firstmate's message, then the card asking which onboarding design should ship, with a written answer, a note and Discuss to talk it through](docs/screenshots/chat-decision.png)
 
-- 🧭 **One bridge for every task.** Beside the chat, every task in play as a card with its passage as a bar and a flag for anything stuck or waiting on you. Select one to focus the conversation on it, with its Overview, Timeline, Live preview, Changes, Docs and Screenshots a click away; open a project for all its work.
+- 🧭 **One bridge for every task.** Beside the chat, every task in play as a card with its passage as a bar and a flag for anything stuck or waiting on you. Select one to focus the conversation on it, with its Overview (passage, key facts and whole timeline in one), Live preview, Changes, Docs and Screenshots a click away; open a project for all its work.
 
   ![A project page: lumen's banner with what needs you, a row of tabs for its work, issues, links, secrets and passage, and the tasks waiting on your move](docs/screenshots/project.png)
 
