@@ -15,7 +15,10 @@ let log: CommsLog;
 let state: 'online' | 'connecting' | 'stopped';
 let cloud: { ask: ReturnType<typeof vi.fn>; machines: ReturnType<typeof vi.fn> } | null;
 
-vi.mock('$lib/server/runtime', () => ({ fleetCloud: async () => cloud }));
+vi.mock('$lib/server/runtime', () => ({
+	fleetCloud: async () => cloud,
+	commsCloud: async () => cloud
+}));
 vi.mock('$lib/server/cloud/local', () => ({
 	localComms: () => ({ log }),
 	cloudSettings: () => ({ readStatus: async () => ({ state }) })

@@ -4,6 +4,7 @@ import { Command, InvalidArgumentError } from 'commander';
 import { defaultPluginsDir } from '../src/lib/server/plugins/installed';
 import { addPresetStep, STEP_PRESETS, type StepPreset } from '../src/lib/server/passages/presets';
 import { LOOPBACK_HOST } from '../src/lib/server/session';
+import { noteFromArg, REQUEST_ID } from '../src/lib/reviewrequests';
 import { askTerminal } from './plugin';
 import { readRunning, RESTART_PATH, type RunningRecord } from './running';
 
@@ -11,8 +12,9 @@ import { readRunning, RESTART_PATH, type RunningRecord } from './running';
  * The commands an agent (Firstmate, or a crewmate) runs against a running
  * Wheelhouse instead of scraping its pages: `status`, `doctor`, `restart`,
  * `plugin search|inspect|config|role`, `service`, `passage`, `preview check`,
- * `inbox` and `fleet verdict`. Each finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL,
- * else the one running record in the plugins directory (cli/running.ts), and
+ * `inbox`, `fleet verdict`, `fleet first-pass`, `fleet applied` and `fleet chat post`. Each
+ * finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL, else the one running record in the
+ * plugins directory (cli/running.ts), and
  * makes changes with that record's token as `Authorization: Bearer`, which
  * the server takes only for the routes open to agents
  * (src/lib/server/agentauth.ts); the captain's own calls are refused with the
@@ -1038,7 +1040,131 @@ export function fleetCommand(deps: AgentDeps): Command {
 				)
 			)
 	);
+	// The fleet review loop (src/lib/reviewrequests.ts): a first pass on a request the captain
+	// accepted, and a teammate's verdict applied on the captain's PR.
+	cmd.addCommand(
+		withInstance(new Command('first-pass'))
+			.description(
+				'Hand the captain your first pass on a review request they accepted: a draft they edit before sending their verdict. It stays on this computer; the fleet hears only how many notes you made.'
+			)
+			.argument('<request>', 'the review request, as the captain’s note names it', requestId)
+			.requiredOption('--summary <text>', 'what you found, in a line or two')
+			.option(
+				'--verdict <verdict>',
+				'what you would say: approve, comments or changes',
+				verdictWord
+			)
+			.option(
+				'--note <text>',
+				'a point: "<path>:<line>: words", "<path>: words", or words about the whole PR; repeat for more (50 at most)',
+				collect
+			)
+			.option('--json', 'print wheelhouse.fleet-first-pass.v1')
+			.action(
+				act(
+					deps,
+					async (
+						request: string,
+						o: Opts & { summary: string; verdict?: string; note?: string[] }
+					) => {
+						const client = await connect(o, deps);
+						const said = await client.post<{
+							fleet: string;
+							request: { pr: { title: string } } | null;
+							draft: { notes: unknown[] };
+						}>(`/api/fleet/review-requests/${request}/first-pass`, {
+							summary: o.summary,
+							verdict: o.verdict ?? null,
+							notes: (o.note ?? []).map(noteFromArg)
+						});
+						if (o.json)
+							return print(deps, 'fleet-first-pass', {
+								fleet: said.fleet,
+								request,
+								notes: said.draft.notes.length
+							});
+						deps.log(
+							`First pass kept for the captain (${said.draft.notes.length} notes)${said.request ? ` on “${said.request.pr.title}”` : ''}. They edit it and send the verdict.`
+						);
+					}
+				)
+			)
+	);
+	cmd.addCommand(
+		withInstance(new Command('applied'))
+			.description(
+				'Tell the fleet you applied a teammate’s verdict on the captain’s PR, once the captain asked you to and the fixes are pushed.'
+			)
+			.argument('<request>', 'the review request, as the captain’s note names it', requestId)
+			.option('--commit <sha>', 'the commit with the fixes')
+			.option('--note <text>', 'what you changed, in a line (500 characters at most)')
+			.option('--json', 'print wheelhouse.fleet-applied.v1')
+			.action(
+				act(deps, async (request: string, o: Opts & { commit?: string; note?: string }) => {
+					const client = await connect(o, deps);
+					const said = await client.post<{ fleet: string; replay: boolean }>(
+						`/api/fleet/review-requests/${request}/applied`,
+						{ commit: o.commit ?? null, note: o.note ?? null }
+					);
+					if (o.json)
+						return print(deps, 'fleet-applied', {
+							fleet: said.fleet,
+							request,
+							replay: said.replay
+						});
+					deps.log(
+						`${said.replay ? 'Already told' : 'Told'} ${said.fleet}: the verdict is applied.`
+					);
+				})
+			)
+	);
+	const chat = new Command('chat').description(
+		"Talk in the fleet's chat (Fleet → Chat) as the captain's first mate."
+	);
+	chat.addCommand(
+		withInstance(new Command('post'))
+			.description(
+				'Post in a fleet’s Crew room or one of its channels, labelled as the captain’s first mate, for the whole fleet to read (no secrets).'
+			)
+			.argument('<text>', 'what to say (4,000 characters at most)')
+			.requiredOption('--fleet <slug>', 'the fleet, as the note names it')
+			.option('--channel <channel>', 'a channel’s name or id, or crew for the Crew room', 'crew')
+			.option('--json', 'print wheelhouse.fleet-chat-post.v1')
+			.action(
+				act(deps, async (text: string, o: Opts & { fleet: string; channel: string }) => {
+					const client = await connect(o, deps);
+					const said = await client.post<ChatPostLike>('/api/fleet/comms/mate', {
+						fleet: o.fleet,
+						channel: o.channel,
+						text,
+						clientId: `mate-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+					});
+					if (o.json)
+						return print(deps, 'fleet-chat-post', {
+							fleet: said.fleet,
+							topic: said.topic.id,
+							cursor: said.event.cursor,
+							replay: said.replay
+						});
+					const where = said.topic.kind === 'crew_room' ? 'the Crew room' : `#${said.topic.title}`;
+					deps.log(`Posted to ${where} in ${said.fleet}, as the captain’s first mate.`);
+				})
+			)
+	);
+	cmd.addCommand(chat);
 	return cmd;
+}
+
+const requestId = (v: string) => {
+	if (!REQUEST_ID.test(v)) throw new InvalidArgumentError('Not a review request id (rrq_…).');
+	return v;
+};
+
+interface ChatPostLike {
+	fleet: string;
+	topic: { id: string; kind: string; title: string };
+	event: { cursor: number };
+	replay: boolean;
 }
 
 // ---------------------------------------------------------------------------

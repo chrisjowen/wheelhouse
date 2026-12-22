@@ -97,7 +97,8 @@ export function parseCommsEvent(v: unknown): CommsEvent | null {
 		actor: v.actor === null ? null : actor(v.actor),
 		body,
 		...(clientId ? { clientId } : {}),
-		...(v.hidden === true ? { hidden: true, body: {} } : {})
+		...(v.hidden === true ? { hidden: true, body: {} } : {}),
+		...(v.deleted === true ? { deleted: true, body: {} } : {})
 	};
 }
 
@@ -119,9 +120,12 @@ function person(v: unknown): CommsPerson | null {
 
 export const parseCommsPeople = (v: unknown): CommsPerson[] => list(v, MAX_PEOPLE, person);
 
-const KINDS = new Set(['crew_room', 'review', 'question']);
+const KINDS = new Set(['crew_room', 'channel', 'review', 'question']);
 
-function topic(v: unknown): CommsTopic | null {
+const count = (v: unknown) =>
+	typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? Math.min(v, 999) : 0;
+
+export function parseCommsTopic(v: unknown): CommsTopic | null {
 	if (!isObj(v)) return null;
 	const id = typeof v.id === 'string' && TOPIC.test(v.id) ? v.id : null;
 	if (!id || !KINDS.has(v.kind as string)) return null;
@@ -131,6 +135,7 @@ function topic(v: unknown): CommsTopic | null {
 		id,
 		kind: v.kind as CommsTopic['kind'],
 		title: line(v.title, 300) ?? '',
+		purpose: line(v.purpose, 200) ?? '',
 		state: line(v.state, 20) ?? 'open',
 		createdBy: line(v.createdBy, 64),
 		createdAt: time(v.createdAt),
@@ -138,6 +143,7 @@ function topic(v: unknown): CommsTopic | null {
 		lastAt: time(v.lastAt),
 		read,
 		unread: v.unread === true,
+		unreadCount: count(v.unreadCount),
 		...(isObj(v.pr) ? { pr: v.pr } : {})
 	};
 }
@@ -148,7 +154,7 @@ export function parseCommsSnapshot(v: unknown): CommsSnapshot | null {
 	const cursor = cursorOf(v.cursor);
 	const slug = line(v.fleet.slug, 64);
 	if (cursor === null || !slug || !SLUG.test(slug)) return null;
-	const topics = list(v.topics, MAX_TOPICS, topic);
+	const topics = list(v.topics, MAX_TOPICS, parseCommsTopic);
 	if (!topics.some((t) => t.kind === 'crew_room')) return null;
 	return {
 		schema: COMMS_SCHEMA,
@@ -201,13 +207,13 @@ export function parseHeadsDown(v: unknown): { headsDown: boolean; people: CommsP
  * opened it (asking again answers with the same topic).
  */
 export function parseCommsReview(v: unknown): { topic: CommsTopic; opened: boolean } | null {
-	const t = isObj(v) ? topic(v.topic) : null;
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
 	return t && t.kind === 'review' ? { topic: t, opened: (v as Obj).opened === true } : null;
 }
 
 /** §6.14's `POST …/comms/reviews/state`: the review topic, and whether it moved. */
 export function parseCommsReviewState(v: unknown): { topic: CommsTopic; changed: boolean } | null {
-	const t = isObj(v) ? topic(v.topic) : null;
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
 	return t && t.kind === 'review' ? { topic: t, changed: (v as Obj).changed === true } : null;
 }
 
@@ -215,7 +221,7 @@ export function parseCommsReviewState(v: unknown): { topic: CommsTopic; changed:
 export function parseCommsAsk(
 	v: unknown
 ): { topic: CommsTopic; event: CommsEvent; opened: boolean } | null {
-	const t = isObj(v) ? topic(v.topic) : null;
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
 	const event = isObj(v) ? parseCommsEvent(v.event) : null;
 	return t && t.kind === 'review' && event?.kind === 'review.asked'
 		? { topic: t, event, opened: (v as Obj).opened === true }
@@ -226,11 +232,64 @@ export function parseCommsAsk(
 export function parseCommsVerdict(
 	v: unknown
 ): { topic: CommsTopic; event: CommsEvent; replay: boolean } | null {
-	const t = isObj(v) ? topic(v.topic) : null;
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
 	const event = isObj(v) ? parseCommsEvent(v.event) : null;
 	return t && t.kind === 'review' && event?.kind === 'review.verdict'
 		? { topic: t, event, replay: (v as Obj).replay === true }
 		: null;
+}
+
+/**
+ * The crew chat contract's `GET …/comms/history`: one topic's events before a cursor, oldest
+ * first, and whether there are older ones.
+ */
+export function parseCommsHistory(
+	v: unknown
+): { topic: CommsTopic; events: CommsEvent[]; more: boolean } | null {
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
+	return t
+		? {
+				topic: t,
+				events: list((v as Obj).events, 100, parseCommsEvent),
+				more: (v as Obj).more === true
+			}
+		: null;
+}
+
+/** `POST …/comms/channels`: the channel made, its `topic.opened`, and whether a retry. */
+export function parseChannelMade(
+	v: unknown
+): { topic: CommsTopic; event: CommsEvent; replay: boolean } | null {
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
+	const event = isObj(v) ? parseCommsEvent(v.event) : null;
+	return t && t.kind === 'channel' && event
+		? { topic: t, event, replay: (v as Obj).replay === true }
+		: null;
+}
+
+/** `POST …/comms/<topic>/rename` and `…/archive`: the channel now, and the event when it changed. */
+export function parseChannelChanged(
+	v: unknown
+): { topic: CommsTopic; event?: CommsEvent; changed: boolean } | null {
+	const t = isObj(v) ? parseCommsTopic(v.topic) : null;
+	if (!t || t.kind !== 'channel') return null;
+	const event = parseCommsEvent((v as Obj).event);
+	return { topic: t, ...(event ? { event } : {}), changed: (v as Obj).changed === true };
+}
+
+/** `POST …/comms/edit` and `…/delete`: the message as readers now see it, and the event. */
+export function parsePostChanged(
+	v: unknown
+): { post: CommsEvent; event?: CommsEvent; changed: boolean; replay: boolean } | null {
+	const post = isObj(v) ? parseCommsEvent(v.post) : null;
+	if (!post) return null;
+	const event = parseCommsEvent((v as Obj).event);
+	return {
+		post,
+		...(event ? { event } : {}),
+		changed: (v as Obj).changed === true,
+		replay: (v as Obj).replay === true
+	};
 }
 
 /** One line of a fleet's log, or null when it is not one. */

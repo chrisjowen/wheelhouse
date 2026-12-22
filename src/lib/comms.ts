@@ -30,6 +30,8 @@ export interface CommsEvent {
 	clientId?: string;
 	/** A post a fleet owner or admin hid: it comes with an empty body. */
 	hidden?: boolean;
+	/** A post its author deleted: it keeps its place, with an empty body. */
+	deleted?: boolean;
 }
 
 export type Presence = 'around' | 'heads_down' | 'away';
@@ -47,8 +49,13 @@ export interface CommsPerson {
 
 export interface CommsTopic {
 	id: string;
-	kind: 'crew_room' | 'review' | 'question';
+	/** `channel`: a named topic channel any member makes (the crew chat contract, §2). */
+	kind: 'crew_room' | 'channel' | 'review' | 'question';
+	/** A channel's name, without its `#`. */
 	title: string;
+	/** What a channel is for; `""` for the rest. */
+	purpose: string;
+	/** `open`, or `archived` for a channel nobody posts in any more; `merged`, `closed`, `answered`. */
 	state: string;
 	createdBy: string | null;
 	createdAt: number;
@@ -57,6 +64,8 @@ export interface CommsTopic {
 	/** How far the person has read it. */
 	read: number;
 	unread: boolean;
+	/** Messages after `read` the person didn't write (their first mate's count), at most 999. */
+	unreadCount: number;
 	pr?: Record<string, unknown>;
 }
 

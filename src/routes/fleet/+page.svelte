@@ -12,7 +12,8 @@
 		fleetKnowledgeCard,
 		switchedOff,
 		type FleetFeatureView,
-		type FleetView
+		type FleetView,
+		type JoinedFleet
 	} from '$lib/fleet';
 	import { Button } from '$lib/components/ui/button';
 	import AlreadyRemote from '$lib/components/wh/remotes/AlreadyRemote.svelte';
@@ -69,6 +70,9 @@
 	let error = $state('');
 	let note = $state('');
 	let now = $state(Date.now());
+	// The fleets a pasted pairing key joined (one from a fleet invite's welcome page), shown as
+	// Fleet's done step until the captain goes on to one or disconnects.
+	let joined = $state<JoinedFleet[]>([]);
 
 	const pairing = $derived(view?.pairing && !view.pairing.error ? view.pairing : null);
 	const current = $derived(view?.gateways.find((g) => g.active) ?? null);
@@ -110,6 +114,7 @@
 		now = Date.now();
 		error = acted.error;
 		note = acted.note;
+		if (action === 'redeem' || action === 'leave') joined = acted.joined;
 		busy = null;
 		return acted.ok;
 	}
@@ -149,6 +154,7 @@
 		{now}
 		onact={act}
 		onchange={(v) => (fresh = v)}
+		bind:joined
 	/>
 {:else if view.state === 'not-joined'}
 	<FleetStart

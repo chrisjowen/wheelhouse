@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Check, Copy, LoaderCircle, Send, Square, TriangleAlert } from '@lucide/svelte';
+	import {
+		ChevronDown,
+		ChevronUp,
+		Copy,
+		LoaderCircle,
+		Send,
+		Square,
+		UserPlus
+	} from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { fleetFeedback, type FleetPeople } from '$lib/client/fleetfeedback.svelte';
 	import {
@@ -15,11 +23,11 @@
 	/**
 	 * Request feedback from fleet (lib/fleetreview.ts), the sheet Review ▾ opens:
 	 *
-	 * - **Request**: which of the captain's fleets, who reviews (people they pick, or
-	 *   everyone in it; fleet members only), whether reviewers may click and type in
-	 *   the app or only look, whether they may talk with the scribe (which runs here,
-	 *   on the captain's allowance), how long, and a note. A box says plainly who can
-	 *   open it. Fleetyard then asks for the captain's passkey on a page of its own.
+	 * - **Request** (*Ask the fleet to review*, as on a PR): who reviews (anyone in the fleet,
+	 *   or one teammate) and an optional note, then Send. Live access, the scribe and how long
+	 *   are on, on and 24 hours unless changed under More. With nobody else in the fleet it
+	 *   offers Invite a teammate instead. Fleetyard then asks for the captain's passkey on a
+	 *   page of its own. The sheet fits the window: the form scrolls and Send stays in view.
 	 * - **Manage**: each reviewer and where they are, Remove, Extend, the link on
 	 *   Fleetyard, and Stop sharing, which asks first. Verdicts that came back show
 	 *   here too, each with Pass to Firstmate.
@@ -34,8 +42,10 @@
 
 	let people = $state<FleetPeople | null>(null);
 	let fleet = $state('');
-	let who = $state<'people' | 'everyone'>('people');
-	let picked = $state<Record<string, boolean>>({});
+	/** Who reviews: everyone in the fleet, or one teammate's id. */
+	let to = $state('everyone');
+	/** The settings behind More: live access, the scribe, how long. */
+	let more = $state(false);
 	let click = $state(true);
 	let scribe = $state(true);
 	let minutes = $state(24 * 60);
@@ -70,7 +80,19 @@
 			minutes = lengths[lengths.length - 1].minutes;
 	});
 	const asked = $derived(
-		!chosen ? [] : who === 'everyone' ? chosen.people : chosen.people.filter((p) => picked[p.id])
+		!chosen ? [] : to === 'everyone' ? chosen.people : chosen.people.filter((p) => p.id === to)
+	);
+	$effect(() => {
+		if (to !== 'everyone' && chosen && !chosen.people.some((p) => p.id === to)) to = 'everyone';
+	});
+	const settingsLine = $derived(
+		[
+			click ? 'click and type' : 'look only',
+			scribe ? 'scribe on' : 'no scribe',
+			lengths.find((l) => l.minutes === minutes)?.label ?? ''
+		]
+			.filter(Boolean)
+			.join(' · ')
 	);
 	const ends = (m: number) =>
 		new Date(Date.now() + m * 60_000).toLocaleString([], {
@@ -94,7 +116,7 @@
 			{
 				task: sheet.task.id,
 				fleet,
-				reviewers: who === 'everyone' ? 'everyone' : asked.map((p) => p.id),
+				reviewers: to === 'everyone' ? 'everyone' : asked.map((p) => p.id),
 				minutes,
 				lookOnly: !click,
 				scribe,
@@ -140,8 +162,6 @@
 	};
 
 	const legend = 'font-mono text-[10.5px] tracking-[0.14em] text-muted-foreground uppercase';
-	const choice =
-		'flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-sm hover:bg-muted has-[:checked]:border-sea/60 has-[:checked]:bg-sea/5';
 </script>
 
 <Dialog.Root
@@ -151,11 +171,13 @@
 	}}
 >
 	<Dialog.Content
-		class="max-h-[92dvh] overflow-y-auto sm:max-w-xl"
+		class="flex max-h-[calc(100dvh_-_2rem)] min-w-0 flex-col gap-4 {sheet?.kind === 'manage'
+			? 'overflow-y-auto'
+			: 'overflow-hidden'} sm:max-w-lg"
 		data-fleet-feedback-sheet={sheet?.kind ?? ''}
 	>
 		{#if sheet}
-			<Dialog.Header>
+			<Dialog.Header class="min-w-0 shrink-0 pr-8">
 				<p class={legend}>Live preview</p>
 				<Dialog.Title class="font-title text-2xl font-normal">
 					{manage
@@ -164,7 +186,7 @@
 							: review && reviewLive(review)
 								? 'Out for fleet feedback'
 								: 'Fleet feedback'
-						: 'Request feedback from fleet'}
+						: 'Ask the fleet to review'}
 				</Dialog.Title>
 				<Dialog.Description class="truncate">
 					{sheet.task.title} ·
@@ -349,204 +371,142 @@
 				<p class="text-sm text-muted-foreground">
 					{people.message ?? 'This Mac is in no team fleet with other people yet.'}
 				</p>
+			{:else if chosen && !chosen.people.length}
+				<div class="space-y-3 text-sm" data-fleet-feedback-invite>
+					<p class="text-muted-foreground">
+						Nobody else is in {chosen.name} yet. Invite a teammate, and once they’re in you can ask them
+						to review.
+					</p>
+					<a
+						href="/fleet/people"
+						class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/85"
+						onclick={() => (fleetFeedback.sheet = null)}
+						><UserPlus class="size-4" aria-hidden="true" />Invite a teammate</a
+					>
+				</div>
 			{:else}
 				<form
-					class="space-y-4"
+					class="flex min-h-0 flex-1 flex-col gap-4"
 					onsubmit={(e) => {
 						e.preventDefault();
 						void request();
 					}}
 					data-fleet-feedback-request
 				>
-					{#if people.fleets.length > 1}
-						<fieldset class="space-y-1.5">
-							<legend class={legend}>Fleet</legend>
-							<select class="h-9 w-full rounded-md border bg-card px-2 text-sm" bind:value={fleet}>
-								{#each people.fleets as f (f.slug)}
-									<option value={f.slug}>{f.name} · {f.people.length + 1} people</option>
+					<div class="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6">
+						<label class="block space-y-1.5">
+							<span class={legend}>Who reviews it</span>
+							<select
+								class="h-9 w-full min-w-0 rounded-md border bg-card px-2 text-sm"
+								bind:value={to}
+								data-fleet-feedback-to
+							>
+								<option value="everyone">Anyone in {chosen?.name ?? 'the fleet'}</option>
+								{#each chosen?.people ?? [] as p (p.id)}
+									<option value={p.id}>{p.name}</option>
 								{/each}
 							</select>
-						</fieldset>
-					{/if}
-
-					<fieldset class="space-y-1.5">
-						<legend class={legend}>Who reviews{chosen ? ` · ${chosen.name}` : ''}</legend>
-						<label class={choice}>
-							<input
-								type="radio"
-								class="mt-1 accent-[var(--sea)]"
-								bind:group={who}
-								value="people"
-							/>
-							<span>
-								<b class="block font-medium">People I pick</b>
-								<span class="text-xs text-muted-foreground"
-									>Only they get a notification and can open it.</span
-								>
-							</span>
 						</label>
-						{#if who === 'people' && chosen}
-							<div class="grid gap-1 pl-7 sm:grid-cols-2" data-fleet-feedback-people>
-								{#each chosen.people as p (p.id)}
-									<label
-										class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
-									>
-										<input
-											type="checkbox"
-											class="accent-[var(--sea)]"
-											bind:checked={picked[p.id]}
-										/>
-										<span class="min-w-0 truncate"
-											>{p.name}{#if p.login}<span class="text-xs text-muted-foreground">
-													· @{p.login}</span
-												>{/if}</span
+
+						<label class="block space-y-1.5">
+							<span class={legend}>A note (optional)</span>
+							<textarea
+								class="block w-full resize-none rounded-md border bg-card px-2.5 py-2 text-sm"
+								rows="3"
+								maxlength="1000"
+								placeholder="What to look at, what you are unsure about…"
+								bind:value={note}></textarea>
+						</label>
+
+						<button
+							type="button"
+							class="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+							aria-expanded={more}
+							onclick={() => (more = !more)}
+							data-fleet-feedback-more
+							>{#if more}<ChevronUp class="size-3.5" aria-hidden="true" />{:else}<ChevronDown
+									class="size-3.5"
+									aria-hidden="true"
+								/>{/if}More{more ? '' : `: ${settingsLine}`}</button
+						>
+
+						{#if more}
+							<div class="space-y-3 rounded-lg border px-3 py-3" data-fleet-feedback-settings>
+								{#if people.fleets.length > 1}
+									<label class="block space-y-1.5">
+										<span class={legend}>Fleet</span>
+										<select
+											class="h-9 w-full rounded-md border bg-card px-2 text-sm"
+											bind:value={fleet}
 										>
+											{#each people.fleets as f (f.slug)}
+												<option value={f.slug}>{f.name}</option>
+											{/each}
+										</select>
 									</label>
-								{:else}
-									<p class="text-xs text-muted-foreground">Nobody else is in {chosen.name} yet.</p>
-								{/each}
+								{/if}
+								<label class="flex items-start gap-2.5 text-sm">
+									<input
+										type="checkbox"
+										class="mt-1 accent-[var(--sea)]"
+										disabled={!chosen?.limits.interact}
+										bind:checked={click}
+									/>
+									<span>
+										<b class="block font-medium">Click and type in the app</b>
+										<span class="text-xs text-muted-foreground"
+											>Reviewers act as whoever the app is signed in as: don’t share one signed in
+											to real accounts.</span
+										>
+									</span>
+								</label>
+								<label class="flex items-start gap-2.5 text-sm">
+									<input
+										type="checkbox"
+										class="mt-1 accent-[var(--sea)]"
+										disabled={!chosen?.limits.scribe}
+										bind:checked={scribe}
+									/>
+									<span>
+										<b class="block font-medium">Live discussion with the scribe</b>
+										<span class="text-xs text-muted-foreground"
+											>Runs on this computer, on your model allowance.</span
+										>
+									</span>
+								</label>
+								<div class="space-y-1.5">
+									<span class={legend}>How long</span>
+									<div class="flex flex-wrap gap-1 text-sm" role="group" aria-label="How long">
+										{#each lengths as l (l.minutes)}
+											<button
+												type="button"
+												class="cursor-pointer rounded-md border px-2.5 py-1 {minutes === l.minutes
+													? 'border-sea/60 bg-sea/15 font-semibold text-sea'
+													: 'hover:bg-muted'}"
+												aria-pressed={minutes === l.minutes}
+												onclick={() => (minutes = l.minutes)}>{l.label}</button
+											>
+										{/each}
+									</div>
+								</div>
 							</div>
 						{/if}
-						<label class={choice}>
-							<input
-								type="radio"
-								class="mt-1 accent-[var(--sea)]"
-								bind:group={who}
-								value="everyone"
-							/>
-							<span>
-								<b class="block font-medium">Everyone in {chosen?.name ?? 'the fleet'}</b>
-								<span class="text-xs text-muted-foreground"
-									>All {chosen?.people.length ?? 0} other members get a notification.</span
-								>
-							</span>
-						</label>
-					</fieldset>
 
-					<fieldset class="space-y-1.5">
-						<legend class={legend}>What they can do</legend>
-						<p class="rounded-md border px-3 py-2 text-sm">
-							<b class="block font-medium">Your live review, as you use it</b>
-							<span class="text-xs text-muted-foreground"
-								>The same page and panel: notes, pointing, marked areas, screenshots and the
-								feedback pack.</span
-							>
-						</p>
-						<label class={choice}>
-							<input
-								type="checkbox"
-								class="mt-1 accent-[var(--sea)]"
-								disabled={!chosen?.limits.interact}
-								bind:checked={click}
-							/>
-							<span>
-								<b class="block font-medium">Click and type in the app</b>
-								<span class="text-xs text-muted-foreground"
-									>{click
-										? 'They use the live app, as if on this computer.'
-										: 'Off: they can scroll and look; clicks and typing are blocked.'}</span
-								>
-							</span>
-						</label>
-						<label class={choice}>
-							<input
-								type="checkbox"
-								class="mt-1 accent-[var(--sea)]"
-								disabled={!chosen?.limits.scribe}
-								bind:checked={scribe}
-							/>
-							<span>
-								<b class="block font-medium">Live discussion with the scribe</b>
-								<span class="text-xs text-muted-foreground"
-									>{scribe
-										? 'They talk and ask; the scribe answers and takes notes. It runs on this computer, on your model allowance.'
-										: 'Off: they write notes, point and mark; no scribe.'}</span
-								>
-							</span>
-						</label>
-					</fieldset>
-
-					<fieldset class="space-y-1.5">
-						<legend class={legend}>How long</legend>
-						<div class="inline-flex overflow-hidden rounded-md border text-sm" role="group">
-							{#each lengths as l (l.minutes)}
-								<button
-									type="button"
-									class="cursor-pointer px-3 py-1.5 {minutes === l.minutes
-										? 'bg-sea/15 font-semibold text-sea'
-										: 'hover:bg-muted'}"
-									aria-pressed={minutes === l.minutes}
-									onclick={() => (minutes = l.minutes)}>{l.label}</button
-								>
-							{/each}
-						</div>
 						<p class="text-xs text-muted-foreground">
-							Ends {ends(minutes)} once you confirm it, or sooner if you stop it or the task lands.
+							Only {asked.length === 1 ? asked[0].name : `people in ${chosen?.name ?? 'the fleet'}`}
+							can open it, signed in to Fleetyard. You confirm it with your passkey first; it ends
+							{ends(minutes)}, or when you stop it.
 						</p>
-					</fieldset>
 
-					<fieldset class="space-y-1.5">
-						<legend class={legend}>A note for reviewers</legend>
-						<textarea
-							class="block w-full resize-none rounded-md border bg-card px-2.5 py-2 text-sm"
-							rows="3"
-							maxlength="1000"
-							placeholder="What to look at, what you are unsure about…"
-							bind:value={note}></textarea>
-					</fieldset>
+						{#if chosen && !chosen.mayAsk}
+							<p class="text-sm text-danger" role="alert">
+								{chosen.why ?? `You can’t ask ${chosen.name} for feedback.`}
+							</p>
+						{/if}
+						{#if failure}<p class="text-sm text-danger" role="alert">{failure}</p>{/if}
+					</div>
 
-					<section class="space-y-1.5" aria-label="Who can open it, plainly">
-						<p class={legend}>Who can open it, plainly</p>
-						<ul class="space-y-1.5 rounded-lg border bg-card px-3 py-2.5 text-sm">
-							<li class="flex gap-2">
-								<Check class="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
-								<span
-									>Only {asked.length ? names(asked.map((p) => p.name)) : 'the people you pick'}
-									can open it, signed in to Fleetyard as members of {chosen?.name}. A forwarded link
-									opens nothing for anyone else.</span
-								>
-							</li>
-							<li class="flex gap-2">
-								<Check class="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
-								<span
-									>They get Wheelhouse’s own live review of this preview, relayed from this computer
-									through your fleet’s gateway, and nothing else of this computer. Their sessions,
-									notes and screenshots are kept here. Fleetyard keeps who was asked and each
-									verdict with its summary.</span
-								>
-							</li>
-							{#if click}
-								<li class="flex gap-2">
-									<TriangleAlert class="mt-0.5 size-4 shrink-0 text-gold" aria-hidden="true" />
-									<span
-										>Reviewers can click and type as whoever the app is signed in as. Don’t share a
-										preview signed in to real accounts or using live payment keys.</span
-									>
-								</li>
-							{/if}
-							<li class="flex gap-2">
-								<Check class="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
-								<span
-									>You confirm it with your passkey on Fleetyard first. It ends {ends(minutes)}, or
-									the moment you stop it; stopping cuts the relay at once.</span
-								>
-							</li>
-						</ul>
-					</section>
-
-					{#if chosen && !chosen.mayAsk}
-						<p class="text-sm text-danger" role="alert">
-							{chosen.why ?? `You can’t ask ${chosen.name} for feedback.`}
-						</p>
-					{/if}
-					{#if failure}<p class="text-sm text-danger" role="alert">{failure}</p>{/if}
-
-					<Dialog.Footer class="items-center">
-						<span class="mr-auto text-xs text-muted-foreground"
-							>{asked.length
-								? `${asked.length} ${asked.length === 1 ? 'person gets' : 'people get'} a notification`
-								: 'Pick at least one person'}</span
-						>
+					<div class="flex shrink-0 justify-end border-t pt-4">
 						<button
 							class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-50"
 							disabled={!asked.length || busy || chosen?.mayAsk === false}
@@ -554,9 +514,9 @@
 							>{#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{:else}<Send
 									class="size-4"
 									aria-hidden="true"
-								/>{/if}Request feedback</button
+								/>{/if}Send</button
 						>
-					</Dialog.Footer>
+					</div>
 				</form>
 			{/if}
 		{/if}

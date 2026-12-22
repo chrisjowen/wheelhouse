@@ -5,6 +5,7 @@ import { CommsLog, CommsTail } from './comms';
 import { FleetReviews, ghPr } from './fleet-reviews';
 import { FleetSync } from './fleet';
 import { MateReviews } from './mate-reviews';
+import { ReviewRequests } from './review-requests';
 import { CloudFleets } from './fleets';
 import { DevPortal } from './portal';
 import { cloudDir, CloudSettings, CLOUD_KEYCHAIN_SERVICE } from './settings';
@@ -107,4 +108,26 @@ export function localMateReviews(env: NodeJS.ProcessEnv = process.env): MateRevi
 		};
 	}
 	return gm[MATES].mates;
+}
+
+const LOOP = Symbol.for('wheelhouse.review-requests');
+const gl = globalThis as unknown as Record<
+	symbol,
+	{ file: string; loop: ReviewRequests } | undefined
+>;
+
+/**
+ * The fleet review loop on this computer: first-pass drafts and what was asked of the first
+ * mate (cloud/review-requests.ts), kept beside the comms logs (one per process).
+ */
+export function localReviewRequests(env: NodeJS.ProcessEnv = process.env): ReviewRequests {
+	const file = path.join(cloudSettings(env).dir, 'comms', 'review-requests.json');
+	if (gl[LOOP]?.file !== file) {
+		const fleets = localCloudFleets(env);
+		gl[LOOP] = {
+			file,
+			loop: new ReviewRequests(file, { call: (method, p, body) => fleets.ask(method, p, body) })
+		};
+	}
+	return gl[LOOP].loop;
 }

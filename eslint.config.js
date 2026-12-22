@@ -16,8 +16,9 @@ export default ts.config(
 			'.serena/',
 			// The gateway type-checks with its own tsconfig (npm run check -w packages/gateway)
 			'packages/gateway/',
-			// Fleetyard's <fleet-comms> element, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
-			'plugins/fleet/wheelhouse/ui/fleet-comms.js'
+			// Fleetyard's <fleet-comms> and <fleet-chat> elements, vendored unchanged (plugins/fleet/wheelhouse/ui/VENDORED.md)
+			'plugins/fleet/wheelhouse/ui/fleet-comms.js',
+			'plugins/fleet/wheelhouse/ui/fleet-chat.js'
 		]
 	},
 	js.configs.recommended,

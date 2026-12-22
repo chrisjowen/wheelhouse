@@ -2,7 +2,7 @@ import { createPublicKey, verify } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SoftPasskey } from '../../../../tests/helpers/fake-cloud-gateway';
 import { pairingKeyPage } from '$lib/fleet';
-import { pairingKey, redeemPairingKey } from './pairing';
+import { joinedFleets, pairingKey, redeemPairingKey } from './pairing';
 import { pairingKeyChallenge } from './passkeys';
 import { newDeviceKey } from './protocol';
 
@@ -105,8 +105,57 @@ describe('pairing key, against Fleetyard’s contract (§3.7)', () => {
 		expect(sent[0].body).toMatchObject({ key: KEY, publicKey: key.publicKey });
 		expect(r).toMatchObject({
 			ok: true,
-			device: { user: 'Ann', pins: [{ id: passkey.id, name: 'MacBook Touch ID' }] }
+			device: { user: 'Ann', pins: [{ id: passkey.id, name: 'MacBook Touch ID' }] },
+			joined: []
 		});
+	});
+
+	it('names the fleet a key from an invite’s welcome page joined', async () => {
+		const passkey = new SoftPasskey('MacBook Touch ID');
+		const { f } = gateway(() => ({
+			status: 201,
+			body: {
+				status: 'approved',
+				deviceId: '7f3c1d2e-0000-4000-8000-000000000003',
+				name: MACHINE.name,
+				user: { name: 'Sam' },
+				fleets: [{ id: 'f-1', slug: 'larkspur', name: 'Larkspur Market' }],
+				pins: { passkeys: [passkey.pin], assertion: passkey.sign(FLEETYARD_CHALLENGE, GATEWAY) }
+			}
+		}));
+		const r = await redeemPairingKey(GATEWAY, newDeviceKey(), KEY, MACHINE, { fetch: f });
+		expect(r).toMatchObject({ ok: true, joined: [{ slug: 'larkspur', name: 'Larkspur Market' }] });
+	});
+
+	it('takes only well-formed fleets from the answer, at most 10', () => {
+		expect(joinedFleets(undefined)).toEqual([]);
+		expect(joinedFleets({ slug: 'larkspur', name: 'Larkspur' })).toEqual([]);
+		expect(
+			joinedFleets([
+				{ id: 'f-1', slug: 'larkspur', name: '  Larkspur Market ' },
+				{ id: 'f-2', slug: 'Larkspur', name: 'Upper case' },
+				{ id: 'f-3', slug: '-dash', name: 'Leading dash' },
+				{ id: 'f-4', slug: 'a/b', name: 'Slash' },
+				{ id: 'f-5', slug: 'x'.repeat(64), name: 'Too long a slug' },
+				{ id: 'f-6', slug: 'two-lines', name: 'Line one\nLine two' },
+				{ id: 'f-7', slug: 'long-name', name: 'n'.repeat(81) },
+				{ id: 'f-8', slug: 'blank', name: '   ' },
+				{ id: 'f-9', slug: 'no-name' },
+				'larkspur',
+				null,
+				{ id: 'f-10', slug: 'larkspur', name: 'Again' },
+				{ id: 'f-11', slug: 'night.watch_2', name: 'Night Watch' }
+			])
+		).toEqual([
+			{ slug: 'larkspur', name: 'Larkspur Market' },
+			{ slug: 'night.watch_2', name: 'Night Watch' }
+		]);
+		const many = Array.from({ length: 12 }, (_, i) => ({
+			id: `f${i}`,
+			slug: `f${i}`,
+			name: `F${i}`
+		}));
+		expect(joinedFleets(many).map((f) => f.slug)).toEqual(many.slice(0, 10).map((f) => f.slug));
 	});
 
 	it('refuses, and disconnects, when the passkey signed another challenge than the key’s', async () => {
