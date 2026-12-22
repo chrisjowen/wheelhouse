@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskSummary } from '../../../../../tests/helpers/task-summary';
 import type { PassageStep, TaskDetail } from '$lib/types';
 import type { TalkEntry } from '$lib/buildlog';
+import type { TaskTimeline as TaskTimelineStages } from '$lib/tasktimeline';
 import TaskTimeline from './TaskTimeline.svelte';
 import ChecksSection from './ChecksSection.svelte';
 
@@ -132,7 +133,7 @@ const evidence = createRawSnippet((s: () => PassageStep) => ({
 	render: () => `<p data-evidence="${s().key}"></p>`
 }));
 
-function render(strand: 'all' | 'talk' = 'all') {
+function render(strand: 'all' | 'talk' = 'all', extra: Record<string, unknown> = {}) {
 	app = mount(TaskTimeline, {
 		target: document.body,
 		props: {
@@ -142,7 +143,8 @@ function render(strand: 'all' | 'talk' = 'all') {
 			strand,
 			evidence,
 			onshot: () => {},
-			onpreview: () => {}
+			onpreview: () => {},
+			...extra
 		}
 	});
 	flushSync();
@@ -215,6 +217,47 @@ describe('revealing part of the timeline', () => {
 		expect(checks().getAttribute('data-open')).toBe('true');
 		expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe('All');
 		expect(checks().querySelector('[data-evidence="checks"]')).not.toBeNull();
+		scrolled.mockRestore();
+	});
+});
+
+describe('the Overview around the timeline', () => {
+	it('gives the passage across the top its stages, and the key facts when the stage under way began', () => {
+		const strip = createRawSnippet((tl: () => TaskTimelineStages) => ({
+			render: () =>
+				`<nav data-strip>${tl()
+					.sections.map((x) => `${x.step.key}@${x.at ?? '-'}`)
+					.join(' ')}</nav>`
+		}));
+		const facts = createRawSnippet((since: () => string | null) => ({
+			render: () => `<p data-facts-since="${since()}"></p>`
+		}));
+		render('all', { strip, facts });
+		const nav = document.querySelector('[data-strip]')!;
+		expect(nav.textContent).toBe(`queued@- building@${at(0)} checks@${at(20)}`);
+		// The strip comes first, then the facts (in a column of their own), then the story.
+		expect(nav.compareDocumentPosition(document.querySelector('[data-task-facts]')!)).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
+		expect(document.querySelector('[data-facts-since]')?.getAttribute('data-facts-since')).toBe(
+			at(20)
+		);
+		// The passage is the outline now: no list of stages of its own beside the story.
+		expect(document.querySelector('nav[aria-label="Stages"]')).toBeNull();
+	});
+
+	it('brings one stage into view, unfolded and unfiltered', async () => {
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+		render('talk');
+		const building = () => document.querySelector('[data-stage="building"]')!;
+		building().querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+		flushSync();
+		expect(building().getAttribute('data-open')).toBe('false');
+		await (app as unknown as { revealStage: (k: string) => Promise<void> }).revealStage('building');
+		flushSync();
+		expect(building().getAttribute('data-open')).toBe('true');
+		expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe('All');
+		expect(scrolled.mock.contexts.at(-1)).toBe(building());
 		scrolled.mockRestore();
 	});
 });
