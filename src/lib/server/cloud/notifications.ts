@@ -27,7 +27,9 @@ import {
  *   the pages hear.
  * - **Changed.** Dismiss, Undo, Hand to Firstmate and Clear are the person's own state,
  *   sent at once (`POST …/<id>/state`, `…/clear`) and shown before Fleetyard answers; a
- *   refusal puts the card back as it was.
+ *   refusal puts the card back as it was. A state Fleetyard could not be reached for is
+ *   kept here (`pending`) and sent again on each sync until it answers, and a sync never
+ *   reopens it meanwhile: a dismissed card stays dismissed.
  * - **Sent.** Tell the fleet, `/notify` and the captain's rules send through `send`.
  *
  * Kept in `<config>/cloud/notifications.json`: every open one, and the rest for three days.
@@ -66,12 +68,25 @@ export interface FleetNotifyDeps {
 	now?: () => number;
 }
 
+/** A state the person set that Fleetyard has not heard yet, by `<fleet>/<id>`. */
+interface PendingState {
+	fleet: string;
+	id: string;
+	state: Exclude<NotifyState, 'expired'>;
+	stateAt: number;
+	task: { id: string; title: string } | null;
+}
+
 interface Kept {
 	schema: typeof NOTIFY_CACHE_SCHEMA;
 	fleets: Record<string, { seq: number; items: FleetNotification[] }>;
+	pending: Record<string, PendingState>;
 }
 
-const empty = (): Kept => ({ schema: NOTIFY_CACHE_SCHEMA, fleets: {} });
+const empty = (): Kept => ({ schema: NOTIFY_CACHE_SCHEMA, fleets: {}, pending: {} });
+const STATES = ['open', 'dismissed', 'handed_to_firstmate'] as const;
+/** Fleetyard did not answer (status 0) or failed (5xx): not a refusal of the change itself. */
+const unreachable = (status: number) => status === 0 || status >= 500;
 const isObj = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,62}$/;
@@ -87,6 +102,23 @@ export function parseKept(v: unknown): Kept {
 			items: f.items
 				.map((n) => parseNotification(n, slug))
 				.filter((n): n is FleetNotification => !!n)
+		};
+	}
+	for (const [key, p] of Object.entries(isObj(v.pending) ? v.pending : {})) {
+		if (!isObj(p) || typeof p.fleet !== 'string' || typeof p.id !== 'string') continue;
+		if (!SLUG.test(p.fleet) || !ID.test(p.id) || key !== `${p.fleet}/${p.id}`) continue;
+		const state = STATES.find((s) => s === p.state);
+		if (!state) continue;
+		const t = isObj(p.task) ? p.task : null;
+		out.pending[key] = {
+			fleet: p.fleet,
+			id: p.id,
+			state,
+			stateAt: typeof p.stateAt === 'number' ? p.stateAt : 0,
+			task:
+				t && typeof t.id === 'string' && typeof t.title === 'string'
+					? { id: t.id, title: t.title }
+					: null
 		};
 	}
 	return out;
@@ -224,6 +256,9 @@ export class FleetNotify {
 					break;
 				}
 				for (const n of read.list) {
+					// Fleetyard has not heard what the person set yet: theirs wins meanwhile.
+					const p = kept.pending[`${slug}/${n.id}`];
+					if (p) Object.assign(n, { state: p.state, stateAt: p.stateAt, task: p.task ?? n.task });
 					const i = mine.items.findIndex((x) => x.id === n.id);
 					if (i >= 0) mine.items[i] = n;
 					else {
@@ -238,6 +273,7 @@ export class FleetNotify {
 			}
 			changed = this.trim(mine) || changed;
 		}
+		changed = (await this.resend(kept)) || changed;
 		for (const slug of Object.keys(kept.fleets))
 			if (!this.fleetNames.has(slug)) {
 				delete kept.fleets[slug];
@@ -295,17 +331,53 @@ export class FleetNotify {
 			`/v1/fleets/${encodeURIComponent(fleet)}/notifications/${encodeURIComponent(id)}/state`,
 			{ state, ...(task ? { task } : {}) }
 		);
+		const kept = await this.load();
+		const key = `${fleet}/${id}`;
+		if (!got.ok && unreachable(got.status)) {
+			// Kept here and sent again on the next sync: the card stays as the person left it.
+			kept.pending[key] = { fleet, id, state, stateAt: n.stateAt, task: n.task ?? null };
+			await this.save();
+			await this.changed();
+			return { ok: true, value: n };
+		}
+		delete kept.pending[key];
 		if (!got.ok) {
 			Object.assign(n, before);
 			if (got.status === 409) n.state = 'expired';
+			await this.save();
 			await this.changed();
-			return { ok: false, status: got.status || 502, message: got.message };
+			return { ok: false, status: got.status, message: got.message };
 		}
 		const back = isObj(got.value) ? parseNotification(got.value.notification, fleet) : null;
 		if (back) Object.assign(n, back);
 		await this.save();
 		await this.changed();
 		return { ok: true, value: n };
+	}
+
+	/** Sends again each state Fleetyard could not be reached for; true when any settled. */
+	private async resend(kept: Kept): Promise<boolean> {
+		let settled = false;
+		for (const [key, p] of Object.entries(kept.pending)) {
+			if (!this.fleetNames.has(p.fleet)) continue;
+			const got = await this.deps.call<unknown>(
+				'POST',
+				`/v1/fleets/${encodeURIComponent(p.fleet)}/notifications/${encodeURIComponent(p.id)}/state`,
+				{ state: p.state, ...(p.task ? { task: p.task } : {}) }
+			);
+			if (!got.ok && unreachable(got.status)) continue;
+			delete kept.pending[key];
+			settled = true;
+			const n = kept.fleets[p.fleet]?.items.find((x) => x.id === p.id);
+			if (!n) continue;
+			// Refused after all: dropped; a 409 means it expired meanwhile.
+			if (!got.ok) n.state = got.status === 409 ? 'expired' : n.state;
+			else {
+				const back = isObj(got.value) ? parseNotification(got.value.notification, p.fleet) : null;
+				if (back) Object.assign(n, back);
+			}
+		}
+		return settled;
 	}
 
 	/** Clear: the person's open notifications in a fleet, up to the highest seq the thread showed. */

@@ -10,9 +10,11 @@ import {
 	currentReviewSurface,
 	currentNavSections,
 	currentFleets,
+	fleetChatOn,
 	fleetCloud
 } from '$lib/server/runtime';
 import { FLEET_FIRST_VERSION } from '$lib/fleet';
+import { FLEET_CHAT_SECTION } from '$lib/nav';
 import { FLEET_COOKIE, type FleetsView } from '$lib/fleets';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
 import { cloudSettings } from '$lib/server/cloud/local';
@@ -55,9 +57,11 @@ export const load: LayoutServerLoad = async ({ request, cookies, locals }) => {
 			screen: locals.screen,
 			sessionToken: sessionToken()
 		} as never;
-	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off.
-	const navSections = await currentNavSections();
+	// The bundled plugins' menu sections that are on: Fleet's, unless the captain turned it off,
+	// and Fleet → Chat while Crew chat is on too.
+	const navSections = [...(await currentNavSections())];
 	const fleet = navSections.includes('fleet/menu');
+	if (fleet && features.crewChat && (await fleetChatOn())) navSections.push(FLEET_CHAT_SECTION);
 	return {
 		navSections,
 		features,

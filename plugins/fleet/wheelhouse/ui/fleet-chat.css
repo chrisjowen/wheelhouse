@@ -1,0 +1,188 @@
+/*
+ * <fleet-chat> (static/fleet-chat.js): a fleet's crew chat, full screen, as Wheelhouse and Fleetyard both
+ * show it (docs/design.md, "Fleet comms", "Crew chat"). Wheelhouse vendors this file with the script,
+ * pinned by Fleetyard release. Everything is scoped to .fct and drawn with the design tokens both apps
+ * define on :root, as fleet-comms.css is: --background, --foreground, --card, --muted,
+ * --muted-foreground, --border, --input, --ring, --danger, --nav, --gold, --teal, --working, --hair,
+ * --radius, --font-sans, --font-title and --font-mono. The element fills its host's height: the host
+ * gives it one.
+ */
+fleet-chat { display: block; min-width: 0; height: 100%; }
+
+/* What the view needs from a host page, so it stands on its own. */
+.fct { position: relative; display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); height: 100%; min-height: 24rem; font-family: var(--font-sans); color: var(--foreground); background: var(--background); overflow: hidden; }
+.fct svg { flex-shrink: 0; }
+.fct .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+:where(.fct) a { color: inherit; }
+:where(.fct) button { font: 500 0.86rem/1 var(--font-sans); cursor: pointer; }
+.fct [data-hue='0'] { --hue: #23607f; } .fct [data-hue='1'] { --hue: #2e6a4f; } .fct [data-hue='2'] { --hue: #a88734; }
+.fct [data-hue='3'] { --hue: #8a4b3a; } .fct [data-hue='4'] { --hue: #5a4f86; } .fct [data-hue='5'] { --hue: #4f6f78; }
+.fct code { background: var(--muted); padding: 0.05rem 0.3rem; border-radius: 0.25rem; font: 0.84em var(--font-mono); }
+.fct-label { font-family: var(--font-mono); font-size: 0.64rem; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted-foreground); margin: 0; }
+.fct .hint { font-size: 0.75rem; color: var(--muted-foreground); font-weight: 400; }
+.fct-loading { display: flex; align-items: center; justify-content: center; }
+.fct-wait { color: var(--muted-foreground); font-size: 0.9rem; }
+.fct-wait a { color: var(--gold); }
+
+.fct-iconbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 1.7rem; width: 1.7rem; padding: 0; border: 0; border-radius: 0.4rem; background: none; box-shadow: none; color: var(--muted-foreground); }
+.fct-iconbtn:hover { color: var(--foreground); background: var(--muted); }
+.fct-btn { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0 0.7rem; border-radius: 0.45rem; border: 1px solid var(--hair); background: var(--card); color: var(--foreground); box-shadow: none; }
+.fct-btn:hover { border-color: var(--border); background: var(--muted); }
+.fct-btn:disabled { opacity: 0.6; cursor: default; }
+.fct-send { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.1rem; min-height: 0; padding: 0 0.9rem; border-radius: 0.5rem; border: 0; background: var(--foreground); color: var(--background); font-weight: 600; box-shadow: none; }
+.fct-send.sm { height: 1.9rem; padding: 0 0.75rem; }
+.fct-send:disabled { opacity: 0.6; }
+.fct-pill { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 0.25rem; padding: 0 0.4rem; font-size: 0.72rem; line-height: 1.2rem; font-weight: 550; color: var(--muted-foreground); background: var(--muted); vertical-align: 1px; }
+
+/* ---- avatars and presence ---- */
+.fct-av { position: relative; display: inline-flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; font-size: 0.66rem; font-weight: 650; letter-spacing: 0.04em; color: var(--foreground);
+	border: 1px solid color-mix(in srgb, var(--hue, var(--muted-foreground)) 45%, var(--hair)); background: color-mix(in srgb, var(--hue, var(--muted-foreground)) 18%, var(--card)); }
+.fct-av.sm { width: 1.5rem; height: 1.5rem; font-size: 0.55rem; }
+.fct-av.xs { width: 1.15rem; height: 1.15rem; font-size: 0.5rem; }
+.fct-av.mate { border-radius: 0.45rem; border-style: dashed; background: color-mix(in srgb, var(--hue, var(--muted-foreground)) 7%, var(--card)); color: color-mix(in srgb, var(--hue, var(--muted-foreground)) 80%, var(--foreground)); }
+.fct-av.mate svg { width: 55%; height: 55%; }
+.fct-avw { position: relative; display: inline-flex; }
+.fct-pres { position: absolute; right: -2px; bottom: -2px; width: 0.6rem; height: 0.6rem; border-radius: 999px; border: 2px solid var(--nav); background: var(--muted-foreground); }
+.fct-pres.around { background: var(--teal); }
+.fct-pres.heads_down { background: var(--working); }
+.fct-pres.away { background: var(--nav); box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+
+/* ---- the rail ---- */
+.fct-rail { display: flex; flex-direction: column; min-height: 0; background: var(--nav); border-right: 1px solid var(--hair); }
+.fct-railscroll { flex: 1; overflow-y: auto; padding: 0.9rem 0.6rem 1rem; }
+.fct-fleet { display: flex; flex-direction: column; gap: 0.15rem; padding: 0 0.65rem 0.4rem; }
+.fct-fleet strong { font: 400 1.35rem/1.15 var(--font-title); }
+.fct-live { font-size: 0.72rem; color: var(--muted-foreground); display: inline-flex; align-items: center; gap: 0.35rem; }
+.fct-live::before { content: ''; width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--muted-foreground); }
+.fct-live[data-state='live']::before { background: var(--teal); }
+.fct-live[data-state='retry']::before { background: var(--working); }
+.fct-sect { margin-top: 0.9rem; }
+.fct-sect > header { display: flex; align-items: center; gap: 0.4rem; padding: 0 0.65rem; margin-bottom: 0.3rem; min-height: 1.7rem; }
+.fct-sect > header .fct-iconbtn { margin-left: auto; }
+.fct-archived > summary { display: flex; align-items: center; gap: 0.4rem; padding: 0 0.65rem; margin-bottom: 0.3rem; min-height: 1.7rem; cursor: pointer; list-style: none; color: var(--muted-foreground); }
+.fct-archived > summary::-webkit-details-marker { display: none; }
+.fct-archived > summary svg { transition: transform 0.15s; transform: rotate(-90deg); }
+.fct-archived[open] > summary svg { transform: none; }
+.fct-archived .fct-ch { opacity: 0.75; }
+.fct-ch { display: flex; align-items: center; gap: 0.55rem; min-height: 2rem; padding: 0.2rem 0.65rem; border-radius: 0.45rem; color: color-mix(in srgb, var(--foreground) 78%, transparent); text-decoration: none; font-size: 0.9rem; border: 1px solid transparent; }
+.fct-ch:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.fct-ch[aria-current='true'] { background: var(--card); border-color: color-mix(in srgb, var(--teal) 45%, var(--hair)); color: var(--foreground); }
+.fct-ch .hash, .fct-head .hash, .fct-namebox .hash { color: var(--muted-foreground); font: 500 0.95rem var(--font-mono); }
+.fct-ch .hash { width: 1rem; text-align: center; }
+.fct-ch .ti { display: inline-flex; width: 1rem; justify-content: center; color: var(--muted-foreground); }
+.fct-ch .t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fct-ch.unread .t { font-weight: 650; color: var(--foreground); }
+.fct-badge { margin-left: auto; font: 600 0.68rem var(--font-mono); color: var(--on-accent, #fff); background: var(--gold); border-radius: 999px; padding: 0 0.42rem; line-height: 1.15rem; }
+.fct-person { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 0.55rem; padding: 0.3rem 0.65rem; border-radius: 0.45rem; }
+.fct-person .fct-avw { grid-row: span 2; }
+.fct-person .nm { font-size: 0.88rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fct-person .st { grid-column: 2; font-size: 0.72rem; color: var(--muted-foreground); line-height: 1.2; }
+.fct-person.off .nm { color: var(--muted-foreground); }
+.fct-person.off .fct-av { opacity: 0.6; }
+.fct-mate { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.2rem 1.55rem; padding: 0.15rem 0.6rem 0.15rem 0.5rem; border-left: 1px dashed var(--border); font-size: 0.76rem; color: var(--muted-foreground); }
+.fct-mate.none { opacity: 0.65; }
+.fct-mate .mdot { flex: none; width: 0.42rem; height: 0.42rem; border-radius: 999px; margin-left: auto; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.fct-mate .mdot.on { background: var(--teal); box-shadow: none; }
+.fct-privacy { margin: 1rem 0.65rem 0; padding: 0.65rem 0.75rem; border: 1px dashed var(--border); border-radius: 0.5rem; font-size: 0.76rem; color: var(--muted-foreground); line-height: 1.45; }
+.fct-privacy b { color: var(--foreground); font-weight: 600; }
+.fct-railfoot { border-top: 1px solid var(--hair); padding: 0.6rem 0.75rem; display: flex; align-items: center; gap: 0.6rem; }
+.fct-railfoot .who-me { min-width: 0; flex: 1; font-size: 0.84rem; line-height: 1.25; }
+.fct-railfoot .who-me b { display: block; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fct-railfoot .who-me span { font-size: 0.74rem; color: var(--muted-foreground); }
+.fct-hd { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 0; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); border-radius: 999px; padding: 0.25rem 0.4rem 0.25rem 0.5rem; box-shadow: none; }
+.fct-hd .sw { width: 1.7rem; height: 0.95rem; border-radius: 999px; background: var(--muted); position: relative; border: 1px solid var(--border); }
+.fct-hd .sw::after { content: ''; position: absolute; top: 1px; left: 1px; width: 0.7rem; height: 0.7rem; border-radius: 999px; background: var(--muted-foreground); transition: transform 0.15s; }
+.fct-hd[aria-pressed='true'] { color: var(--working); border-color: color-mix(in srgb, var(--working) 50%, var(--border)); }
+.fct-hd[aria-pressed='true'] .sw::after { transform: translateX(0.72rem); background: var(--working); }
+
+/* ---- the conversation ---- */
+.fct-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.fct-head { display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--hair); min-width: 0; }
+.fct-head h1 { font: 400 1.55rem/1.15 var(--font-title); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fct-head h1 em { font-style: italic; color: var(--gold); }
+.fct-head .hash { font-size: 1.2rem; margin-right: 0.1rem; }
+.fct-head .sub { font-size: 0.8rem; color: var(--muted-foreground); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fct-head .ttl { min-width: 0; flex: 1; }
+.fct-head .acts { display: flex; align-items: center; gap: 0.35rem; }
+.fct-back { display: none; }
+
+.fct-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 0.5rem 0 1rem; }
+.fct-intro { margin: 0.75rem 1.25rem 0.5rem; padding: 0.9rem 1.05rem; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted-foreground); font-size: 0.88rem; }
+.fct-intro h2 { font: 400 1.35rem/1.2 var(--font-title); color: var(--foreground); margin: 0 0 0.25rem; }
+.fct-intro h2 em { font-style: italic; color: var(--gold); }
+.fct-intro p { margin: 0; }
+.fct-older { display: flex; justify-content: center; padding: 0.5rem; }
+.fct-empty { margin: 1rem 1.25rem; font-size: 0.86rem; color: var(--muted-foreground); }
+.fct-day, .fct-new { display: flex; align-items: center; gap: 0.75rem; margin: 0.8rem 1.25rem 0.35rem; font: 500 0.66rem var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted-foreground); }
+.fct-day::before, .fct-day::after, .fct-new::after { content: ''; flex: 1; height: 1px; background: var(--hair); }
+.fct-new { color: var(--danger); margin: 0.3rem 1.25rem; }
+.fct-new::after { background: color-mix(in srgb, var(--danger) 45%, transparent); }
+
+.fct-msg { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0.1rem 0.7rem; padding: 0.45rem 1.25rem; }
+.fct-msg:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.fct-msg.cont { padding-top: 0.05rem; padding-bottom: 0.15rem; }
+.fct-msg > .fct-av { grid-row: span 2; }
+.fct-gutter { font-size: 0.66rem; color: transparent; text-align: right; padding-top: 0.25rem; font-family: var(--font-mono); }
+.fct-msg.cont:hover .fct-gutter { color: var(--muted-foreground); }
+.fct-who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.5rem; font-size: 0.86rem; }
+.fct-who b { font-weight: 650; }
+.fct-who time { font-size: 0.72rem; color: var(--muted-foreground); }
+.fct-mate-tag { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; color: var(--muted-foreground); border: 1px dashed var(--border); border-radius: 0.3rem; padding: 0 0.35rem; line-height: 1.15rem; }
+.fct-body { grid-column: 2; font-size: 0.93rem; max-width: 48rem; min-width: 0; }
+.fct-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.fct-body a { color: var(--gold); }
+.fct-msg.mate .fct-body { color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground)); }
+.fct-edited { font-size: 0.72rem; color: var(--muted-foreground); }
+.fct-tools { position: absolute; right: 1.25rem; top: -0.85rem; display: none; gap: 0.1rem; padding: 0.15rem; background: var(--card); border: 1px solid var(--hair); border-radius: 0.45rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); z-index: 2; }
+.fct-msg:hover .fct-tools, .fct-msg:focus-within .fct-tools { display: flex; }
+.fct-tools button { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.7rem; padding: 0 0.45rem; font-size: 0.74rem; background: none; border: 0; border-radius: 0.35rem; box-shadow: none; color: var(--muted-foreground); }
+.fct-tools button:hover { color: var(--foreground); background: var(--muted); }
+.fct-tools button[data-delete]:hover, .fct-tools button[data-hide]:hover { color: var(--danger); }
+@media (hover: none) { .fct-msg .fct-tools { display: flex; position: static; grid-column: 2; justify-self: start; margin-top: 0.25rem; box-shadow: none; } }
+.fct-evt { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 1.25rem 0.3rem 1.6rem; font-size: 0.82rem; color: var(--muted-foreground); }
+.fct-evt b { color: var(--foreground); font-weight: 600; }
+.fct-evt time { margin-left: auto; font-size: 0.7rem; white-space: nowrap; }
+.fct-evt.gone { font-style: italic; }
+.fct-ic { display: inline-flex; width: 1.3rem; height: 1.3rem; align-items: center; justify-content: center; border-radius: 0.35rem; background: var(--muted); flex-shrink: 0; color: var(--muted-foreground); }
+.fct-ic.join { color: var(--teal); background: color-mix(in srgb, var(--teal) 12%, transparent); }
+.fct-edit textarea { width: 100%; box-sizing: border-box; margin: 0.2rem 0 0; min-height: 3rem; max-height: 11rem; resize: vertical; padding: 0.5rem 0.65rem; border: 1px solid var(--ring); border-radius: 0.5rem; background: var(--card); color: var(--foreground); font: 0.92rem/1.45 var(--font-sans); }
+.fct-edit .row { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; margin-top: 0.35rem; }
+.fct-edit .row .hint { margin-right: auto; }
+
+.fct-composer { margin: 0 1.25rem 1rem; border: 1px solid var(--input); border-radius: 0.65rem; background: var(--card); }
+.fct-composer:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+.fct-composer textarea { display: block; width: 100%; box-sizing: border-box; margin: 0; border: 0; min-height: 2.6rem; max-height: 11rem; resize: none; background: none; color: var(--foreground); font: 0.93rem/1.45 var(--font-sans); padding: 0.7rem 0.85rem 0.2rem; }
+.fct-composer textarea:focus-visible { outline: none; }
+.fct-ctools { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.4rem 0.4rem 0.85rem; }
+.fct-ctools .fct-send { margin-left: auto; }
+.fct-cerr { margin: 0; padding: 0 0.85rem 0.55rem; font-size: 0.8rem; color: var(--danger); }
+.fct-readonly { display: flex; align-items: center; gap: 0.5rem; margin: 0 1.25rem 1rem; padding: 0.75rem 0.9rem; border: 1px dashed var(--border); border-radius: 0.6rem; font-size: 0.85rem; color: var(--muted-foreground); }
+
+/* ---- a channel made or renamed ---- */
+.fct-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--background) 55%, transparent); z-index: 5; }
+.fct-dialog { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); width: min(28rem, calc(100% - 2rem)); box-sizing: border-box; padding: 1.25rem 1.35rem 1.1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 40px rgb(0 0 0 / 0.18); z-index: 6; }
+.fct-dialog h2 { font: 400 1.6rem/1.15 var(--font-title); margin: 0 0 0.9rem; }
+.fct-dialog h2 em { font-style: italic; color: var(--gold); }
+.fct-dialog label { display: block; font-size: 0.84rem; font-weight: 600; margin-top: 0.6rem; }
+.fct-dialog input { display: block; width: 100%; box-sizing: border-box; margin: 0.3rem 0 0; height: 2.3rem; padding: 0 0.7rem; border: 1px solid var(--input); border-radius: 0.5rem; background: var(--background); color: var(--foreground); font: 400 0.92rem var(--font-sans); }
+.fct-dialog input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+.fct-namebox { position: relative; display: block; }
+.fct-namebox .hash { position: absolute; left: 0.7rem; top: 50%; transform: translateY(-35%); }
+.fct-namebox input { padding-left: 1.6rem; font-family: var(--font-mono); font-size: 0.88rem; }
+.fct-dialog p.hint { margin: 0.3rem 0 0; }
+.fct-dialog .fct-cerr { padding: 0.6rem 0 0; }
+.fct-dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+
+/* ---- a narrow screen: the rail or the conversation, with Back ---- */
+@media (max-width: 760px) {
+	.fct { grid-template-columns: minmax(0, 1fr); }
+	.fct[data-pane='main'] .fct-rail { display: none; }
+	.fct[data-pane='rail'] .fct-main { display: none; }
+	.fct-back { display: inline-flex; }
+	.fct-head { padding: 0.6rem 0.75rem; gap: 0.5rem; }
+	.fct-head .acts .fct-btn { padding: 0 0.5rem; }
+	.fct-msg, .fct-evt { padding-left: 0.85rem; padding-right: 0.85rem; }
+	.fct-composer, .fct-readonly, .fct-intro { margin-left: 0.75rem; margin-right: 0.75rem; }
+	.fct-day, .fct-new { margin-left: 0.85rem; margin-right: 0.85rem; }
+	.fct-ctools .hint { display: none; }
+}

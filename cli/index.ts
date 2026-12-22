@@ -17,7 +17,7 @@ import { parsePreviewPorts, PREVIEW_PORTS_ENV } from '../src/lib/server/previewp
 import { checkCompatibility, resolveInstall } from '../src/lib/server/firstmate/install';
 import { cloudKeychain } from '../src/lib/server/cloud/local';
 import { CloudService } from '../src/lib/server/cloud/service';
-import { fleetLaterSwitchedOn } from '../src/lib/server/plugins/fleet';
+import { fleetCommsSwitchedOn, fleetLaterSwitchedOn } from '../src/lib/server/plugins/fleet';
 import { cloudDir, CloudSettings } from '../src/lib/server/cloud/settings';
 import { defaultConfigDir } from '../src/lib/server/plugins/config';
 import {
@@ -361,9 +361,9 @@ async function open(opts: OpenOptions): Promise<void> {
 			command: bridgeCommand(() => cli, configDir),
 			switchedOn: () => fleetLaterSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
-		// Its fleets' comms, for Fleet → Comms; none asked for while the Fleet plugin is off.
+		// Its fleets' comms, for Fleet → Comms and Fleet → Chat; none asked for while Fleet is off.
 		comms: {
-			switchedOn: () => fleetLaterSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
+			switchedOn: () => fleetCommsSwitchedOn({ ...process.env, WHEELHOUSE_CONFIG_DIR: configDir })
 		},
 		log: (line) => console.warn(line)
 	});

@@ -79,6 +79,66 @@ describe('FleetNotify', () => {
 		});
 	});
 
+	it('keeps a Dismiss Fleetyard could not hear, and sends it again once it can', async () => {
+		const hub = new PreviewHub(path.join(dir, 'hub.json'), () => NOW);
+		let down = false;
+		const deps = {
+			call: (async (method, p, body) =>
+				down && method === 'POST'
+					? {
+							ok: false,
+							status: 0,
+							code: null,
+							message: 'Fleetyard could not be reached. Try again in a minute.',
+							manage: null
+						}
+					: hub.call(method, p, body)) as typeof hub.call,
+			fleets: () => hub.fleets(),
+			now: () => NOW
+		};
+		const file = path.join(dir, 'notifications.json');
+		const notify = new FleetNotify(file, deps);
+		await notify.sync();
+		const verdict = (await notify.view()).notifications.find((n) => n.kind === 'verdict')!;
+		const stateOf = async (n: FleetNotify) =>
+			(await n.view()).notifications.find((x) => x.id === verdict.id)?.state;
+
+		down = true;
+		expect((await notify.setState('preview-fleet', verdict.id, 'dismissed')).ok).toBe(true);
+		await notify.sync();
+		expect(await stateOf(notify)).toBe('dismissed');
+		// Wheelhouse restarted meanwhile: still dismissed.
+		const again = new FleetNotify(file, deps);
+		await again.sync();
+		expect(await stateOf(again)).toBe('dismissed');
+
+		// Fleetyard reached again: the next sync tells it, and it keeps it dismissed too.
+		down = false;
+		await again.sync();
+		const fresh = new FleetNotify(path.join(dir, 'fresh.json'), deps);
+		await fresh.sync();
+		expect(await stateOf(fresh)).toBe('dismissed');
+	});
+
+	it('puts the card back when Fleetyard refuses the change', async () => {
+		const hub = new PreviewHub(path.join(dir, 'hub.json'), () => NOW);
+		const notify = new FleetNotify(path.join(dir, 'notifications.json'), {
+			call: (async (method, p, body) =>
+				method === 'POST'
+					? { ok: false, status: 403, code: 'not_yours', message: 'Not yours.', manage: null }
+					: hub.call(method, p, body)) as typeof hub.call,
+			fleets: () => hub.fleets(),
+			now: () => NOW
+		});
+		await notify.sync();
+		const [one] = (await notify.view()).notifications;
+		expect(await notify.setState('preview-fleet', one.id, 'dismissed')).toMatchObject({
+			ok: false,
+			status: 403
+		});
+		expect((await notify.view()).notifications.find((n) => n.id === one.id)?.state).toBe('open');
+	});
+
 	it('says nothing is wrong when the gateway has no notifications yet', async () => {
 		const notify = new FleetNotify(path.join(dir, 'n.json'), {
 			call: async () => ({

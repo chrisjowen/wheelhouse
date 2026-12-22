@@ -363,3 +363,59 @@ describe('wheelhouse fleet verdict', () => {
 		expect(process.exitCode).toBe(EXIT.conflict);
 	});
 });
+
+describe('wheelhouse fleet chat post', () => {
+	const run = async (args: string[], answer: () => [number, unknown]) => {
+		const { fetch, seen } = fakeFetch({ 'POST /api/fleet/comms/mate': answer });
+		const lines: string[] = [];
+		const deps: AgentDeps = {
+			env: {},
+			fetch,
+			readRunning: async () => [rec(4310)],
+			confirm: async () => true,
+			readText: async () => '',
+			log: (l) => lines.push(l),
+			error: (l) => lines.push(l),
+			sleep: async () => {}
+		};
+		const cmd = fleetCommand(deps).exitOverride();
+		const chat = cmd.commands.find((c) => c.name() === 'chat')!;
+		for (const c of [chat, ...chat.commands])
+			c.exitOverride().configureOutput({ writeErr: () => {} });
+		await cmd.parseAsync(['chat', 'post', ...args], { from: 'user' });
+		return { seen, lines };
+	};
+
+	it('posts as the captain’s first mate with the agent token, in the Crew room unless named', async () => {
+		const answer = (kind: string, title: string) => (): [number, unknown] => [
+			200,
+			{ fleet: 'larkspur', topic: { id: 't-1', kind, title }, event: { cursor: 9 }, replay: false }
+		];
+		const room = await run(['On it.', '--fleet', 'larkspur'], answer('crew_room', 'Crew room'));
+		expect(room.seen).toEqual([
+			{
+				route: 'POST /api/fleet/comms/mate',
+				auth: `Bearer ${TOKEN}`,
+				body: {
+					fleet: 'larkspur',
+					channel: 'crew',
+					text: 'On it.',
+					clientId: expect.stringMatching(/^mate-[a-z0-9]+-[a-z0-9]+$/)
+				}
+			}
+		]);
+		expect(room.lines).toEqual([
+			'Posted to the Crew room in larkspur, as the captain’s first mate.'
+		]);
+		const ledger = await run(
+			['The limit is £50.', '--fleet', 'larkspur', '--channel', 'ledger'],
+			answer('channel', 'ledger')
+		);
+		expect(ledger.seen[0].body).toMatchObject({ channel: 'ledger' });
+		expect(ledger.lines).toEqual(['Posted to #ledger in larkspur, as the captain’s first mate.']);
+	});
+
+	it('needs the fleet', async () => {
+		await expect(run(['hi'], () => [200, {}])).rejects.toThrow();
+	});
+});

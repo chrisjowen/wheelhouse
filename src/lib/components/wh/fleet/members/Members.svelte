@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Lock } from '@lucide/svelte';
+	import { Check, Copy, Lock, X } from '@lucide/svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import { afterNavigate, invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -10,10 +10,12 @@
 		crewGlance,
 		crewHistory,
 		crewOf,
+		handoffInvite,
 		handoffLink,
 		handoffResult,
 		handoffReturn,
 		heardLine,
+		inviteProgress,
 		landedToday,
 		lastSeen,
 		managesPeople,
@@ -21,6 +23,7 @@
 		memberRole,
 		type CrewMember,
 		type Handoff,
+		type InviteSent,
 		type ShipEvent
 	} from '$lib/fleetmembers';
 	import type { FleetEntry, FleetMachines, FleetPeople, FleetsResult } from '$lib/fleets';
@@ -43,7 +46,8 @@
 	 * owners and managers see the invites waiting, and invite, cancel invites, change roles and
 	 * remove people through Fleetyard's hand-off pages: Fleetyard makes the change once the
 	 * captain confirms it with their passkey, then sends them back here, where the page asks
-	 * again and says what was done.
+	 * again and says what was done. Back from an invite, it also gives the welcome link to send
+	 * the teammate and follows the invite: Invited, Joined, First mate connected.
 	 */
 	let {
 		fleet,
@@ -116,11 +120,57 @@
 		const said = handoffResult(page.url.searchParams);
 		if (!said) return;
 		note = said;
+		const inv = handoffInvite(page.url.searchParams, fleetyard);
+		if (inv) sent = { ...inv, slug: fleet.slug, address: undefined };
 		void invalidate('fleet:members');
 		const url = new URL(page.url);
-		for (const k of ['fleetyard', 'action']) url.searchParams.delete(k);
+		for (const k of ['fleetyard', 'action', 'invite', 'welcome']) url.searchParams.delete(k);
 		setTimeout(() => replaceState(url, page.state));
 	});
+
+	// The invite just sent: the welcome link to send, and how it is getting on. Its address is
+	// taken from the waiting invites when first seen there (undefined until the people answer).
+	let sent = $state<(InviteSent & { slug: string; address: string | null | undefined }) | null>(
+		null
+	);
+	$effect(() => {
+		if (!sent || sent.address !== undefined || !answer) return;
+		const invite = sent.invite;
+		sent.address = waiting.find((w) => w.id === invite)?.address ?? null;
+	});
+	const sentHere = $derived(sent && sent.slug === fleet.slug ? sent : null);
+	const progress = $derived(
+		sentHere && answer && sentHere.address !== undefined
+			? inviteProgress(answer, sentHere.invite, sentHere.address)
+			: null
+	);
+	const aboard = $derived(!!progress?.connected);
+	// Ask Fleetyard again every 10 seconds until their first mate is connected.
+	$effect(() => {
+		if (!sentHere || aboard) return;
+		return poll({
+			load: () => invalidate('fleet:members'),
+			intervalMs: 10_000,
+			immediate: false,
+			onresult: () => {},
+			onerror: () => {},
+			doc: document
+		});
+	});
+	let copied = $state<'' | 'copied' | 'selected'>('');
+	let welcomeField = $state<HTMLInputElement | null>(null);
+	async function copyWelcome() {
+		if (!sentHere) return;
+		try {
+			await navigator.clipboard.writeText(sentHere.welcome);
+			copied = 'copied';
+		} catch {
+			// No clipboard here: select the link for the captain to copy themselves.
+			welcomeField?.select();
+			copied = 'selected';
+		}
+		setTimeout(() => (copied = ''), 4000);
+	}
 
 	// "From their ships": who joined and when, then each change between two answers, newest first.
 	let changes = $state<ShipEvent[]>([]);
@@ -277,6 +327,85 @@
 {#if note}<p class="mt-3 text-sm text-muted-foreground" role="status" data-testid="members-note">
 		{note}
 	</p>{/if}
+{#if sentHere}
+	{@const steps = [
+		{ key: 'invited', label: 'Invited', done: true },
+		{ key: 'joined', label: 'Joined', done: !!progress?.joined },
+		{
+			key: 'connected',
+			label:
+				progress && !progress.known
+					? 'Their first mate connects when they paste their pairing key'
+					: 'First mate connected',
+			done: aboard
+		}
+	]}
+	<section
+		class="mt-3 max-w-2xl rounded-xl border bg-card px-4 py-4 sm:px-5"
+		aria-labelledby="invite-sent-title"
+		data-testid="invite-sent"
+	>
+		<div class="flex items-start gap-3">
+			<h3 class="min-w-0 flex-1 font-medium" id="invite-sent-title">
+				Send this link to your teammate
+			</h3>
+			<button
+				type="button"
+				class="-mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+				aria-label="Close"
+				onclick={() => (sent = null)}
+				data-testid="invite-sent-close"><X class="size-4" aria-hidden="true" /></button
+			>
+		</div>
+		<div class="mt-2.5 flex flex-wrap gap-2">
+			<input
+				class="min-w-0 flex-1 basis-56 rounded-md border bg-background px-3 py-2 font-mono text-[0.8rem]"
+				readonly
+				value={sentHere.welcome}
+				aria-label="Welcome link"
+				onfocus={(e) => e.currentTarget.select()}
+				bind:this={welcomeField}
+				data-testid="invite-welcome"
+			/>
+			<Button variant="outline" onclick={copyWelcome} data-testid="invite-copy"
+				><Copy class="size-4" aria-hidden="true" />{copied === 'copied' ? 'Copied' : 'Copy'}</Button
+			>
+		</div>
+		<p class="mt-1.5 text-[0.8rem] text-muted-foreground" role="status">
+			It works only for the person you invited.{copied === 'selected'
+				? ' Selected: press ⌘C or Ctrl+C to copy it.'
+				: ''}
+		</p>
+		<ol
+			class="m-0 mt-4 flex list-none flex-wrap gap-x-3 gap-y-2 p-0 text-[0.8rem]"
+			data-testid="invite-track"
+		>
+			{#each steps as s, i (s.key)}
+				<li class="flex items-center gap-2" data-step={s.key} data-done={s.done}>
+					{#if i}<i
+							class="w-5 border-t {s.done ? 'border-gold/60' : 'border-muted-foreground/40'}"
+							aria-hidden="true"
+						></i>{/if}
+					<span
+						class="grid size-5 shrink-0 place-items-center rounded-full border {s.done
+							? 'border-gold/60 bg-gold/10 text-gold'
+							: 'border-muted-foreground/40'}"
+						aria-hidden="true"
+						>{#if s.done}<Check class="size-3" />{/if}</span
+					>
+					<span class={s.done ? 'text-foreground' : 'text-muted-foreground'}
+						>{s.label}<span class="sr-only">{s.done ? ' (done)' : ' (not yet)'}</span></span
+					>
+				</li>
+			{/each}
+		</ol>
+		{#if aboard}
+			<p class="mt-3 text-sm" data-testid="invite-aboard">
+				{progress?.who ?? 'They'} is in {fleet.name}, and their first mate is connected.
+			</p>
+		{/if}
+	</section>
+{/if}
 
 {#if !people.ok}
 	<p class="mt-5 text-sm text-danger" role="alert" data-testid="members-error">

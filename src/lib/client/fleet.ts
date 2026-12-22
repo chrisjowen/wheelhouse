@@ -1,5 +1,5 @@
 import { SESSION_HEADER } from '$lib/client/messages';
-import type { FleetView } from '$lib/fleet';
+import type { FleetView, JoinedFleet } from '$lib/fleet';
 import type { KnowledgeSetupView } from '$lib/knowledge';
 
 /**
@@ -23,6 +23,8 @@ export interface FleetActed {
 	error: string;
 	/** A word on what it did, when it did. */
 	note: string;
+	/** The fleets a pairing key joined as it connected this Mac (redeem); empty otherwise. */
+	joined: JoinedFleet[];
 }
 
 /** Join, cancel, check, leave, or change the saved gateways (POST /api/fleet/membership). */
@@ -41,6 +43,7 @@ export async function fleetAction(
 			message?: string;
 			view?: FleetView;
 			note?: string | null;
+			joined?: JoinedFleet[];
 		} | null;
 		const view = body?.view ?? null;
 		if (!r.ok)
@@ -48,15 +51,23 @@ export async function fleetAction(
 				ok: false,
 				view,
 				error: body?.message ?? `Wheelhouse could not do that (${r.status}).`,
-				note: ''
+				note: '',
+				joined: []
 			};
-		return { ok: true, view, error: '', note: body?.note ?? '' };
+		return {
+			ok: true,
+			view,
+			error: '',
+			note: body?.note ?? '',
+			joined: Array.isArray(body?.joined) ? body.joined : []
+		};
 	} catch {
 		return {
 			ok: false,
 			view: null,
 			error: 'Wheelhouse could not be reached. Try again.',
-			note: ''
+			note: '',
+			joined: []
 		};
 	}
 }

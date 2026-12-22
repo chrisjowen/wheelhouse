@@ -149,6 +149,20 @@ describe('/api/fleet/membership', () => {
 		expect(gw.pairings.size).toBe(0);
 	});
 
+	it('says which fleet a key from an invite’s welcome page joined, and none for any other key', async () => {
+		gw.fleet = document;
+		await settings.update((s) => (s.gateway = gw.origin));
+		gw.redeemFleets = [{ id: 'f-1', slug: 'larkspur', name: 'Larkspur Market' }];
+		const r = await post({ action: 'redeem', key: gw.issuePairingKey() });
+		expect(((await r.json()) as { joined: unknown }).joined).toEqual([
+			{ slug: 'larkspur', name: 'Larkspur Market' }
+		]);
+		await post({ action: 'leave' });
+		gw.redeemFleets = [];
+		const plain = await post({ action: 'redeem', key: gw.issuePairingKey() });
+		expect(((await plain.json()) as { joined: unknown }).joined).toEqual([]);
+	});
+
 	it('refuses a used pairing key, and one whose passkey signature does not check out', async () => {
 		await settings.update((s) => (s.gateway = gw.origin));
 		const key = gw.issuePairingKey();

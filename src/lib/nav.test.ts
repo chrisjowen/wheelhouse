@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
+import { FLEET_CHAT_SECTION, FLEET_LOCKED, harbourHref, LOGBOOK_ROW, mainSections } from './nav';
 
 /** The Fleet plugin, on: its menu section. */
 const FLEET = ['fleet/menu'];
@@ -79,6 +79,36 @@ describe('the main sections', () => {
 		const activity = mainSections('/', [], 0, false, FLEET).find((s) => s.key === 'activity')!;
 		expect(activity).toMatchObject({ soon: true, on: false });
 		expect(FLEET_LOCKED).toContain('Connect this Mac in Fleet');
+	});
+
+	it('lists Chat and People after Fleet only while Crew chat is on, and only with Fleet', () => {
+		const fleet = (p: string, sections: string[]) =>
+			mainSections(p, [], 0, false, sections)
+				.filter((s) => s.group === 'fleet')
+				.map((s) => `${s.label}${s.on ? ' (on)' : ''}`);
+		expect(fleet('/fleet/chat', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
+			'Fleet',
+			'Chat (on)',
+			'People',
+			'Alerts',
+			'Activity'
+		]);
+		expect(fleet('/fleet/people', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
+			'Fleet',
+			'Chat',
+			'People (on)',
+			'Alerts',
+			'Activity'
+		]);
+		expect(fleet('/fleet', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
+			'Fleet (on)',
+			'Chat',
+			'People',
+			'Alerts',
+			'Activity'
+		]);
+		expect(fleet('/fleet', FLEET)).toEqual(['Fleet (on)', 'Alerts', 'Activity']);
+		expect(fleet('/', [FLEET_CHAT_SECTION])).toEqual([]);
 	});
 
 	it('has no Fleet group at all while the Fleet plugin is off', () => {

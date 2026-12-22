@@ -18,6 +18,8 @@ export type SectionKey =
 	| 'secondmates'
 	| 'documents'
 	| 'fleet'
+	| 'chat'
+	| 'people'
 	| 'alerts'
 	| 'activity'
 	| 'health'
@@ -117,6 +119,9 @@ export const LOGBOOK_ROW = [
 /** The Logbook's pages: the session and headroom pages. */
 const LOGBOOK = ['/headroom', '/time', '/decisions'];
 
+/** Fleet → Chat's place in the menu, which the layout adds to the sections that are on. */
+export const FLEET_CHAT_SECTION = 'fleet/chat';
+
 /**
  * The menu sections a plugin bundled with Wheelhouse can add (its nav.section names one):
  * each drawn from Wheelhouse's own pages, where a built-in section would be.
@@ -133,7 +138,7 @@ export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = 
 				label: 'Fleet',
 				key: 'fleet',
 				group: 'fleet',
-				on: at('/fleet') && !at('/fleet/alerts')
+				on: at('/fleet') && !at('/fleet/alerts') && !at('/fleet/chat') && !at('/fleet/people')
 			},
 			{
 				href: '/fleet/alerts',
@@ -168,6 +173,25 @@ export function mainSections(
 	const fleet = pluginSections.includes('fleet/menu')
 		? PLUGIN_SECTIONS['fleet/menu'](pathname)
 		: [];
+	// Fleet → Chat, after Fleet itself, while Settings → Experimental → Crew chat is on, and
+	// People after it: the fleet's members, which the chat leaves out (unless Fleet lists People).
+	if (fleet.length && pluginSections.includes(FLEET_CHAT_SECTION)) {
+		fleet.splice(1, 0, {
+			href: '/fleet/chat',
+			label: 'Chat',
+			key: 'chat',
+			group: 'fleet',
+			on: pathname === '/fleet/chat'
+		});
+		if (!fleet.some((s) => s.href === '/fleet/people'))
+			fleet.splice(2, 0, {
+				href: '/fleet/people',
+				label: 'People',
+				key: 'people',
+				group: 'fleet',
+				on: pathname === '/fleet/people'
+			});
+	}
 	const ship: Section[] = [
 		// Every task is on the Bridge's rail, so a project's own pages and a task's are part of it.
 		{

@@ -148,7 +148,15 @@ import {
 import { systemDeps } from './soundings/probe-main';
 import { probe } from './soundings/probe';
 import { which as whichOnPath } from './sessions/tmux';
-import { cloudSettings, localCloudFleets, localFleet, localFleetReviews } from './cloud/local';
+import {
+	cloudSettings,
+	localCloudFleets,
+	localComms,
+	localFleet,
+	localFleetReviews
+} from './cloud/local';
+import { ChatMentions } from './cloud/chat-mentions';
+import type { CommsSnapshot } from '../comms';
 import { ghPr } from './cloud/fleet-reviews';
 import { ShipEvents, ShipEventWatch, type Readiness } from './cloud/ship-events';
 import { FleetNotify, PreviewHub } from './cloud/notifications';
@@ -1431,6 +1439,73 @@ export async function fleetCloud(): Promise<CloudFleets | null> {
 	return !FLEET_FIRST_VERSION && r.configured && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
 		? localCloudFleets()
 		: null;
+}
+
+/**
+ * Whether Fleet → Chat is there: Fleet on and Settings → Experimental → Crew chat on, in
+ * Fleet's first version too. Chat is the one piece of the fleet's comms it brings back.
+ */
+export async function fleetChatOn(): Promise<boolean> {
+	return (await fleetOn()) && (await featureSettings()).crewChat;
+}
+
+/**
+ * The captain's fleets for the comms routes (`/api/fleet/comms*`): Fleet → Comms past
+ * Fleet's first version, or Fleet → Chat while it is on; null otherwise.
+ */
+export async function commsCloud(): Promise<CloudFleets | null> {
+	const later = await fleetCloud();
+	if (later) return later;
+	const r = await getRuntime();
+	return r.configured && (await fleetChatOn()) && (await r.plugins.capable(FLEET_PLUGIN, 'cloud'))
+		? localCloudFleets()
+		: null;
+}
+
+const CHAT_MENTIONS = Symbol.for('wheelhouse.chat-mentions');
+
+/**
+ * Starts listening, once per process, for the captain's first mate @mentioned in Fleet → Chat
+ * (cloud/chat-mentions.ts): each mention heard live becomes one note to Firstmate.
+ */
+export function startChatMentions(): void {
+	const g = globalThis as unknown as Record<symbol, boolean | undefined>;
+	if (g[CHAT_MENTIONS]) return;
+	g[CHAT_MENTIONS] = true;
+	const mine = new Map<string, string>();
+	const mentions = new ChatMentions({
+		on: fleetChatOn,
+		async me(slug) {
+			const kept = mine.get(slug);
+			if (kept) return kept;
+			const cloud = await commsCloud();
+			const got = cloud ? await cloud.machines(slug) : null;
+			const id = got?.ok ? (got.value.machines.find((m) => m.thisShip)?.owner.id ?? null) : null;
+			if (id) mine.set(slug, id);
+			return id;
+		},
+		async channel(slug, topic) {
+			const cloud = await commsCloud();
+			const got = cloud
+				? await cloud.ask<CommsSnapshot>(
+						'GET',
+						`/v1/fleets/${encodeURIComponent(slug)}/comms/snapshot`
+					)
+				: null;
+			const t = got?.ok ? got.value.topics.find((x) => x.id === topic) : null;
+			return t?.kind === 'channel' ? t.title : null;
+		},
+		async note() {
+			const r = await getRuntime();
+			const messenger = r.configured ? r.messenger : null;
+			if (!messenger) return null;
+			return async (requestId, text) => {
+				const sent = await messenger.send({ requestId, text, taskId: null });
+				return { ok: sent.ok && sent.message.delivery !== 'failed' };
+			};
+		}
+	});
+	localComms().tail.subscribe((slug, record) => void mentions.heard(slug, record));
 }
 
 /**

@@ -26,7 +26,8 @@ export const GET: RequestHandler = async ({ request }) => {
 /**
  * Change it: `{ action }` where action is
  *   redeem   connect this ship with a one-time pairing key from the gateway in use (`key`),
- *            leaving remote access off until Start on Remote control
+ *            leaving remote access off until Start on Remote control; answers `joined`, the
+ *            fleets the key joined (a key from a fleet invite's welcome page joins that fleet)
  *   choose   use a saved gateway (`id`) as this ship's gateway, before it has connected
  *   join     pair this ship with the gateway in use by a code to approve there (the older way)
  *   cancel   stop a Join waiting for approval
@@ -59,7 +60,10 @@ export const POST: RequestHandler = async ({ request }) => {
 					{ status: 502, headers: NO_STORE }
 				);
 			}
-			return json({ view: await localFleetView(), note: null }, { headers: NO_STORE });
+			return json(
+				{ view: await localFleetView(), note: null, joined: r.joined },
+				{ headers: NO_STORE }
+			);
 		}
 		case 'choose': {
 			const { settings: current } = await settings.read();

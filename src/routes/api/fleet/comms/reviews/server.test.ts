@@ -23,6 +23,7 @@ const TASK = {
 
 vi.mock('$lib/server/runtime', () => ({
 	fleetCloud: async () => cloud,
+	commsCloud: async () => cloud,
 	currentFleets: async () => ({
 		list: {
 			fleets: [

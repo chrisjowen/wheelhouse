@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { DEFAULT_GATEWAY } from '$lib/cloud';
-	import { GATEWAY_SELF_HOST, pairingKeyPage, type FleetView } from '$lib/fleet';
+	import { GATEWAY_SELF_HOST, pairingKeyPage, type FleetView, type JoinedFleet } from '$lib/fleet';
 	import { Button } from '$lib/components/ui/button';
 
 	/**
 	 * Fleet's one step before this Mac is connected: with no gateway set, choose one (Fleetyard,
 	 * or one of your own); not connected, Connect, which opens the gateway's page where the
 	 * captain signs in with their passkey and copies a one-time pairing key; then the key, pasted
-	 * here, connects this Mac.
+	 * here, connects this Mac. A key from a fleet invite's welcome page joins that fleet too: once
+	 * it has, the step says so, with the way to the fleet.
 	 */
 	let {
 		view,
@@ -15,7 +16,9 @@
 		busy,
 		onact,
 		pasting = $bindable(false),
-		onother
+		onother,
+		joined = [],
+		ondone
 	}: {
 		view: FleetView;
 		gatewayName: string;
@@ -25,7 +28,20 @@
 		pasting?: boolean;
 		/** Use another gateway: where the gateways are managed. */
 		onother?: () => void;
+		/** The fleets the pairing key just joined: the step is done, and says where they are. */
+		joined?: JoinedFleet[];
+		/** The captain went on to the fleet they joined. */
+		ondone?: () => void;
 	} = $props();
+
+	const joinedNames = $derived(
+		joined.length > 1
+			? `${joined
+					.slice(0, -1)
+					.map((f) => f.name)
+					.join(', ')} and ${joined.at(-1)!.name}`
+			: (joined[0]?.name ?? '')
+	);
 
 	const noGateway = $derived(view.gatewaySet === false);
 	let pairingKey = $state('');
@@ -66,7 +82,23 @@
 	class="flex min-w-0 flex-col gap-3 rounded-xl border border-gold/55 bg-gradient-to-r from-gold/12 to-gold/4 p-5 sm:p-6"
 	data-testid="fleet-step"
 >
-	{#if noGateway}
+	{#if joined.length}
+		<span class="mono-label text-gold">Done</span>
+		<p class="font-title text-[1.75rem] leading-tight" data-testid="fleet-joined">
+			You’re in <em class="text-gold">{joinedNames}</em>.
+		</p>
+		<p class="text-sm text-muted-foreground">
+			Your first mate is connected. Your crew and their ships show on the fleet’s page.
+		</p>
+		<div class="flex flex-wrap gap-2.5">
+			<Button
+				href="/fleet?fleet={encodeURIComponent(joined[0].slug)}"
+				class="bg-gold px-5 font-semibold text-background hover:bg-gold/90"
+				onclick={() => ondone?.()}
+				data-testid="fleet-joined-open">Open Fleet</Button
+			>
+		</div>
+	{:else if noGateway}
 		<span class="mono-label text-gold">First step</span>
 		<p class="font-title text-[1.75rem] leading-tight">
 			Choose a <em class="text-gold">gateway</em>
@@ -168,8 +200,8 @@
 			>
 		</form>
 		<p class="text-xs text-muted-foreground">
-			It works once, for a few minutes. Never give it to anyone: whoever has it can connect a
-			computer as you.
+			It works once, for a few minutes. A key from a fleet invite’s welcome page joins you to that
+			fleet too. Never give it to anyone: whoever has it can connect a computer as you.
 		</p>
 		<div class="flex flex-wrap gap-2.5">
 			<Button variant="outline" size="sm" onclick={openKeyPage}>↗ Open {gatewayName} again</Button>
