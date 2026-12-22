@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Check, ExternalLink, LoaderCircle, MessagesSquare, Send, Undo2 } from '@lucide/svelte';
+	import {
+		ArrowRight,
+		Check,
+		ExternalLink,
+		LoaderCircle,
+		MessagesSquare,
+		Send,
+		Undo2
+	} from '@lucide/svelte';
 	import {
 		applyWithFirstmate,
 		askReview,
@@ -183,6 +191,12 @@
 			</ul>
 		{/if}
 		{#if failure}<p class="text-danger" role="alert">{failure}</p>{/if}
+		<a
+			href="/fleet/reviews"
+			class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+			data-testid="review-loop-all"
+			>All your review requests<ArrowRight class="size-3" aria-hidden="true" /></a
+		>
 	</section>
 {:else if loaded}
 	<AskFleetReview {taskId} {prUrl} {open} />

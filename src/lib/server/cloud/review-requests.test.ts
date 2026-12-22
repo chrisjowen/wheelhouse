@@ -133,6 +133,21 @@ describe('the first pass', () => {
 		expect(kept.drafts[0].summary).toBe('Rounding is off');
 	});
 
+	it('leaves the ask open when Fleetyard didn’t hear it, so the first mate can try again', async () => {
+		gateway({
+			[`POST ${BASE}/${ID}/accept`]: answer({ state: 'accepted' }),
+			[`POST ${BASE}/${ID}/first-pass`]: {
+				refuse: { ok: false, status: 0, code: null, message: 'Fleetyard could not be reached.' }
+			}
+		});
+		await loop.accept('tidewater', ID, note);
+		expect(await loop.firstPass(ID, { summary: 'x', verdict: null, notes: [] })).toMatchObject({
+			ok: false
+		});
+		expect((await loop.local()).asks[0].answered).toBeNull();
+		expect((await loop.draft(ID))?.summary).toBe('x');
+	});
+
 	it('takes a second first pass as a new draft, Fleetyard’s wrong_state no failure', async () => {
 		gateway({
 			[`POST ${BASE}/${ID}/accept`]: answer({ state: 'accepted' }),

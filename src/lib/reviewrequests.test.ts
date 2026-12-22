@@ -164,6 +164,8 @@ describe('notes and verdicts as sent', () => {
 		});
 		expect(noteFromArg('README.md: Say how.')).toEqual({ body: 'Say how.', path: 'README.md' });
 		expect(noteFromArg('Looks good: ship it')).toEqual({ body: 'Looks good: ship it' });
+		// No dot and no slash: not a path.
+		expect(noteFromArg('README: tidy')).toEqual({ body: 'README: tidy' });
 	});
 
 	it('needs a verdict and a summary', () => {
@@ -183,6 +185,14 @@ describe('words', () => {
 		expect(stateLine({ ...r, state: 'requested', reviewer: null })).toBe(
 			'Asked anyone in the fleet; waiting for someone to accept'
 		);
+		expect(
+			stateLine({
+				...r,
+				state: 'requested',
+				reviewer: null,
+				to: { person: { id: 'u-priya', name: 'Priya Shah', login: 'priya' } }
+			})
+		).toBe('Waiting for Priya Shah to accept');
 		expect(stateLine({ ...r, state: 'first_pass', yours: false })).toBe(
 			'First pass done (7 notes)'
 		);

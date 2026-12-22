@@ -108,6 +108,8 @@
 			onsent(r.github ?? null);
 		} catch (e) {
 			failure = (e as Error).message;
+			// Not sent: what was written stays here.
+			keep();
 		} finally {
 			busy = null;
 		}

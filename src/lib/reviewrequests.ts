@@ -531,7 +531,11 @@ export function stateLine(
 	const who = r.reviewer?.name ?? askedOf(r);
 	switch (r.state) {
 		case 'requested':
-			return r.yours ? `Asked ${askedOf(r)}; waiting for someone to accept` : 'Waiting for you';
+			return r.yours
+				? 'anyone' in r.to
+					? 'Asked anyone in the fleet; waiting for someone to accept'
+					: `Waiting for ${r.to.person.name} to accept`
+				: 'Waiting for you';
 		case 'accepted':
 			return r.yours ? `${who} accepted it; their first mate is on it` : 'Accepted';
 		case 'first_pass':

@@ -271,7 +271,8 @@ export class ReviewRequests {
 	/**
 	 * The first mate's first pass, from `wheelhouse fleet first-pass`: only for a request this
 	 * computer asked it about. The draft is kept here; Fleetyard hears the count. A second first
-	 * pass replaces the draft, and Fleetyard's `wrong_state` for it is not a failure.
+	 * pass replaces the draft, and Fleetyard's `wrong_state` for it is not a failure. The ask is
+	 * answered only once Fleetyard has heard, so the first mate can try again when it couldn't.
 	 */
 	async firstPass(
 		id: string,
@@ -296,7 +297,6 @@ export class ReviewRequests {
 			at: this.now()
 		};
 		kept.drafts = [...kept.drafts.filter((d) => d.request !== id), draft];
-		ask.answered = draft.at;
 		this.trim(kept);
 		await this.save();
 		const got = await this.act(ask.fleet, id, 'first-pass', {
@@ -304,6 +304,8 @@ export class ReviewRequests {
 			clientId: clientIdFor('fp', id)
 		});
 		if (!got.ok && !(got.status === 409 && got.code === 'wrong_state')) return got;
+		ask.answered = draft.at;
+		await this.save();
 		return { ok: true, fleet: ask.fleet, request: got.ok ? got.value.request : null, draft };
 	}
 
