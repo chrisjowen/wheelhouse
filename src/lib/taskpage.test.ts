@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MERGED_TABS, pickTab, stepGist, taskTabs } from './taskpage';
+import {
+	focusTabs,
+	MERGED_TABS,
+	panelTabs,
+	pickTab,
+	stepGist,
+	taskTabs,
+	underWay
+} from './taskpage';
 import type { PassageStep, TaskEvidence, TaskSummary } from './types';
 
 const step = (o: Partial<PassageStep> = {}): PassageStep => ({
@@ -32,7 +40,7 @@ const seen = <T>(value: T) => ({ available: true as const, value, source: 's', o
 describe('task page tabs', () => {
 	const base = { preview: false, shots: 0, files: 0, docs: 0, plugins: [] };
 
-	it('lists the Timeline and Chat first, Live preview only while one is reported, then plugins', () => {
+	it('lists the Overview and Chat first, Live preview only while one is reported, then plugins', () => {
 		expect(taskTabs(base).map((t) => t.id)).toEqual([
 			'timeline',
 			'chat',
@@ -60,26 +68,78 @@ describe('task page tabs', () => {
 		expect(all.find((t) => t.id === 'plugin:project-links/links')?.label).toBe('Links');
 	});
 
-	it('opens on the Timeline, before Chat', () => {
-		expect(taskTabs(base)[0]).toEqual({ id: 'timeline', label: 'Timeline' });
+	it('opens on the Overview (the Timeline’s id, so its links still work), before Chat', () => {
+		expect(taskTabs(base)[0]).toEqual({ id: 'timeline', label: 'Overview' });
 		expect(pickTab(null, taskTabs(base))).toBe('timeline');
 		expect(pickTab('chat', taskTabs(base))).toBe('chat');
 	});
 
-	it('opens the asked-for tab when the page has it, else the Timeline', () => {
+	it('opens the asked-for tab when the page has it, else the Overview', () => {
 		const tabs = taskTabs(base);
 		expect(pickTab('docs', tabs)).toBe('docs');
 		// A preview tab link for a task whose preview has gone falls back to the page's own tab.
 		expect(pickTab('preview', tabs)).toBe('timeline');
 	});
 
-	it('sends the tabs merged into the Timeline there, the conversation’s and checks’ to their part', () => {
+	it('sends the tabs merged into the Overview there, the conversation’s and checks’ to their part', () => {
 		const tabs = taskTabs(base);
-		for (const old of ['stages', 'talk', 'checks', 'log']) {
+		for (const old of ['stages', 'talk', 'checks', 'log', 'overview', 'passage']) {
 			expect(pickTab(old, tabs)).toBe('timeline');
 		}
 		expect(MERGED_TABS.talk).toEqual({ strand: 'talk' });
 		expect(MERGED_TABS.checks).toEqual({ anchor: 'checks' });
+	});
+});
+
+describe("the focused task's tabs", () => {
+	const views = taskTabs({
+		preview: true,
+		shots: 3,
+		files: 11,
+		docs: 1,
+		plugins: [
+			{ key: 'a', title: 'A' },
+			{ key: 'b', title: 'B' }
+		]
+	});
+
+	it('reads the worker’s conversation as the crew’s, with no Overview or Passage of their own', () => {
+		const tabs = focusTabs(views);
+		expect(tabs.find((t) => t.id === 'chat')?.label).toBe('Crew');
+		expect(tabs.map((t) => t.label)).not.toContain('Passage');
+		expect(tabs.filter((t) => t.label === 'Overview').map((t) => t.id)).toEqual(['timeline']);
+	});
+
+	it('puts the Overview first in the panel, then what the work shows, then the rest in their order', () => {
+		const tabs = panelTabs(focusTabs(views));
+		expect(tabs.map((t) => t.id)).toEqual([
+			'timeline',
+			'preview',
+			'changes',
+			'chat',
+			'docs',
+			'screenshots',
+			'plugin:a',
+			'plugin:b'
+		]);
+		expect(tabs[0].label).toBe('Overview');
+		expect(tabs[2].count).toBe(11);
+	});
+});
+
+describe('how long something has been under way', () => {
+	const at = '2026-12-14T10:00:00Z';
+	const after = (ms: number) => Date.parse(at) + ms;
+	it('says it in a few words, coarser as it grows', () => {
+		expect(underWay(at, after(20_000))).toBe('under a minute');
+		expect(underWay(at, after(12 * 60_000 + 30_000))).toBe('12m');
+		expect(underWay(at, after(65 * 60_000))).toBe('1h 5m');
+		expect(underWay(at, after(2 * 3_600_000))).toBe('2h');
+		expect(underWay(at, after(51 * 3_600_000))).toBe('2d 3h');
+	});
+	it('has nothing to say without a start', () => {
+		expect(underWay(null, Date.now())).toBeNull();
+		expect(underWay('not a time', Date.now())).toBeNull();
 	});
 });
 

@@ -17,7 +17,6 @@
 		Rocket,
 		RotateCcw,
 		ShieldCheck,
-		Sparkles,
 		User,
 		Users,
 		X
@@ -26,14 +25,14 @@
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { ago, clock } from '$lib/format';
 	import { pop } from '$lib/motion';
-	import { underWay } from '$lib/tasklogbook';
 	import { plainStatus } from '$lib/plain';
-	import { stepGist } from '$lib/taskpage';
+	import { stepGist, underWay } from '$lib/taskpage';
 	import {
 		strandOf,
 		taskTimeline,
 		type Shot,
 		type Strand,
+		type TaskTimeline as Stages,
 		type TimelineItem
 	} from '$lib/tasktimeline';
 	import { PARTY_LABEL, type TalkEntry } from '$lib/buildlog';
@@ -60,7 +59,10 @@
 	 * fold; the filter shows one strand of the story. When the worker brought in
 	 * helpers (`crew`), the stage where the first joined holds the crew's lanes,
 	 * and the filter gains a Crew strand; when it brought in none, or its crew
-	 * cannot be read (`crewReason`), one line says so.
+	 * cannot be read (`crewReason`), one line says so. Across the top goes
+	 * `strip` (the passage, given the stages as this reads them), and `facts`
+	 * (given when the stage under way started) sits beside the story where the
+	 * width allows, above it otherwise.
 	 */
 	let {
 		task,
@@ -74,7 +76,9 @@
 		crew = null,
 		crewReason = null,
 		widened = false,
-		onwiden
+		onwiden,
+		facts,
+		strip
 	}: {
 		task: TaskSummary;
 		detail: TaskDetail;
@@ -91,6 +95,10 @@
 		/** The panel the Timeline is in is widened, and how to widen it (the home page's task panel). */
 		widened?: boolean;
 		onwiden?: () => void;
+		/** The task's key facts, given when the stage under way started. */
+		facts?: Snippet<[string | null]>;
+		/** The passage across the top, given the stages as the timeline reads them. */
+		strip?: Snippet<[Stages]>;
 	} = $props();
 
 	const talk = $derived(detail.build.conversation);
@@ -183,6 +191,14 @@
 		}
 		await tick();
 		jump(what === 'checks' ? 'task-checks' : what === 'crew' ? 'task-crew' : 'now');
+	}
+
+	/** Bring one stage into view (from the passage across the top), unfolded and unfiltered. */
+	export async function revealStage(key: string) {
+		toggled[`${task.id} ${key}`] = true;
+		if (strand !== 'all') strand = 'all';
+		await tick();
+		jump(`stage-${key}`);
 	}
 
 	/** What a stage's current state is, in a few words. */
@@ -484,8 +500,24 @@
 	{/if}
 {/snippet}
 
-<!-- Its stages beside it as its own width allows (TaskView makes it a container): it may be a panel. -->
-<div class="grid @3xl:grid-cols-[minmax(0,1fr)_13rem]">
+{@render strip?.(tl)}
+<div
+	class="grid {facts
+		? '@2xl:grid-cols-[minmax(0,1fr)_18rem] @5xl:grid-cols-[minmax(0,1fr)_22rem]'
+		: ''}"
+>
+	{#if facts}
+		<!-- The key facts: beside the story as its own width allows (TaskView makes it a container), above it otherwise. -->
+		<aside
+			class="min-w-0 border-b @2xl:order-last @2xl:border-b-0 @2xl:border-l"
+			aria-label="Key facts"
+			data-task-facts
+		>
+			<div class="@2xl:sticky @2xl:top-[6.5rem]">
+				{@render facts(tl.sections.find((x) => x.step.state === 'current')?.at ?? null)}
+			</div>
+		</aside>
+	{/if}
 	<div class="min-w-0 px-4 pt-3 pb-6 sm:px-5">
 		<div class="mb-3 flex items-center gap-2">
 			<div
@@ -699,47 +731,4 @@
 			{/if}
 		</ol>
 	</div>
-
-	<!-- On a wide screen, the spare width holds the story's outline: jump to any stage. -->
-	<nav class="hidden border-l @3xl:block" aria-label="Stages">
-		<div class="sticky top-[6.25rem] px-4 py-3 text-sm">
-			<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">On this page</p>
-			<ol class="mt-2 space-y-1.5">
-				<li>
-					<button type="button" class="hover:underline" onclick={() => jump('stage-brief')}
-						>Instructions</button
-					>
-				</li>
-				{#each tl.sections as sec (sec.step.key)}
-					<li class="flex items-baseline gap-2">
-						<button
-							type="button"
-							class="truncate hover:underline {sec.step.state === 'current'
-								? 'font-medium'
-								: sec.step.state === 'skipped'
-									? 'text-muted-foreground italic'
-									: ''}"
-							onclick={() => jump(`stage-${sec.step.key}`)}>{sec.step.label}</button
-						>
-						{#if sec.at}<span class="tabular ml-auto shrink-0 text-xs text-muted-foreground"
-								>{clock(sec.at)}</span
-							>{/if}
-					</li>
-				{/each}
-				{#each tl.upcoming as s (s.key)}
-					<li class="text-muted-foreground italic">{s.label}</li>
-				{/each}
-				{#if now}
-					<li>
-						<button
-							type="button"
-							class="inline-flex items-center gap-1.5 font-medium hover:underline"
-							onclick={() => reveal('now')}
-							><Sparkles class="size-3.5 text-success" aria-hidden="true" />Now</button
-						>
-					</li>
-				{/if}
-			</ol>
-		</div>
-	</nav>
 </div>
