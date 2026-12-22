@@ -58,7 +58,7 @@ async function liveness(slug: string): Promise<CommsLive> {
 /**
  * A message from the captain, written here in their own browser (the session token and
  * Origin are checked in hooks.server.ts, captain-only in agentauth.ts, as §6.14 requires):
- * `{ fleet, text, topic?, answer?, clientId? }`, in the crew room or an open topic. The
+ * `{ fleet, text, topic?, answer?, clientId?, mentions? }`, in the crew room or an open topic. The
  * answer is the event it made, which the view shows at once.
  */
 export const POST: RequestHandler = async ({ request }) => {
@@ -74,12 +74,27 @@ export const POST: RequestHandler = async ({ request }) => {
 		return commsRefuse('That is not one of the fleet’s topics.', 400);
 	if (b.clientId !== undefined && (typeof b.clientId !== 'string' || !CLIENT_ID.test(b.clientId)))
 		return commsRefuse('clientId is 8 to 64 letters, digits, dashes or underscores.', 400);
+	const mentions = mentionsOf(b.mentions);
 	return commsCall(
 		f.cloud.ask('POST', `/v1/fleets/${encodeURIComponent(f.slug)}/comms`, {
 			text,
 			...(b.topic ? { topic: b.topic } : {}),
 			...(b.answer === true ? { answer: true } : {}),
-			...(b.clientId ? { clientId: b.clientId } : {})
+			...(b.clientId ? { clientId: b.clientId } : {}),
+			...(mentions.length ? { mentions } : {})
 		})
 	);
 };
+
+/** Who a chat message @mentions (`<fleet-chat>`), as the gateway takes them: 20 at most. */
+function mentionsOf(v: unknown): { id: string; mate: boolean }[] {
+	if (!Array.isArray(v)) return [];
+	const out = new Map<string, { id: string; mate: boolean }>();
+	for (const m of v.slice(0, 20)) {
+		if (typeof m !== 'object' || m === null) continue;
+		const { id, mate } = m as { id?: unknown; mate?: unknown };
+		if (typeof id !== 'string' || !TOPIC.test(id)) continue;
+		out.set(`${id}:${mate === true}`, { id, mate: mate === true });
+	}
+	return [...out.values()];
+}

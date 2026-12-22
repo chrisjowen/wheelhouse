@@ -10,21 +10,23 @@ export const FEATURE_SETTINGS = [
 	...FEATURE_FLAGS,
 	'automaticProviderSwitching',
 	'newTask',
-	'simplePhoneView'
+	'simplePhoneView',
+	'crewChat'
 ] as const;
 export type FeatureFlag = (typeof FEATURE_SETTINGS)[number];
 export type FeatureSettings = Record<FeatureFlag, boolean>;
 
 /**
  * A machine's defaults: Soundings and automatic provider switching start on; New task
- * conversations and the simple phone view start off until switched on in Settings.
+ * conversations, the simple phone view and Fleet → Chat start off until switched on in Settings.
  */
 export const defaultFeatures = (): FeatureSettings => ({
 	// Soundings is Health's health check: on unless switched off on the Health page.
 	soundings: true,
 	automaticProviderSwitching: true,
 	newTask: false,
-	simplePhoneView: false
+	simplePhoneView: false,
+	crewChat: false
 });
 
 /** Feature-owned pages and APIs return 404 while their feature is disabled. */

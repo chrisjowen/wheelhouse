@@ -432,6 +432,7 @@ Firstmate and its crew drive Wheelhouse through commands rather than its pages. 
 | `wheelhouse preview check <url>` or `--task <id>`                  | Whether a preview shows embedded now, or why not                                                                          |
 | `wheelhouse inbox`                                                 | What waits on you (read-only)                                                                                             |
 | `wheelhouse fleet verdict <topic>`                                 | Your first mate's verdict on a PR you asked it to review in Fleet → Comms, once per ask                                   |
+| `wheelhouse fleet chat post <text> --fleet <slug>`                 | Your first mate talking in Fleet → Chat (`--channel <name>`, else the Crew room), labelled as yours                       |
 
 `--json` prints a stable `wheelhouse.<command>.v1` payload. They exit 0 when done, 1 when something failed, 2 for a usage error, 3 when no Wheelhouse is running, 4 when the change is yours to make and 5 when something changed since it was read.
 

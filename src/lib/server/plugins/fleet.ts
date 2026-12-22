@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { FLEET_FIRST_VERSION } from '../../fleet';
+import { readSavedFeatures } from '../features';
 import { defaultConfigDir, isEnabled, PLUGINS_FILE, PluginConfigFile } from './config';
 
 /**
@@ -39,4 +40,18 @@ export async function fleetSwitchedOn(env: NodeJS.ProcessEnv = process.env): Pro
  */
 export async function fleetLaterSwitchedOn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
 	return !FLEET_FIRST_VERSION && (await fleetSwitchedOn(env));
+}
+
+/**
+ * Whether the fleets' comms may run outside the web server for Fleet → Chat: Fleet on and
+ * Settings → Experimental → Crew chat on, in Fleet's first version too.
+ */
+export async function fleetChatSwitchedOn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+	if (!(await fleetSwitchedOn(env))) return false;
+	return (await readSavedFeatures(defaultConfigDir(env))).crewChat;
+}
+
+/** Whether the connector keeps the fleets' comms: for Fleet's later pieces, or for Fleet → Chat. */
+export async function fleetCommsSwitchedOn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+	return (await fleetLaterSwitchedOn(env)) || (await fleetChatSwitchedOn(env));
 }

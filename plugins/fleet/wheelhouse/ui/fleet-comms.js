@@ -17,7 +17,7 @@
  * Every value from the fleet (names, titles, messages) is set as text, never as HTML.
  *
  * @typedef {{ id: string, name: string, login: string|null, mate: boolean }} Actor
- * @typedef {{ cursor: number, topic: string, kind: string, at: number, actor: Actor|null, body: Record<string, any>, clientId?: string, hidden?: boolean }} CommsEvent
+ * @typedef {{ cursor: number, topic: string, kind: string, at: number, actor: Actor|null, body: Record<string, any>, clientId?: string, hidden?: boolean, deleted?: boolean }} CommsEvent
  * @typedef {{ id: string, kind: 'crew_room'|'review'|'question', title: string, state: string, createdBy: string|null, createdAt: number, lastCursor: number, lastAt: number, read: number, unread: boolean, pr?: Record<string, any> }} Topic
  * @typedef {{ id: string, name: string, login: string|null, role: string, presence: 'around'|'heads_down'|'away', mateAboard: boolean }} Person
  * @typedef {{ schema: string, fleet: { id: string, slug: string, name: string, role: string }, cursor: number, people: Person[], topics: Topic[], events: CommsEvent[], me?: string }} Snapshot
@@ -46,7 +46,7 @@
  */
 
 /** The element's version; Wheelhouse records which one it vendored. The wire it expects is comms v1. */
-export const FLEET_COMMS_VERSION = '1.3.0';
+export const FLEET_COMMS_VERSION = '1.4.0';
 
 const PRESENCE = { around: 'Around', heads_down: 'Heads down', away: 'Away' };
 const VERDICT = {
@@ -169,6 +169,12 @@ export class CommsState {
 			const post = this.events.find((x) => x.cursor === e.body.cursor);
 			if (post) Object.assign(post, { body: {}, hidden: true });
 		}
+		// Its author changed or deleted a post (crew chat, <fleet-chat>): the same here.
+		if (e.kind === 'post.edited' || e.kind === 'post.deleted') {
+			const post = this.events.find((x) => x.cursor === e.body.cursor);
+			if (post && e.kind === 'post.edited' && !post.deleted && !post.hidden) post.body = { ...post.body, text: str(e.body.text), edited: e.at };
+			if (post && e.kind === 'post.deleted') Object.assign(post, { body: {}, deleted: true });
+		}
 		// What the person posts themselves is read; the gateway marks it so too.
 		if (e.actor && e.actor.id === this.me && !e.actor.mate) t.read = Math.max(t.read, e.cursor);
 		t.unread = t.lastCursor > t.read;
@@ -233,7 +239,7 @@ export function drawComms(s, o) {
 		}
 		return [...out.values()];
 	};
-	const lastPost = (t) => eventsOf(t).filter((e) => (e.kind === 'post' && !e.hidden) || e.kind === 'review.verdict').at(-1);
+	const lastPost = (t) => eventsOf(t).filter((e) => (e.kind === 'post' && !e.hidden && !e.deleted) || e.kind === 'review.verdict').at(-1);
 	/** What a member.joined or member.left says they did. */
 	const came = (e) => (e.kind === 'member.joined' ? 'joined the fleet' : e.body.removed ? 'was removed from the fleet' : 'left the fleet');
 	// An owner or admin hides any post, where the host lets them.
@@ -322,8 +328,9 @@ export function drawComms(s, o) {
 		if (e.kind === 'knowledge.saved') {
 			return html`<div class="fc-evt"><span class="fc-ic know">${icon('book', 13)}</span><span><b>${a ? first(a.name) : 'Someone'}</b> saved the answer as fleet knowledge</span><time>${when(e.at)}</time></div>`;
 		}
-		if (e.kind === 'post.hidden' || !a) return '';
+		if (e.kind === 'post.hidden' || e.kind === 'post.edited' || e.kind === 'post.deleted' || e.kind === 'topic.renamed' || !a) return '';
 		if (e.hidden) return html`<div class="fc-evt" data-cursor="${e.cursor}" data-hidden><span class="fc-ic leave">${icon('eyeoff', 13)}</span><span>A message was hidden by a fleet owner or admin</span><time>${when(e.at)}</time></div>`;
+		if (e.deleted) return html`<div class="fc-evt" data-cursor="${e.cursor}" data-deleted><span class="fc-ic leave">${icon('eyeoff', 13)}</span><span>Message deleted</span><time>${when(e.at)}</time></div>`;
 		let body;
 		if (e.kind === 'review.verdict') {
 			const v = VERDICT[str(e.body.verdict)];
@@ -745,7 +752,8 @@ export class FleetComms extends Element {
 	title() {
 		if (!this.hasAttribute('title-unread') || !this.state) return;
 		if (!this.baseTitle) this.baseTitle = document.title;
-		const n = this.state.topics.filter((t) => t.unread).length;
+		// Crew chat's channels are <fleet-chat>'s to count.
+		const n = this.state.topics.filter((t) => t.unread && t.kind !== 'channel').length;
 		const me = this.state.people.find((p) => p.id === this.state.me);
 		document.title = n && document.hidden && me?.presence !== 'heads_down' ? `(${n}) ${this.baseTitle}` : this.baseTitle;
 	}

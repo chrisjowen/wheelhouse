@@ -5,7 +5,8 @@ import type {
 	CommsPage,
 	CommsPerson,
 	CommsSnapshot,
-	CommsStreamEvent
+	CommsStreamEvent,
+	CommsTopic
 } from '$lib/comms';
 
 /**
@@ -35,11 +36,27 @@ export interface CommsTransport {
 		text: string;
 		answer?: boolean;
 		clientId: string;
+		/** Who the message @mentions, people and first mates (`<fleet-chat>`). */
+		mentions?: { id: string; mate: boolean }[];
 	}): Promise<{ event: CommsEvent }>;
 	markRead(topic: string, cursor: number): Promise<unknown>;
 	headsDown(on: boolean): Promise<{ headsDown: boolean; people: CommsPerson[] } | null>;
 	/** Sends the captain's own first mate to review a PR topic: only Wheelhouse can. */
 	askMate(topic: string): Promise<{ event: CommsEvent; opened: boolean }>;
+	// Crew chat (`<fleet-chat>`'s FleetChatTransport, the crew chat contract §7).
+	history(topic: string, before: number): Promise<{ events: CommsEvent[]; more: boolean }>;
+	createChannel(c: {
+		name: string;
+		purpose?: string;
+		clientId: string;
+	}): Promise<{ topic: CommsTopic; event: CommsEvent }>;
+	renameChannel(
+		topic: string,
+		c: { name?: string; purpose?: string }
+	): Promise<{ topic: CommsTopic }>;
+	archiveChannel(topic: string, archived: boolean): Promise<{ topic: CommsTopic }>;
+	editPost(cursor: number, text: string): Promise<{ post: CommsEvent }>;
+	deletePost(cursor: number): Promise<{ post: CommsEvent }>;
 }
 
 export interface TransportDeps {
@@ -147,6 +164,19 @@ export function wheelhouseTransport(d: TransportDeps): CommsTransport {
 		markRead: (topic, cursor) => ask('/api/fleet/comms/read', { topic, cursor }),
 		askMate: (topic) =>
 			ask<{ event: CommsEvent; opened: boolean }>('/api/fleet/comms/ask-review', { topic }),
+		history: (topic, before) =>
+			ask<{ events: CommsEvent[]; more: boolean }>(
+				`/api/fleet/comms/history?fleet=${slug}&topic=${encodeURIComponent(topic)}&before=${before}`
+			),
+		createChannel: (c) =>
+			ask<{ topic: CommsTopic; event: CommsEvent }>('/api/fleet/comms/channels', c),
+		renameChannel: (topic, c) =>
+			ask<{ topic: CommsTopic }>('/api/fleet/comms/channels/rename', { topic, ...c }),
+		archiveChannel: (topic, archived) =>
+			ask<{ topic: CommsTopic }>('/api/fleet/comms/channels/archive', { topic, archived }),
+		editPost: (cursor, text) =>
+			ask<{ post: CommsEvent }>('/api/fleet/comms/edit', { cursor, text }),
+		deletePost: (cursor) => ask<{ post: CommsEvent }>('/api/fleet/comms/delete', { cursor }),
 		async headsDown(on) {
 			try {
 				return await ask<{ headsDown: boolean; people: CommsPerson[] }>(

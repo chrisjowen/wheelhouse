@@ -54,7 +54,9 @@ export const AGENT_ROUTES: readonly AgentRoute[] = [
 	agent('POST', '/api/wheelhouse/upgrade'),
 	agent('POST', '/api/wheelhouse/source'),
 	// Only the agent: a first mate's verdict on a PR the captain asked it to review.
-	agent('POST', '/api/fleet/comms/verdict')
+	agent('POST', '/api/fleet/comms/verdict'),
+	// Only the agent: the captain's first mate talking in Fleet → Chat, labelled as their first mate.
+	agent('POST', '/api/fleet/comms/mate')
 ];
 
 export interface CaptainRoute {
@@ -88,6 +90,11 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/fleet/comms/reviews', () => '/fleet/comms'),
 	captain('/api/fleet/comms/reviews/project', () => '/fleet/comms'),
 	captain('/api/fleet/comms/ask-review', () => '/fleet/comms'),
+	captain('/api/fleet/comms/channels', () => '/fleet/chat'),
+	captain('/api/fleet/comms/channels/rename', () => '/fleet/chat'),
+	captain('/api/fleet/comms/channels/archive', () => '/fleet/chat'),
+	captain('/api/fleet/comms/edit', () => '/fleet/chat'),
+	captain('/api/fleet/comms/delete', () => '/fleet/chat'),
 	captain('/api/fleet/preview-reviews', () => '/'),
 	captain('/api/fleet/preview-reviews/:id', () => '/'),
 	captain('/api/fleet/preview-reviews/:id/pass', () => '/'),
