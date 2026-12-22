@@ -21,10 +21,16 @@ export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 		});
 	}
 	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on, with People: the
-	// fleet's members, which the chat leaves out.
+	// fleet's members, which the chat leaves out. So is the review loop's page
+	// (lib/reviewrequests.ts), while its switch is on (hooks.server.ts answers 404 for it otherwise).
 	const chat =
 		(url.pathname === '/fleet/chat' || url.pathname === '/fleet/people') && (await fleetChatOn());
-	if (FLEET_FIRST_VERSION && !chat && !FLEET_FIRST_PAGES.includes(url.pathname))
+	if (
+		FLEET_FIRST_VERSION &&
+		!chat &&
+		!FLEET_FIRST_PAGES.includes(url.pathname) &&
+		url.pathname !== '/fleet/reviews'
+	)
 		redirect(307, fleetPageFor(url));
 	const [{ view, gateway }, fleets] = await Promise.all([
 		fleetPage(request),

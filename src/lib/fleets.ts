@@ -23,6 +23,8 @@ export interface FleetEntry {
 	thisShip: boolean;
 	/** Its page on Fleetyard. */
 	manage: string | null;
+	/** Fleetyard's review loop is on for the captain here (lib/reviewrequests.ts). */
+	reviewLoop?: boolean;
 }
 
 /** An invite waiting for the captain by their verified email or GitHub login. */

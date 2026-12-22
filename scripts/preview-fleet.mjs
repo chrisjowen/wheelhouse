@@ -18,6 +18,7 @@ import {
 	rmSync,
 	writeFileSync
 } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
@@ -52,12 +53,33 @@ const PEOPLE = [
 ];
 const LOGIN = env.WHEELHOUSE_PREVIEW_FLEET_AS || 'dev-kapoor';
 const SHIP = 'Preview ship';
+/**
+ * A teammate's Wheelhouse beside the captain's, paired with the same gateway as another demo
+ * person (WHEELHOUSE_PREVIEW_FLEET_CREW, such as priya-nair), for what goes between two people:
+ * served on WHEELHOUSE_PREVIEW_CREW_PORT (the preview's port + 1), everything of its own under
+ * <dir>/crew.
+ */
+const CREW = env.WHEELHOUSE_PREVIEW_FLEET_CREW || '';
+const crewPort = Number(env.WHEELHOUSE_PREVIEW_CREW_PORT || port + 1);
+/** Settings → Experimental switches each preview Wheelhouse starts with on (WHEELHOUSE_PREVIEW_FEATURES). */
+const FEATURES = (env.WHEELHOUSE_PREVIEW_FEATURES || '')
+	.split(',')
+	.map((f) => f.trim())
+	.filter(Boolean);
+/** The gateway's feature switches (Admin → feature switches) the preview turns on for everyone. */
+const SWITCHES = (env.WHEELHOUSE_PREVIEW_GATEWAY_SWITCHES || '')
+	.split(',')
+	.map((f) => f.trim())
+	.filter(Boolean);
 
 const wheelhouse = `http://127.0.0.1:${port}`;
+const crewWheelhouse = `http://127.0.0.1:${crewPort}`;
 // localhost, not 127.0.0.1: a browser makes passkeys only for a domain name, never an address.
 const gateway = `http://localhost:${gatewayPort}`;
 const at = (...p) => path.join(dir, ...p);
-const PIDS = ['wheelhouse', 'relay', 'gateway'];
+const PIDS = ['wheelhouse', 'relay', 'gateway', ...(CREW ? ['crew-wheelhouse', 'crew-relay'] : [])];
+/** Where one preview Wheelhouse keeps its own: the captain's at the top, a teammate's under crew/. */
+const homeOf = (crew) => (crew ? (...p) => at('crew', ...p) : at);
 /**
  * Fleetyard's connector (`whc-connector`) keeps this computer's pairing in $WHC_CONNECTOR_DIR, or
  * ~/.config/whc-connector without it. Everything the preview starts gets this one instead, so
@@ -181,23 +203,45 @@ async function helper() {
  * have none, and approving a pairing takes one.
  */
 async function seedOwner(gatewayDir, run) {
-	const index = PEOPLE.findIndex(([login]) => login === LOGIN);
-	if (index < 0)
-		fail(
-			`WHEELHOUSE_PREVIEW_FLEET_AS=${LOGIN} is not a demo person: ${PEOPLE.map(([l]) => l).join(', ')}`
-		);
+	for (const [login, name] of [
+		['WHEELHOUSE_PREVIEW_FLEET_AS', LOGIN],
+		['WHEELHOUSE_PREVIEW_FLEET_CREW', CREW]
+	])
+		if (name && !PEOPLE.some(([l]) => l === name))
+			fail(`${login}=${name} is not a demo person: ${PEOPLE.map(([l]) => l).join(', ')}`);
+	if (CREW && CREW === LOGIN) fail('WHEELHOUSE_PREVIEW_FLEET_CREW is the captain themselves');
 	const { openPglite } = await import(pathToFileURL(path.join(gatewayDir, 'dist', 'db.js')).href);
 	const { Store } = await import(pathToFileURL(path.join(gatewayDir, 'dist', 'store.js')).href);
 	const db = await openPglite(at('gateway-db'));
 	try {
 		const store = new Store(db);
+		const owner = await seedPerson(store, run, LOGIN, at);
+		if (CREW) await seedPerson(store, run, CREW, homeOf(true), false);
+		for (const feature of SWITCHES)
+			// A gateway that has no such switch (or no switches) refuses it: then it stays off.
+			await db
+				.query(
+					'insert into feature_switches (feature, everyone, set_by, set_at) values ($1, true, $2, $3) on conflict (feature) do update set everyone = true',
+					[feature, owner.id, Date.now()]
+				)
+				.then(() => say(`the gateway's ${feature} switch is on for everyone`))
+				.catch((e) => say(`the gateway's ${feature} switch could not be set: ${e.message}`));
+	} finally {
+		await db.close();
+	}
+}
+
+/** One demo person, found or made, with a passkey only this preview holds (in their home's passkey.json). */
+async function seedPerson(store, run, login, home, recovery = true) {
+	{
+		const index = PEOPLE.findIndex(([l]) => l === login);
 		let user = await store.getUserByGithubId(970_000_000 + index);
 		if (!user) {
 			user = await store.createUser(PEOPLE[index][1], false);
-			await store.linkGithub(user.id, { id: 970_000_000 + index, login: LOGIN }, '');
+			await store.linkGithub(user.id, { id: 970_000_000 + index, login }, '');
 		}
 		const key = JSON.parse(
-			run(['passkey', at('passkey.json'), 'localhost', user.webauthn_user_id]).trim()
+			run(['passkey', home('passkey.json'), 'localhost', user.webauthn_user_id]).trim()
 		);
 		await store.addPasskey({
 			id: key.id,
@@ -209,18 +253,20 @@ async function seedOwner(gatewayDir, run) {
 		});
 		// And one for the captain's own browser, for what the gateway asks a passkey for there
 		// (launching a second mate, opening the ship): a recovery invite adds one to this account.
-		const { token } = await store.createInvite({
-			kind: 'recovery',
-			userId: user.id,
-			note: 'npm run preview:fleet'
-		});
-		writeFileSync(at('passkey-invite'), `/invite/${token}\n`, { mode: 0o600 });
-	} finally {
-		await db.close();
+		if (recovery) {
+			const { token } = await store.createInvite({
+				kind: 'recovery',
+				userId: user.id,
+				note: 'npm run preview:fleet'
+			});
+			writeFileSync(at('passkey-invite'), `/invite/${token}\n`, { mode: 0o600 });
+		}
+		return user;
 	}
 }
 
-function wheelhouseEnv() {
+function wheelhouseEnv(crew = false) {
+	const at = homeOf(crew);
 	const bin = at('bin');
 	return {
 		PATH: [
@@ -237,7 +283,7 @@ function wheelhouseEnv() {
 		// Any tmux call stays on the preview's own server.
 		TMUX: '',
 		TMUX_TMPDIR: at('tmux'),
-		WHEELHOUSE_TMUX_SOCKET: `wh-preview-fleet-${port}`,
+		WHEELHOUSE_TMUX_SOCKET: `wh-preview-fleet-${crew ? crewPort : port}`,
 		WHEELHOUSE_FIRSTMATE_DIR: at('firstmate'),
 		WHEELHOUSE_HOME: at('firstmate'),
 		WHEELHOUSE_CONFIG_DIR: at('wh-config'),
@@ -248,7 +294,9 @@ function wheelhouseEnv() {
 		WHEELHOUSE_NO_GH: '1',
 		WHEELHOUSE_NO_USAGE: '1',
 		CLAUDE_CONFIG_DIR: at('claude'),
-		WHC_CONNECTOR_DIR: connectorDir
+		WHC_CONNECTOR_DIR: at('whc-connector'),
+		// For the preview's stand-in agents (`vite dev` only; src/hooks.server.ts): <home>/agent-token.
+		WHEELHOUSE_DEV_AGENT_TOKEN: readFileSync(at('agent-token'), 'utf8').trim()
 	};
 }
 
@@ -279,7 +327,7 @@ function guardConnectorDir() {
  * to the preview's own ~/.ssh/config, whose ProxyCommand lines (`whc-connector ssh-setup --write`)
  * carry the preview's WHC_CONNECTOR_DIR.
  */
-function sshStandIn() {
+function sshStandIn(at) {
 	const real = [
 		path.dirname(process.execPath),
 		'/opt/homebrew/bin',
@@ -310,11 +358,15 @@ function stopAll() {
 			process.kill(pid, 'SIGTERM');
 		}
 	}
-	if (existsSync(at('tmux')))
-		spawnSync('tmux', ['-L', `wh-preview-fleet-${port}`, 'kill-server'], {
-			env: { ...env, TMUX: '', TMUX_TMPDIR: at('tmux') },
-			stdio: 'ignore'
-		});
+	for (const [home, p] of [
+		[at, port],
+		[homeOf(true), crewPort]
+	])
+		if (existsSync(home('tmux')))
+			spawnSync('tmux', ['-L', `wh-preview-fleet-${p}`, 'kill-server'], {
+				env: { ...env, TMUX: '', TMUX_TMPDIR: home('tmux') },
+				stdio: 'ignore'
+			});
 }
 
 /**
@@ -345,7 +397,12 @@ function ready() {
 	}
 	say('ready.');
 	console.log(`
-  Wheelhouse   ${wheelhouse}/fleet
+  Wheelhouse   ${wheelhouse}/fleet${
+		CREW
+			? `
+  Teammate     ${crewWheelhouse}/fleet  (${PEOPLE.find(([l]) => l === CREW)?.[1] ?? CREW}'s Wheelhouse)`
+			: ''
+	}
   Gateway      ${gateway}/demo  (one-click sign-in as any demo person; the ship is paired as ${name})${
 		invite
 			? `
@@ -359,21 +416,8 @@ function ready() {
   Stop it with: npm run preview:fleet:stop`);
 }
 
-async function start() {
-	if (PIDS.every((name) => pidOf(name))) return ready();
-	if (PIDS.some((name) => pidOf(name))) {
-		say('part of an earlier preview is still running; stopping it first');
-		stopAll();
-	}
-	for (const p of [port, gatewayPort])
-		if (!(await portFree(p)))
-			fail(
-				`port ${p} is taken. Stop whatever holds it, or set WHEELHOUSE_PREVIEW_PORT / WHEELHOUSE_PREVIEW_GATEWAY_PORT.`
-			);
-	guardConnectorDir();
-	if (existsSync(dir) && !existsSync(at(MARKER)))
-		fail(`${dir} exists and is not a Fleet preview's directory; set WHEELHOUSE_PREVIEW_FLEET_DIR.`);
-	rmSync(dir, { recursive: true, force: true });
+/** One preview Wheelhouse's own directories and files, before it starts. */
+function homeDirs(at) {
 	for (const d of [
 		'bin',
 		'home',
@@ -383,19 +427,21 @@ async function start() {
 		'plugins',
 		'none',
 		'claude',
-		'gateway-home',
 		'whc-connector'
 	])
 		mkdirSync(at(d), { recursive: true });
-	writeFileSync(
-		at(MARKER),
-		'Made by npm run preview:fleet; npm run preview:fleet:stop deletes it.\n'
-	);
 	// Fleet is off by default: the preview's own plugins file turns it on.
 	writeFileSync(
 		at('wh-config', 'plugins.json'),
 		JSON.stringify({ plugins: { fleet: { enabled: true } } }, null, '\t') + '\n'
 	);
+	// Settings → Experimental, as WHEELHOUSE_PREVIEW_FEATURES asks.
+	if (FEATURES.length)
+		writeFileSync(
+			at('wh-config', 'features.json'),
+			JSON.stringify(Object.fromEntries(FEATURES.map((f) => [f, true])), null, 2) + '\n'
+		);
+	writeFileSync(at('agent-token'), `${randomBytes(24).toString('base64url')}\n`, { mode: 0o600 });
 	// A `claude` on PATH, as the captain has, so the session is judged on the demo home's lock
 	// alone: it is held, so Wheelhouse never starts a Firstmate session here.
 	writeFileSync(at('bin', 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -412,21 +458,72 @@ async function start() {
 		'-f',
 		at('home', '.ssh', 'id_ed25519')
 	]);
-	sshStandIn();
+	sshStandIn(at);
+}
+
+/** Pairs one preview Wheelhouse as its demo person, serves it with `vite dev`, and runs its connector. */
+async function serve(crew, bundle, runHelper) {
+	const home = homeOf(crew);
+	const login = crew ? CREW : LOGIN;
+	const p = crew ? crewPort : port;
+	const url = crew ? crewWheelhouse : wheelhouse;
+	const name = crew ? 'crew-' : '';
+	runHelper(['home', home('firstmate')]);
+	say(`pairing the ${crew ? 'teammate’s ' : ''}demo Wheelhouse with the gateway as ${login}`);
+	runHelper(
+		['pair', home('wh-config'), gateway, home('passkey.json'), login, crew ? 'Crew ship' : SHIP],
+		home('whc-connector')
+	);
+	say(`starting ${crew ? 'the teammate’s ' : ''}Wheelhouse on ${url} (Fleet on)`);
+	background(
+		`${name}wheelhouse`,
+		path.join(root, 'node_modules', '.bin', 'vite'),
+		['dev', '--host', '127.0.0.1', '--port', String(p), '--strictPort'],
+		{ cwd: root, env: wheelhouseEnv(crew) }
+	);
+	await waitFor(`${name}wheelhouse`, `${url}/fleet`, (r) => r.status < 500);
+	// The connector `wheelhouse open` runs, so the ship shows online and hears its fleet change.
+	background(`${name}relay`, process.execPath, [bundle, 'relay', home('wh-config'), String(p)], {
+		cwd: root,
+		env: wheelhouseEnv(crew)
+	});
+}
+
+async function start() {
+	if (PIDS.every((name) => pidOf(name))) return ready();
+	if (PIDS.some((name) => pidOf(name))) {
+		say('part of an earlier preview is still running; stopping it first');
+		stopAll();
+	}
+	for (const p of [port, gatewayPort, ...(CREW ? [crewPort] : [])])
+		if (!(await portFree(p)))
+			fail(
+				`port ${p} is taken. Stop whatever holds it, or set WHEELHOUSE_PREVIEW_PORT / WHEELHOUSE_PREVIEW_GATEWAY_PORT / WHEELHOUSE_PREVIEW_CREW_PORT.`
+			);
+	guardConnectorDir();
+	if (existsSync(dir) && !existsSync(at(MARKER)))
+		fail(`${dir} exists and is not a Fleet preview's directory; set WHEELHOUSE_PREVIEW_FLEET_DIR.`);
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(at('gateway-home'), { recursive: true });
+	writeFileSync(
+		at(MARKER),
+		'Made by npm run preview:fleet; npm run preview:fleet:stop deletes it.\n'
+	);
+	homeDirs(at);
+	if (CREW) homeDirs(homeOf(true));
 
 	const { main, commit } = gatewayCheckout();
 	const bundle = await helper();
-	const runHelper = (args) => {
+	const runHelper = (args, connector = connectorDir) => {
 		const r = spawnSync(process.execPath, [bundle, ...args], {
 			encoding: 'utf8',
 			cwd: root,
-			env: { ...env, WHC_CONNECTOR_DIR: connectorDir }
+			env: { ...env, WHC_CONNECTOR_DIR: connector }
 		});
 		if (r.status !== 0) fail(`helper ${args[0]} failed:\n${r.stderr || r.stdout}`);
 		return r.stdout;
 	};
 	try {
-		runHelper(['home', at('firstmate')]);
 		await seedOwner(gatewaySource, runHelper);
 
 		say(`starting the gateway (${commit.slice(0, 7)}) on ${gateway}`);
@@ -456,28 +553,14 @@ async function start() {
 					WHC_HOOKS_HOST: 'hooks.localhost',
 					WHC_HOOKS_SEAL_KEY: 'wheelhouse-preview-fleet-demo-hooks-seal-key',
 					// The preview Wheelhouse, and the captain's own on its usual port, which shows it.
-					WHC_DEV_FRAME_ANCESTORS: `${wheelhouse} http://localhost:${port} http://127.0.0.1:4310 http://localhost:4310`
+					WHC_DEV_FRAME_ANCESTORS: `${wheelhouse} http://localhost:${port}${CREW ? ` ${crewWheelhouse} http://localhost:${crewPort}` : ''} http://127.0.0.1:4310 http://localhost:4310`
 				}
 			}
 		);
 		await waitFor('gateway', `${gateway}/demo`);
 
-		say(`pairing the demo Wheelhouse with it as ${LOGIN}`);
-		runHelper(['pair', at('wh-config'), gateway, at('passkey.json'), LOGIN, SHIP]);
-
-		say(`starting Wheelhouse on ${wheelhouse} (Fleet on)`);
-		background(
-			'wheelhouse',
-			path.join(root, 'node_modules', '.bin', 'vite'),
-			['dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
-			{ cwd: root, env: wheelhouseEnv() }
-		);
-		await waitFor('wheelhouse', `${wheelhouse}/fleet`, (r) => r.status < 500);
-		// The connector `wheelhouse open` runs, so the ship shows online and hears its fleet change.
-		background('relay', process.execPath, [bundle, 'relay', at('wh-config'), String(port)], {
-			cwd: root,
-			env: wheelhouseEnv()
-		});
+		await serve(false, bundle, runHelper);
+		if (CREW) await serve(true, bundle, runHelper);
 		ready();
 	} catch (e) {
 		stopAll();

@@ -95,7 +95,7 @@ const people = (role: string): FleetsResult<FleetPeople> => ({
 				? null
 				: [
 						{
-							id: 'i-1',
+							id: 'inv-1',
 							kind: 'person',
 							address: 'sam@rivera.test',
 							role: 'admin',
@@ -308,7 +308,7 @@ describe('Fleet’s crew', () => {
 		// A manager invites Members only; cancelling an invite is Fleetyard's hand-off page too.
 		expect(q('invite-panel')?.querySelector('[role="radiogroup"]')).toBeNull();
 		expect(q('invite-cancel')?.getAttribute('href')).toBe(
-			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/cancel?invite=i-1&return=${encodeURIComponent('http://127.0.0.1:4310/fleet?fleet=larkspur')}`
+			`${DEFAULT_GATEWAY}/fleets/larkspur/confirm/cancel?invite=inv-1&return=${encodeURIComponent('http://127.0.0.1:4310/fleet?fleet=larkspur')}`
 		);
 	});
 
@@ -346,6 +346,47 @@ describe('Fleet’s crew', () => {
 		expect(String(nav.replaceState.mock.calls.at(-1)?.[0])).toBe(
 			'http://127.0.0.1:4310/fleet?fleet=larkspur'
 		);
+	});
+
+	it('back from an invite: the welcome link to send, copied, and the invite followed', async () => {
+		const welcome = `${DEFAULT_GATEWAY}/welcome/inv-1`;
+		here.page.url = new URL(
+			`http://127.0.0.1:4310/fleet?fleet=larkspur&fleetyard=done&action=invite&invite=inv-1&welcome=${encodeURIComponent(welcome)}`
+		);
+		const writeText = vi.fn(async (_text: string) => {});
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+		show('owner');
+		await vi.waitFor(() => expect(q('invite-sent')).not.toBeNull());
+		expect(words('members-note')).toContain('Invite sent');
+		expect((q('invite-welcome') as HTMLInputElement).value).toBe(welcome);
+		expect(words('invite-sent')).toContain('Send this link to your teammate');
+		expect(words('invite-sent')).toContain('It works only for the person you invited.');
+		// inv-1 (an email) still waits: invited, not joined, and its first mate can't be seen here.
+		const step = (k: string) => q('invite-track')?.querySelector(`[data-step="${k}"]`);
+		expect(step('invited')?.getAttribute('data-done')).toBe('true');
+		expect(step('joined')?.getAttribute('data-done')).toBe('false');
+		expect(step('connected')?.textContent).toContain(
+			'Their first mate connects when they paste their pairing key'
+		);
+		(q('invite-copy') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(words('invite-copy')).toBe('Copied'));
+		expect(writeText).toHaveBeenCalledWith(welcome);
+		await vi.waitFor(() => expect(nav.replaceState).toHaveBeenCalled());
+		expect(String(nav.replaceState.mock.calls.at(-1)?.[0])).toBe(
+			'http://127.0.0.1:4310/fleet?fleet=larkspur'
+		);
+		(q('invite-sent-close') as HTMLButtonElement).click();
+		flushSync();
+		expect(q('invite-sent')).toBeNull();
+	});
+
+	it('back from an invite with a welcome link that is not Fleetyard’s: says only that it was sent', async () => {
+		here.page.url = new URL(
+			'http://127.0.0.1:4310/fleet?fleet=larkspur&fleetyard=done&action=invite&invite=inv-1&welcome=https%3A%2F%2Fevil.test%2Fwelcome%2Finv-1'
+		);
+		show('owner');
+		await vi.waitFor(() => expect(words('members-note')).toContain('Invite sent'));
+		expect(q('invite-sent')).toBeNull();
 	});
 
 	it('shows a member no invites, and says managers do that', () => {

@@ -37,6 +37,7 @@ describe('/api/features', () => {
 		automaticProviderSwitching: true,
 		newTask: false,
 		simplePhoneView: false,
+		reviewLoop: false,
 		crewChat: false
 	};
 
@@ -56,6 +57,7 @@ describe('/api/features', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		expect(secondBody.restartRequired).toBe(false);

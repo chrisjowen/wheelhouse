@@ -197,6 +197,15 @@ export interface FleetView {
 	gatewaySet?: boolean;
 }
 
+/**
+ * A fleet a pairing key joined as it connected this Mac: a key from a fleet invite's welcome
+ * page on Fleetyard pairs the computer and joins that fleet in one step.
+ */
+export interface JoinedFleet {
+	slug: string;
+	name: string;
+}
+
 /** A Knowledge card in Fleet's Overview, when the fleet offers the dev portal. */
 export interface FleetKnowledgeCard {
 	href: string;

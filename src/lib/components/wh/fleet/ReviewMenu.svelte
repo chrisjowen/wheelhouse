@@ -236,7 +236,7 @@
 									})}.</span
 								>
 							{:else}
-								<b class="block font-medium">Request feedback from fleet…</b>
+								<b class="block font-medium">Ask the fleet to review…</b>
 								<span class="block text-xs text-muted-foreground"
 									>People in your fleet review this live preview in their own browser. Their verdict
 									comes back here.</span

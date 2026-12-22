@@ -31,6 +31,12 @@
 				'A phone opens the simple view at /m instead of the full Wheelhouse, and the phone menu offers Simple view.'
 		},
 		{
+			id: 'reviewLoop',
+			title: 'Fleet review loop',
+			detail:
+				'Ask a teammate, or anyone in your fleet, to review a task’s PR; accept requests, let your first mate make a first pass, send your verdict; and have your first mate apply the verdicts you get back. Needs Fleet, and the review loop switched on for you on Fleetyard.'
+		},
+		{
 			id: 'crewChat',
 			title: 'Crew chat',
 			detail:
@@ -81,8 +87,8 @@
 		<h1 class="mt-6 text-2xl">Experimental features</h1>
 		<p class="mt-1 max-w-prose text-sm text-muted-foreground">
 			Automatic provider switching is on by default and can be disabled here. New task, the simple
-			phone view and Crew chat are off until switched on. Fleet, live mode, live review sessions and
-			chat lanes are now part of Wheelhouse, always on.
+			phone view, the fleet review loop and Crew chat are off until switched on. Fleet, live mode,
+			live review sessions and chat lanes are now part of Wheelhouse, always on.
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">

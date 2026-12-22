@@ -3,7 +3,13 @@
 	import { tick, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import type { CloudView } from '$lib/cloud';
-	import { fleetTab, switchedOff, type FleetTab, type FleetView } from '$lib/fleet';
+	import {
+		fleetTab,
+		switchedOff,
+		type FleetTab,
+		type FleetView,
+		type JoinedFleet
+	} from '$lib/fleet';
 	import { crewOf, memberRole, type CrewMember } from '$lib/fleetmembers';
 	import type {
 		FleetEntry,
@@ -34,7 +40,8 @@
 	 * the way a browser reaches this Mac, its passkeys, sessions and security). Before this Mac
 	 * is connected, the chart shows what connecting reaches as a ghost, with the one step to
 	 * take (choose a gateway, Connect, or paste the pairing key), and the Remote control card
-	 * what connecting gives; below, where the crew will show and the gateways. Connected, the
+	 * what connecting gives (a key that joined a fleet as it connected says so, with the way to
+	 * it); below, where the crew will show and the gateways. Connected, the
 	 * crew of the fleet the captain is looking at (or No fleets yet, with Create and Join on the
 	 * gateway), and beside it the side rail: Ship events (what members' ships sent), Sharing
 	 * (what this ship tells its fleets) and Gateway & fleets (the fleets, the Gateway card, and
@@ -54,7 +61,8 @@
 		note,
 		now,
 		onact,
-		onchange
+		onchange,
+		joined = $bindable([])
 	}: {
 		view: FleetView;
 		fleets: FleetsView;
@@ -71,6 +79,8 @@
 		now: number;
 		onact: (action: string, extra?: Record<string, unknown>) => Promise<boolean>;
 		onchange: (view: FleetView) => void;
+		/** The fleets the pairing key just pasted joined, until the captain goes on to one. */
+		joined?: JoinedFleet[];
 	} = $props();
 
 	const connected = $derived(view.state !== 'not-joined');
@@ -397,6 +407,11 @@
 					><i class="size-2 rounded-full border border-gold"></i>task moving</span
 				>
 			</div>
+			{#if joined.length}
+				<div class="px-5 pb-5">
+					<ConnectStep {view} {gatewayName} {busy} {onact} {joined} ondone={() => (joined = [])} />
+				</div>
+			{/if}
 		{:else}
 			<div class="px-5 pb-5">
 				<ConnectStep

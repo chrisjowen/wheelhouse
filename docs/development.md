@@ -70,16 +70,27 @@ Everything lives in one directory, `$TMPDIR/wheelhouse-preview-fleet-4390`: the 
 
 The gateway asks for a passkey on its own pages, for example to approve opening the ship. The ready message has a **Your passkey** link: sign in there as Dev Kapoor and make a passkey in your browser (the gateway is on `localhost` because browsers make passkeys only for a domain name). Without a browser, `node scripts/preview-fleet.mjs approve <url>` confirms such a page with the preview's own passkey. Fleet → Firstmates & machines → New cloud machine launches a second mate for the fleet once an owner turns cloud machines on in the fleet's Permissions on the gateway; Fleet → Events shows the fleet's events when the gateway has a capture host (`WHC_HOOKS_HOST`). Fleet → Comms shows the demo fleet's comms, live, beside the same fleet on the gateway's own page (`/fleets/larkspur`). Reviews show as coming soon.
 
-| Variable                             | Default                                   | Sets                                                                                                                               |
-| ------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `WHEELHOUSE_PREVIEW_PORT`            | `4390`                                    | The preview Wheelhouse's port (never 4310, your own Wheelhouse's)                                                                  |
-| `WHEELHOUSE_PREVIEW_GATEWAY_PORT`    | `8811`                                    | The gateway's port                                                                                                                 |
-| `WHEELHOUSE_PREVIEW_FLEET_DIR`       | `$TMPDIR/wheelhouse-preview-fleet-<port>` | Where the preview lives                                                                                                            |
-| `WHEELHOUSE_PREVIEW_FLEET_AS`        | `dev-kapoor`                              | The demo person the ship is paired as, such as `marcus-bell`, or `sam-rivera` (in no fleet yet)                                    |
-| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`     | none                                      | Another gateway checkout to run as it is, built once, instead of `packages/gateway`                                                |
-| `WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE` | none                                      | The gateway's console (`WHC_CONSOLE`): `v1` for Fleetyard v1, as dev.fleetyard.io runs, with the hand-off pages Fleet's crew opens |
+| Variable                              | Default                                   | Sets                                                                                                                                    |
+| ------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `WHEELHOUSE_PREVIEW_PORT`             | `4390`                                    | The preview Wheelhouse's port (never 4310, your own Wheelhouse's)                                                                       |
+| `WHEELHOUSE_PREVIEW_GATEWAY_PORT`     | `8811`                                    | The gateway's port                                                                                                                      |
+| `WHEELHOUSE_PREVIEW_FLEET_DIR`        | `$TMPDIR/wheelhouse-preview-fleet-<port>` | Where the preview lives                                                                                                                 |
+| `WHEELHOUSE_PREVIEW_FLEET_AS`         | `dev-kapoor`                              | The demo person the ship is paired as, such as `marcus-bell`, or `sam-rivera` (in no fleet yet)                                         |
+| `WHEELHOUSE_PREVIEW_GATEWAY_SRC`      | none                                      | Another gateway checkout to run as it is, built once, instead of `packages/gateway`                                                     |
+| `WHEELHOUSE_PREVIEW_GATEWAY_CONSOLE`  | none                                      | The gateway's console (`WHC_CONSOLE`): `v1` for Fleetyard v1, as dev.fleetyard.io runs, with the hand-off pages Fleet's crew opens      |
+| `WHEELHOUSE_PREVIEW_FLEET_CREW`       | none                                      | A second demo person, such as `priya-nair`: a teammate's Wheelhouse beside yours, on the same gateway, for what goes between two people |
+| `WHEELHOUSE_PREVIEW_CREW_PORT`        | the preview's port + 1                    | The teammate's Wheelhouse's port                                                                                                        |
+| `WHEELHOUSE_PREVIEW_FEATURES`         | none                                      | Settings → Experimental switches each preview Wheelhouse starts with on, such as `reviewLoop`                                           |
+| `WHEELHOUSE_PREVIEW_GATEWAY_SWITCHES` | none                                      | The gateway's feature switches turned on for everyone, such as `review_loop` (one the gateway doesn't have stays off)                   |
 
 Two previews can run side by side with different ports. `node scripts/preview-fleet.mjs status` says what is running.
+
+Each preview Wheelhouse gets an agent token of its own in `<its directory>/agent-token` (`WHEELHOUSE_DEV_AGENT_TOKEN`, which only `vite dev` reads), so a stand-in for its first mate can answer through the agent routes, as `wheelhouse fleet first-pass` would. To try the fleet review loop between two people:
+
+```bash
+WHEELHOUSE_PREVIEW_FLEET_CREW=priya-nair WHEELHOUSE_PREVIEW_FEATURES=reviewLoop \
+  WHEELHOUSE_PREVIEW_GATEWAY_SWITCHES=review_loop npm run preview:fleet
+```
 
 ## Continuous integration
 
