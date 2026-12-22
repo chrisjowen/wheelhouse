@@ -7,7 +7,8 @@
 		LoaderCircle,
 		MessagesSquare,
 		Send,
-		Undo2
+		Undo2,
+		UserPlus
 	} from '@lucide/svelte';
 	import {
 		applyWithFirstmate,
@@ -31,7 +32,7 @@
 	 * The fleet review loop on a task's PR (lib/reviewrequests.ts): *Ask the fleet to review*,
 	 * to a teammate by name or anyone in the fleet, with a note; then where the request
 	 * stands, step by step, and the verdict when it lands, with **Let my first mate apply
-	 * this**. While the loop is off for every fleet this Mac is in, the PR keeps the comms ask
+	 * this**. With nobody else in the fleet it offers Invite a teammate instead. While the loop is off for every fleet this Mac is in, the PR keeps the comms ask
 	 * (AskFleetReview). The PR is the task's own: the server never takes an address from here.
 	 */
 	let { taskId, prUrl, open }: { taskId: string; prUrl: string; open: boolean } = $props();
@@ -109,6 +110,19 @@
 	<section class="mt-3 space-y-3 text-sm" data-testid="review-loop">
 		{#if current}
 			{@render request(current)}
+		{:else if open && !teammates.some((t) => t.login)}
+			<div class="space-y-2 rounded-lg border bg-card px-3 py-3" data-testid="review-loop-invite">
+				<p class="mono-label">Ask the fleet to review</p>
+				<p class="text-muted-foreground">
+					Nobody else is in {fleetName} yet. Invite a teammate, and once they’re in you can ask them to
+					review.
+				</p>
+				<a
+					href="/fleet/people"
+					class="inline-flex h-8 items-center gap-1.5 rounded-md bg-foreground px-3 text-sm font-medium text-background hover:opacity-90"
+					><UserPlus class="size-3.5" aria-hidden="true" />Invite a teammate</a
+				>
+			</div>
 		{:else if open}
 			<form
 				class="space-y-2 rounded-lg border bg-card px-3 py-3"
