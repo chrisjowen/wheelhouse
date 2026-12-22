@@ -81,7 +81,7 @@ describe('the main sections', () => {
 		expect(FLEET_LOCKED).toContain('Connect this Mac in Fleet');
 	});
 
-	it('lists Chat after Fleet only while Crew chat is on, and only with Fleet', () => {
+	it('lists Chat and People after Fleet only while Crew chat is on, and only with Fleet', () => {
 		const fleet = (p: string, sections: string[]) =>
 			mainSections(p, [], 0, false, sections)
 				.filter((s) => s.group === 'fleet')
@@ -89,12 +89,21 @@ describe('the main sections', () => {
 		expect(fleet('/fleet/chat', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
 			'Fleet',
 			'Chat (on)',
+			'People',
+			'Alerts',
+			'Activity'
+		]);
+		expect(fleet('/fleet/people', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
+			'Fleet',
+			'Chat',
+			'People (on)',
 			'Alerts',
 			'Activity'
 		]);
 		expect(fleet('/fleet', [...FLEET, FLEET_CHAT_SECTION])).toEqual([
 			'Fleet (on)',
 			'Chat',
+			'People',
 			'Alerts',
 			'Activity'
 		]);

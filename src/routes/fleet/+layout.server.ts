@@ -10,8 +10,8 @@ import type { LayoutServerLoad } from './$types';
  * fleets (the fleet they are looking at: `?fleet=` in a link to one, else the fleet cookie). Fleet's pages are the
  * Fleet plugin's: while the captain has it off, they are not there. In Fleet's first version
  * Fleet is one page: a link to any other (Members, Remote control, an old bookmark, a
- * notification) opens it, on the part that link was for; Fleet → Chat is there while Crew chat
- * is on.
+ * notification) opens it, on the part that link was for; Fleet → Chat and Fleet → People
+ * are there while Crew chat is on.
  */
 export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 	if (!(await fleetOn())) {
@@ -20,8 +20,10 @@ export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 			action: { label: 'Open Settings → Plugins → Fleet', href: '/settings/plugins/fleet' }
 		});
 	}
-	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on.
-	const chat = url.pathname === '/fleet/chat' && (await fleetChatOn());
+	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on, with People: the
+	// fleet's members, which the chat leaves out.
+	const chat =
+		(url.pathname === '/fleet/chat' || url.pathname === '/fleet/people') && (await fleetChatOn());
 	if (FLEET_FIRST_VERSION && !chat && !FLEET_FIRST_PAGES.includes(url.pathname))
 		redirect(307, fleetPageFor(url));
 	const [{ view, gateway }, fleets] = await Promise.all([

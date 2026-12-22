@@ -19,6 +19,7 @@ export type SectionKey =
 	| 'documents'
 	| 'fleet'
 	| 'chat'
+	| 'people'
 	| 'alerts'
 	| 'activity'
 	| 'health'
@@ -137,7 +138,7 @@ export const PLUGIN_SECTIONS: Record<string, (pathname: string) => Section[]> = 
 				label: 'Fleet',
 				key: 'fleet',
 				group: 'fleet',
-				on: at('/fleet') && !at('/fleet/alerts') && !at('/fleet/chat')
+				on: at('/fleet') && !at('/fleet/alerts') && !at('/fleet/chat') && !at('/fleet/people')
 			},
 			{
 				href: '/fleet/alerts',
@@ -172,8 +173,9 @@ export function mainSections(
 	const fleet = pluginSections.includes('fleet/menu')
 		? PLUGIN_SECTIONS['fleet/menu'](pathname)
 		: [];
-	// Fleet → Chat, after Fleet itself, while Settings → Experimental → Crew chat is on.
-	if (fleet.length && pluginSections.includes(FLEET_CHAT_SECTION))
+	// Fleet → Chat, after Fleet itself, while Settings → Experimental → Crew chat is on, and
+	// People after it: the fleet's members, which the chat leaves out (unless Fleet lists People).
+	if (fleet.length && pluginSections.includes(FLEET_CHAT_SECTION)) {
 		fleet.splice(1, 0, {
 			href: '/fleet/chat',
 			label: 'Chat',
@@ -181,6 +183,15 @@ export function mainSections(
 			group: 'fleet',
 			on: pathname === '/fleet/chat'
 		});
+		if (!fleet.some((s) => s.href === '/fleet/people'))
+			fleet.splice(2, 0, {
+				href: '/fleet/people',
+				label: 'People',
+				key: 'people',
+				group: 'fleet',
+				on: pathname === '/fleet/people'
+			});
+	}
 	const ship: Section[] = [
 		// Every task is on the Bridge's rail, so a project's own pages and a task's are part of it.
 		{

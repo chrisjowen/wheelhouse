@@ -118,4 +118,8 @@
 		border-radius: 0;
 		box-shadow: none;
 	}
+	/* The fleet's members are on Fleet → People, not beside the chat, where they looked clickable. */
+	.fleet-chat :global(.fct-sect[data-section='crew']) {
+		display: none;
+	}
 </style>
