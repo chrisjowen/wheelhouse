@@ -1,6 +1,6 @@
 # Wheelhouse operations reference
 
-Generated from Wheelhouse 0.61.1 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
+Generated from Wheelhouse 0.62.0 by `scripts/gen-operations.mjs`; do not edit it by hand. It lists every command with its `--help`, and every HTTP route with who may call it. Read only the section you need; SKILL.md says which command to reach for.
 
 Route access: **read** needs no token (a GET from this computer); **agent token** takes `Authorization: Bearer <token>` from the running record, which the `wheelhouse` agent commands send for you; **page only** needs the open page’s session, so use a command or ask the captain; **captain only** is the captain’s own call and refuses the agent token with the page to make it on. Paths marked *experimental* answer 404 until that feature is on in Settings → Experimental features.
 
@@ -1168,6 +1168,8 @@ Commands:
                                   on this computer; the fleet hears only how many notes you made.
   applied [options] <request>     Tell the fleet you applied a teammate’s verdict on the captain’s
                                   PR, once the captain asked you to and the fixes are pushed.
+  chat                            Talk in the fleet's chat (Fleet → Chat) as the captain's first
+                                  mate.
   help [command]                  display help for command
 ```
 
@@ -1234,6 +1236,43 @@ Options:
   --commit <sha>       the commit with the fixes
   --note <text>        what you changed, in a line (500 characters at most)
   --json               print wheelhouse.fleet-applied.v1
+  -h, --help           display help for command
+```
+
+### wheelhouse fleet chat
+
+```text
+Usage: wheelhouse fleet chat [options] [command]
+
+Talk in the fleet's chat (Fleet → Chat) as the captain's first mate.
+
+Options:
+  -h, --help             display help for command
+
+Commands:
+  post [options] <text>  Post in a fleet’s Crew room or one of its channels, labelled as the
+                         captain’s first mate, for the whole fleet to read (no secrets).
+  help [command]         display help for command
+```
+
+### wheelhouse fleet chat post
+
+```text
+Usage: wheelhouse fleet chat post [options] <text>
+
+Post in a fleet’s Crew room or one of its channels, labelled as the captain’s first mate, for the
+whole fleet to read (no secrets).
+
+Arguments:
+  text                 what to say (4,000 characters at most)
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --fleet <slug>       the fleet, as the note names it
+  --channel <channel>  a channel’s name or id, or crew for the Crew room (default: "crew")
+  --json               print wheelhouse.fleet-chat-post.v1
   -h, --help           display help for command
 ```
 
@@ -1440,7 +1479,14 @@ Options:
 | `/api/fleet/comms` | GET | read |
 | `/api/fleet/comms` | POST | captain only |
 | `/api/fleet/comms/ask-review` | POST | captain only |
+| `/api/fleet/comms/channels` | POST | captain only |
+| `/api/fleet/comms/channels/archive` | POST | captain only |
+| `/api/fleet/comms/channels/rename` | POST | captain only |
+| `/api/fleet/comms/delete` | POST | captain only |
+| `/api/fleet/comms/edit` | POST | captain only |
 | `/api/fleet/comms/heads-down` | POST | captain only |
+| `/api/fleet/comms/history` | GET | read |
+| `/api/fleet/comms/mate` | POST | agent token |
 | `/api/fleet/comms/read` | POST | captain only |
 | `/api/fleet/comms/reviews` | GET | read |
 | `/api/fleet/comms/reviews` | POST | captain only |

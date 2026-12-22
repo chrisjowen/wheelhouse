@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { FLEET_FIRST_PAGES, FLEET_FIRST_VERSION, fleetPageFor } from '$lib/fleet';
 import { FLEET_COOKIE } from '$lib/fleets';
 import { fleetPage } from '$lib/server/cloud/page';
-import { currentFleets, fleetOn } from '$lib/server/runtime';
+import { currentFleets, fleetChatOn, fleetOn } from '$lib/server/runtime';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -10,7 +10,8 @@ import type { LayoutServerLoad } from './$types';
  * fleets (the fleet they are looking at: `?fleet=` in a link to one, else the fleet cookie). Fleet's pages are the
  * Fleet plugin's: while the captain has it off, they are not there. In Fleet's first version
  * Fleet is one page: a link to any other (Members, Remote control, an old bookmark, a
- * notification) opens it, on the part that link was for.
+ * notification) opens it, on the part that link was for; Fleet → Chat is there while Crew chat
+ * is on.
  */
 export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 	if (!(await fleetOn())) {
@@ -19,10 +20,13 @@ export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 			action: { label: 'Open Settings → Plugins → Fleet', href: '/settings/plugins/fleet' }
 		});
 	}
-	// The review loop's page (lib/reviewrequests.ts) is there in the first version too, while its
-	// switch is on (hooks.server.ts answers 404 for it otherwise).
+	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on; so is the review
+	// loop's page (lib/reviewrequests.ts), while its switch is on (hooks.server.ts answers 404 for
+	// it otherwise).
+	const chat = url.pathname === '/fleet/chat' && (await fleetChatOn());
 	if (
 		FLEET_FIRST_VERSION &&
+		!chat &&
 		!FLEET_FIRST_PAGES.includes(url.pathname) &&
 		url.pathname !== '/fleet/reviews'
 	)

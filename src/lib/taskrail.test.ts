@@ -3,7 +3,7 @@ import { optionsFor, type InboxCard } from '$lib/inbox';
 import { deckOf } from '$lib/ondeck';
 import type { PassageStep, TaskSummary } from '$lib/types';
 import { prGreen, question, taskSummary } from '../../tests/helpers/task-summary';
-import { railOrder, segments, taskRail } from './taskrail';
+import { railOrder, segments, stepOn, taskRail } from './taskrail';
 
 const NOW = Date.parse('2026-10-27T10:00:00Z');
 const minsAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -167,5 +167,30 @@ describe('segments', () => {
 			['pr', 'done'],
 			['landed', 'done']
 		]);
+	});
+});
+
+describe('stepOn', () => {
+	it('is the step under way', () => {
+		const t = taskSummary('dark', 'working', { passage: passage(2) });
+		expect(segments(t)[stepOn(segments(t))].key).toBe('checks');
+	});
+
+	it('is Landed for landed work whose passage goes on to a release, not the release', () => {
+		const p = passage(4);
+		p.steps.push(step('released', 'upcoming'));
+		const t = taskSummary('zip', 'landed', { passage: p });
+		const segs = segments(t);
+		expect(segs.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done', 'next']);
+		expect(segs[stepOn(segs)].key).toBe('landed');
+	});
+
+	it('is the last step once landed work has gone all the way', () => {
+		const t = taskSummary('zip', 'landed', { passage: passage(4) });
+		expect(segments(t)[stepOn(segments(t))].key).toBe('landed');
+	});
+
+	it('is nowhere without steps', () => {
+		expect(stepOn([])).toBe(-1);
 	});
 });

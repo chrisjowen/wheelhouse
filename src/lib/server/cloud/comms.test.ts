@@ -7,8 +7,12 @@ import {
 	CommsFollower,
 	CommsLog,
 	CommsTail,
+	parseChannelChanged,
+	parseChannelMade,
 	parseCommsEvent,
+	parseCommsHistory,
 	parseCommsSnapshot,
+	parsePostChanged,
 	parseRecord
 } from './comms';
 import { fleetsRequest, parserFor } from './fleets';
@@ -95,6 +99,96 @@ describe('what the gateway sends', () => {
 		);
 		expect(got.people[0].presence).toBe('heads_down');
 		expect(parseCommsSnapshot({ ...snap, topics: [] })).toBeNull();
+	});
+
+	it('reads crew chat: channels with their purpose and unread count, deleted posts, history and changes', () => {
+		const channel = {
+			id: 'ch-ledger',
+			kind: 'channel',
+			title: 'ledger',
+			purpose: 'Money in and out',
+			state: 'archived',
+			lastCursor: 30,
+			read: 20,
+			unread: true,
+			unreadCount: 4
+		};
+		const snap = parseCommsSnapshot({
+			fleet: { id: 'o-1', slug: 'larkspur', name: 'Larkspur', role: 'member' },
+			cursor: 30,
+			topics: [{ id: 'room-1', kind: 'crew_room', title: 'Crew room' }, channel],
+			events: []
+		})!;
+		expect(snap.topics.map((t) => [t.kind, t.purpose, t.state, t.unreadCount])).toEqual([
+			['crew_room', '', 'open', 0],
+			['channel', 'Money in and out', 'archived', 4]
+		]);
+		// An unread count past what the gateway caps at, or not a count, is read as its cap or none.
+		expect(
+			parseChannelMade({ topic: { ...channel, unreadCount: 5000 }, event: event(31) })
+		).toMatchObject({
+			topic: { unreadCount: 999 },
+			replay: false
+		});
+		expect(
+			parseChannelMade({ topic: { ...channel, unreadCount: -2 }, event: event(31) })?.topic
+				.unreadCount
+		).toBe(0);
+		// A post its author deleted keeps its place, without its text.
+		expect(parseCommsEvent({ ...event(5), deleted: true })).toMatchObject({
+			deleted: true,
+			body: {}
+		});
+		expect(
+			parseCommsHistory({ topic: channel, events: [event(3), 'x', event(4)], more: true })
+		).toMatchObject({
+			topic: { id: 'ch-ledger' },
+			events: [{ cursor: 3 }, { cursor: 4 }],
+			more: true
+		});
+		expect(parseChannelChanged({ topic: channel, changed: false })).toEqual({
+			topic: expect.objectContaining({ id: 'ch-ledger' }),
+			changed: false
+		});
+		// Only a channel is renamed or archived, and a channel is made.
+		expect(
+			parseChannelChanged({ topic: { ...channel, kind: 'crew_room' }, changed: true })
+		).toBeNull();
+		expect(
+			parseChannelMade({ topic: { ...channel, kind: 'question' }, event: event(31) })
+		).toBeNull();
+		expect(
+			parsePostChanged({ post: { ...event(5), deleted: true }, event: event(6), replay: true })
+		).toMatchObject({
+			post: { deleted: true },
+			event: { cursor: 6 },
+			replay: true
+		});
+		expect(parsePostChanged({ event: event(6) })).toBeNull();
+	});
+
+	it('asks the gateway for crew chat only as the contract has it', () => {
+		for (const [method, p] of [
+			['GET', '/v1/fleets/larkspur/comms/history?topic=ch-ledger'],
+			['GET', '/v1/fleets/larkspur/comms/history?topic=ch-ledger&before=40&limit=50'],
+			['POST', '/v1/fleets/larkspur/comms/channels'],
+			['POST', '/v1/fleets/larkspur/comms/ch-ledger/rename'],
+			['POST', '/v1/fleets/larkspur/comms/ch-ledger/archive'],
+			['POST', '/v1/fleets/larkspur/comms/edit'],
+			['POST', '/v1/fleets/larkspur/comms/delete']
+		]) {
+			expect(fleetsRequest(method, p), `${method} ${p}`).toBe(true);
+			expect(parserFor(method, p), `${method} ${p}`).not.toBeNull();
+		}
+		for (const [method, p] of [
+			['GET', '/v1/fleets/larkspur/comms/history'],
+			['GET', '/v1/fleets/larkspur/comms/history?topic=../x'],
+			['GET', '/v1/fleets/larkspur/comms/channels'],
+			['POST', '/v1/fleets/larkspur/comms/ch-ledger/delete'],
+			['POST', '/v1/fleets/larkspur/comms/../rename']
+		]) {
+			expect(fleetsRequest(method, p), `${method} ${p}`).toBe(false);
+		}
 	});
 
 	it('asks the gateway for comms only as §6.14 has them', () => {

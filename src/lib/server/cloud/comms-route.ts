@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { NO_STORE } from '../http';
-import { fleetCloud } from '../runtime';
+import { commsCloud } from '../runtime';
 import { SLUG } from './comms';
 import type { CloudFleets } from './fleets';
 import type { FleetsResult } from '../../fleets';
@@ -14,11 +14,14 @@ export const commsRefuse = (message: string, status: number) =>
 export async function commsFleet(
 	v: unknown
 ): Promise<{ ok: true; cloud: CloudFleets; slug: string } | { ok: false; response: Response }> {
-	const cloud = await fleetCloud();
+	const cloud = await commsCloud();
 	if (!cloud)
 		return {
 			ok: false,
-			response: commsRefuse('Fleet is off. Turn it on in Settings → Plugins → Fleet.', 404)
+			response: commsRefuse(
+				'Fleet chat is off. Turn on Fleet in Settings → Plugins and Crew chat in Settings → Experimental.',
+				404
+			)
 		};
 	if (typeof v !== 'string' || !SLUG.test(v))
 		return { ok: false, response: commsRefuse('Name one of your fleets.', 400) };

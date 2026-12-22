@@ -23,6 +23,7 @@ vi.mock('$lib/server/runtime', () => ({
 	currentMessages: async () => [],
 	currentCrew: async () => ({}),
 	fleetLaterOn: async () => false,
+	fleetChatOn: async () => false,
 	fleetNotifyOn: async () => false,
 	localNotify: () => ({ notify: null }),
 	unconfiguredFleet: () => ({}),

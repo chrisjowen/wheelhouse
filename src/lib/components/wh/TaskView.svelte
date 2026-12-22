@@ -48,7 +48,9 @@
 	import { harbourHref } from '$lib/nav';
 	import ChecksSection from '$lib/components/wh/timeline/ChecksSection.svelte';
 	import TaskTimeline from '$lib/components/wh/timeline/TaskTimeline.svelte';
-	import type { Strand } from '$lib/tasktimeline';
+	import PassageStrip from '$lib/components/wh/timeline/PassageStrip.svelte';
+	import TaskFacts from '$lib/components/wh/TaskFacts.svelte';
+	import type { Strand, TaskTimeline as Stages } from '$lib/tasktimeline';
 	import { crewReads } from '$lib/client/crewstructure.svelte';
 	import { homeLayout } from '$lib/client/layout.svelte';
 	import DocsPanel from '$lib/components/wh/buildlog/DocsPanel.svelte';
@@ -109,15 +111,15 @@
 	} from '@lucide/svelte';
 
 	/**
-	 * A task in full: the tabs (Timeline, Chat, Live preview, Changes, Docs,
-	 * Screenshots and each plugin's section) across one sheet, with the overview
-	 * and the task's time beside them. The task page is this alone; `embedded`
-	 * draws only the tabs, inside something else that scrolls (`scroller`, the
-	 * task slide-out on deck, which shows its own overview above), keeping the
-	 * chosen tab out of the address. `ondetail` hears each read of the evidence.
-	 * `bare` (the home page's focus on a task) draws no tab row either: what is
-	 * around it draws the switches from `ontabs`, picks one with `tab` and hears
-	 * a pick made inside (`ontab`); the overview is a tab of its own there.
+	 * A task in full: the tabs (Overview, Chat, Live preview, Changes, Docs,
+	 * Screenshots and each plugin's section) across one sheet, the Overview
+	 * being its passage across the top, its key facts and its whole timeline;
+	 * not embedded, the overview and the task's time sit beside them too.
+	 * `embedded` draws only the tabs, inside something else that scrolls
+	 * (`scroller`), keeping the chosen tab out of the address. `bare` (the home
+	 * page's focus on a task) draws no tab row either: what is around it draws
+	 * the switches from `ontabs`, picks one with `tab` and hears a pick made
+	 * inside (`ontab`).
 	 */
 	let {
 		id,
@@ -127,7 +129,6 @@
 		tab: linkedTab = null,
 		onfullpreview,
 		scroller = null,
-		ondetail,
 		ontabs,
 		ontab
 	}: {
@@ -139,8 +140,7 @@
 		/** Embedded, a full-screen preview is handed to what it is in (the slide-out leaves for the page). */
 		onfullpreview?: () => void;
 		scroller?: HTMLElement | null;
-		ondetail?: (detail: TaskDetail | null) => void;
-		/** Bare: no tab row, the overview a tab, and the tab picked by what is around it. */
+		/** Bare: no tab row, and the tab picked by what is around it. */
 		bare?: boolean;
 		/** Bare: the tabs, as they change, for the switches drawn around it. */
 		ontabs?: (tabs: TaskTab[]) => void;
@@ -148,8 +148,6 @@
 		ontab?: (tab: string) => void;
 	} = $props();
 
-	/** Bare, the overview's own tab. */
-	const OVERVIEW = 'overview';
 	/** Below Tailwind's `md`: a phone, where the overview stacks above the tabs. */
 	const PHONE = '(max-width: 767.98px)';
 
@@ -196,7 +194,6 @@
 	);
 	const detail = $derived(fetched?.task.id === id ? fetched : (read?.detail ?? null));
 	const problem = $derived(read?.problem ?? null);
-	$effect(() => ondetail?.(detail));
 	// Prefer the live summary from the fleet stream; evidence refreshes separately.
 	const task = $derived(currentFleet()?.tasks.find((t) => t.id === id) ?? detail?.task ?? null);
 	// The project's plugin review tab while one is on, else the PR on GitHub.
@@ -1272,7 +1269,25 @@
 									{crewReason}
 									widened={bare && homeLayout.panelWidened}
 									onwiden={bare ? () => homeLayout.widenPanel(!homeLayout.panelWidened) : undefined}
-								/>
+								>
+									<!-- The Overview: the passage across the top, the key facts beside the story. -->
+									{#snippet strip(stages: Stages)}
+										<PassageStrip {task} {stages} onstep={(k) => timeline?.revealStage(k)} />
+									{/snippet}
+									{#snippet facts(currentAt: string | null)}
+										{#snippet timeFacts()}{@render timePanel(task, detail)}{/snippet}
+										<TaskFacts
+											{task}
+											{detail}
+											{crew}
+											{currentAt}
+											consoleSample={consoleSample?.id === task.id ? consoleSample.sample : null}
+											onpreview={(from) => openPreview(from)}
+											onjump={(w) => timeline?.reveal(w)}
+											time={hasTime(task, detail) ? timeFacts : undefined}
+										/>
+									{/snippet}
+								</TaskTimeline>
 								{#if unseen}
 									<!-- On a phone it clears the call bar. -->
 									<div
@@ -1284,23 +1299,6 @@
 											onclick={() => following?.follow.jump()}
 											><ArrowDown class="size-3" aria-hidden="true" />Jump to latest</button
 										>
-									</div>
-								{/if}
-							</div>
-						{:else if tab.id === OVERVIEW}
-							<div class="max-w-3xl" data-task-overview>
-								<TaskOverview
-									{task}
-									{detail}
-									consoleSample={consoleSample?.id === task.id ? consoleSample.sample : null}
-									onpreview={(from) => openPreview(from)}
-									ontime={revealTime}
-									{crew}
-									oncrew={() => jump('crew')}
-								/>
-								{#if hasTime(task, detail)}
-									<div class="mt-6 border-t pt-5" bind:this={timeTop} data-time>
-										{@render timePanel(task, detail)}
 									</div>
 								{/if}
 							</div>

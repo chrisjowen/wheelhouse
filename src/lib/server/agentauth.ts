@@ -58,7 +58,9 @@ export const AGENT_ROUTES: readonly AgentRoute[] = [
 	// Only the agent: its first pass on a review request the captain accepted, and a teammate's
 	// verdict applied (lib/reviewrequests.ts).
 	agent('POST', '/api/fleet/review-requests/:id/first-pass'),
-	agent('POST', '/api/fleet/review-requests/:id/applied')
+	agent('POST', '/api/fleet/review-requests/:id/applied'),
+	// Only the agent: the captain's first mate talking in Fleet → Chat, labelled as their first mate.
+	agent('POST', '/api/fleet/comms/mate')
 ];
 
 export interface CaptainRoute {
@@ -92,6 +94,11 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/fleet/comms/reviews', () => '/fleet/comms'),
 	captain('/api/fleet/comms/reviews/project', () => '/fleet/comms'),
 	captain('/api/fleet/comms/ask-review', () => '/fleet/comms'),
+	captain('/api/fleet/comms/channels', () => '/fleet/chat'),
+	captain('/api/fleet/comms/channels/rename', () => '/fleet/chat'),
+	captain('/api/fleet/comms/channels/archive', () => '/fleet/chat'),
+	captain('/api/fleet/comms/edit', () => '/fleet/chat'),
+	captain('/api/fleet/comms/delete', () => '/fleet/chat'),
 	captain('/api/fleet/preview-reviews', () => '/'),
 	captain('/api/fleet/preview-reviews/:id', () => '/'),
 	captain('/api/fleet/preview-reviews/:id/pass', () => '/'),

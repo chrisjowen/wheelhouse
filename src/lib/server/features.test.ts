@@ -30,7 +30,8 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
 		expect(() => parseFeatureList('soundings,other')).toThrow('Unknown feature "other"');
@@ -51,7 +52,8 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
@@ -60,7 +62,8 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 	});
 
@@ -85,7 +88,8 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 	});
 
@@ -96,28 +100,32 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 		await saveFeatureSettings(config, {
 			soundings: true,
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 	});
 
@@ -137,7 +145,8 @@ describe('feature settings', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
-			reviewLoop: false
+			reviewLoop: false,
+			crewChat: false
 		});
 	});
 

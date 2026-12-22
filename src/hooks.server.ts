@@ -1,6 +1,6 @@
 import { json, type Handle, type ServerInit } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { fleetLaterOn, getRuntime } from '$lib/server/runtime';
+import { fleetLaterOn, getRuntime, startChatMentions } from '$lib/server/runtime';
 import { cleanUploads, uploadsDir } from '$lib/server/uploads';
 import { oldTaskLink } from '$lib/server/oldlinks';
 import { acceptedHost, isMutating, refuseMutation, servedOrigin } from '$lib/server/session';
@@ -17,7 +17,8 @@ import { agentDecision, setAgentToken } from '$lib/server/agentauth';
 import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
 // Start the shared collector as soon as the server boots, not on the first request,
-// delete chat attachments past their keeping time, and resume a configured Gateway pairing.
+// delete chat attachments past their keeping time, resume a configured Gateway pairing, and
+// listen for the captain's first mate @mentioned in Fleet → Chat.
 export const init: ServerInit = async () => {
 	// A gateway at a name under localhost (`wheelhouse gateway start`'s): `wheelhouse open` does this too.
 	resolveLocalhostNames();
@@ -28,6 +29,8 @@ export const init: ServerInit = async () => {
 	void cleanUploads(uploadsDir(process.env));
 	void remoteStarter().resume();
 	await getRuntime();
+	// Fleet → Chat: the captain's first mate @mentioned there gets a note (while Crew chat is on).
+	startChatMentions();
 };
 
 // Wheelhouse answers loopback Hosts, and those WHEELHOUSE_ALLOWED_HOSTS names (a cloud
