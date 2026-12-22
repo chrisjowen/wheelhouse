@@ -14,31 +14,38 @@
 	const membership = $derived(data.membership as FleetView | null);
 	const here = $derived(FLEET_PAGES.find((p) => p.href === page.url.pathname) ?? null);
 	const locked = $derived(!!here?.needsGateway && membership?.state === 'not-joined');
+	// Fleet → Chat fills the panel edge to edge, as Firstmate's own chat does: no page padding
+	// and no card around the chat, which draws its own rail and frame.
+	const bleed = $derived(page.url.pathname === '/fleet/chat' && !locked);
 </script>
 
 <svelte:head
 	>{#if locked && here}<title>{here.label} · Fleet · Wheelhouse</title>{/if}</svelte:head
 >
 
-<main class="px-4 py-6 sm:px-6 lg:px-10">
-	<div class="surface px-5 py-6 sm:px-8 sm:py-8">
-		{#if locked && here}
-			<p class="mono-label">Fleet · {here.label}</p>
-			<h1 class="mt-2 text-2xl">{here.label}</h1>
-			<p
-				class="mt-4 flex max-w-prose items-start gap-2.5 rounded-md border bg-muted/40 px-3.5 py-3 text-sm"
-				data-testid="fleet-locked"
-			>
-				<Lock class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-				<span
-					>This ship has not joined a fleet yet. Join one in <a
-						class="font-medium underline"
-						href="/fleet">Fleet → Overview</a
-					>: it sets the gateway {here.label} and every other Fleet page use.</span
+{#if bleed}
+	<main class="flex flex-col">{@render children()}</main>
+{:else}
+	<main class="px-4 py-6 sm:px-6 lg:px-10">
+		<div class="surface px-5 py-6 sm:px-8 sm:py-8">
+			{#if locked && here}
+				<p class="mono-label">Fleet · {here.label}</p>
+				<h1 class="mt-2 text-2xl">{here.label}</h1>
+				<p
+					class="mt-4 flex max-w-prose items-start gap-2.5 rounded-md border bg-muted/40 px-3.5 py-3 text-sm"
+					data-testid="fleet-locked"
 				>
-			</p>
-		{:else}
-			{@render children()}
-		{/if}
-	</div>
-</main>
+					<Lock class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<span
+						>This ship has not joined a fleet yet. Join one in <a
+							class="font-medium underline"
+							href="/fleet">Fleet → Overview</a
+						>: it sets the gateway {here.label} and every other Fleet page use.</span
+					>
+				</p>
+			{:else}
+				{@render children()}
+			{/if}
+		</div>
+	</main>
+{/if}
