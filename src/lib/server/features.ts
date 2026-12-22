@@ -11,6 +11,7 @@ export const FEATURE_SETTINGS = [
 	'automaticProviderSwitching',
 	'newTask',
 	'simplePhoneView',
+	'reviewLoop',
 	'crewChat'
 ] as const;
 export type FeatureFlag = (typeof FEATURE_SETTINGS)[number];
@@ -18,7 +19,8 @@ export type FeatureSettings = Record<FeatureFlag, boolean>;
 
 /**
  * A machine's defaults: Soundings and automatic provider switching start on; New task
- * conversations, the simple phone view and Fleet → Chat start off until switched on in Settings.
+ * conversations, the simple phone view, the fleet review loop and Fleet → Chat start off
+ * until switched on in Settings.
  */
 export const defaultFeatures = (): FeatureSettings => ({
 	// Soundings is Health's health check: on unless switched off on the Health page.
@@ -26,6 +28,7 @@ export const defaultFeatures = (): FeatureSettings => ({
 	automaticProviderSwitching: true,
 	newTask: false,
 	simplePhoneView: false,
+	reviewLoop: false,
 	crewChat: false
 });
 
@@ -40,6 +43,13 @@ export function featureForPath(pathname: string): FeatureFlag | null {
 		return 'soundings';
 	// New task conversations' store (lib/server/firstmate/specs.ts).
 	if (pathname === '/api/specs' || pathname.startsWith('/api/specs/')) return 'newTask';
+	// The fleet review loop (lib/reviewrequests.ts) and its page.
+	if (
+		pathname === '/api/fleet/review-requests' ||
+		pathname.startsWith('/api/fleet/review-requests/') ||
+		pathname === '/fleet/reviews'
+	)
+		return 'reviewLoop';
 	return null;
 }
 

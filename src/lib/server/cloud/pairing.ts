@@ -6,6 +6,7 @@ import {
 	parsePasskeys,
 	type PinnedPasskey
 } from './passkeys';
+import type { JoinedFleet } from '../../fleet';
 import { fingerprint, PROTOCOL, pollSig, redeemSig, unpairSig, type DeviceKey } from './protocol';
 import { keySlotFor, type CloudSettings } from './settings';
 
@@ -198,13 +199,36 @@ export function pairingKey(raw: unknown): string | null {
 	return /^whpk_[A-Za-z0-9_-]{32}$/.test(key) ? key : null;
 }
 
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+
+/**
+ * The fleets a pairing key joined, from the redeem answer's `fleets` (`[{ id, slug, name }]`):
+ * a key from a fleet invite's welcome page joins that fleet as it pairs. Each is checked (a
+ * slug Fleetyard makes, a short one-line name) and anything else dropped; at most 10. Empty
+ * when the gateway names none, as one from before invites did.
+ */
+export function joinedFleets(raw: unknown): JoinedFleet[] {
+	if (!Array.isArray(raw)) return [];
+	const out: JoinedFleet[] = [];
+	for (const f of raw) {
+		if (!isObj(f) || typeof f.slug !== 'string' || typeof f.name !== 'string') continue;
+		const name = f.name.trim();
+		if (!SLUG.test(f.slug) || !name || name.length > 80 || /\p{Cc}/u.test(name)) continue;
+		if (out.some((o) => o.slug === f.slug)) continue;
+		out.push({ slug: f.slug, name });
+		if (out.length === 10) break;
+	}
+	return out;
+}
+
 /**
  * §3.7: pair with a one-time pairing key the gateway gave the captain after they signed in
  * there with their passkey: this machine sends the key with its public key, signed with its
  * device key, and the gateway answers with the device it made for the key's account. The
  * passkey sign-in that issued the key signed pairingKeyChallenge(key), so the passkeys it names
  * are pinned here only once that signature checks out, as an approval's are (§3.2). Unknown
- * (401), used, expired and cancelled (410) keys are refused.
+ * (401), used, expired and cancelled (410) keys are refused. A key from a fleet invite's welcome page joins that fleet too: the
+ * answer names it, and `joined` carries it on (empty when it names none).
  */
 export async function redeemPairingKey(
 	gateway: string,
@@ -212,7 +236,7 @@ export async function redeemPairingKey(
 	pairing: string,
 	machine: { name: string; platform: string; version: string },
 	deps: PairingDeps = {}
-): Promise<{ ok: true; device: Approved } | { ok: false; error: string }> {
+): Promise<{ ok: true; device: Approved; joined: JoinedFleet[] } | { ok: false; error: string }> {
 	const f = deps.fetch ?? fetch;
 	let r: Response;
 	try {
@@ -283,7 +307,8 @@ export async function redeemPairingKey(
 			name: typeof b.name === 'string' ? b.name : '',
 			user: isObj(b.user) && typeof b.user.name === 'string' ? b.user.name : null,
 			pins: pinned.pins
-		}
+		},
+		joined: joinedFleets(b.fleets)
 	};
 }
 

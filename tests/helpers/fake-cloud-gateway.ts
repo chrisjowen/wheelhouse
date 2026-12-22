@@ -746,6 +746,8 @@ export class FakeGateway {
 			name?: string;
 		}
 	>();
+	/** The fleets pair/redeem says a key joined (one from a fleet invite's welcome page does). */
+	redeemFleets: { id: string; slug: string; name: string }[] = [];
 	/**
 	 * Each ship's fleet document (§6.11), by device id, as `GET /v1/fleet` answers it; with
 	 * none set the gateway has no fleets, answers 404 and never takes the `fleet` feature.
@@ -1011,7 +1013,7 @@ export class FakeGateway {
 					deviceId: issued.deviceId,
 					name: issued.name,
 					user: { name: 'Captain' },
-					fleets: [],
+					fleets: this.redeemFleets,
 					...(Math.min(body.protocol as number, this.protocol) >= 2
 						? {
 								pins: {

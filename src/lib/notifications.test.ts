@@ -16,6 +16,7 @@ import {
 	ruleNotification,
 	senderRows,
 	startedTask,
+	wordsOf,
 	type FleetNotification,
 	type NotifyRule
 } from './notifications';
@@ -75,6 +76,58 @@ describe('parseNotification', () => {
 		expect(parseNotification(raw({ title: '' }), 'acme')).toBeNull();
 		expect(parseNotification(raw({ source: { type: 'satellite' } }), 'acme')).toBeNull();
 		expect(parseNotification(raw({ id: 'x' }), 'acme')).toBeNull();
+	});
+
+	it('reads a review loop request card and the verdict it brings back', () => {
+		const about = {
+			pr: {
+				url: 'https://github.com/example/tidepool/pull/41',
+				repo: 'example/tidepool',
+				number: 41
+			},
+			review_request: {
+				id: 'rrq_4kx9tqa2mn7w',
+				url: 'https://gw.example/fleets/acme/review-requests/rrq_4kx9tqa2mn7w'
+			}
+		};
+		const ask = n({ about });
+		expect(ask.about.reviewRequest).toEqual({
+			id: 'rrq_4kx9tqa2mn7w',
+			url: 'https://gw.example/fleets/acme/review-requests/rrq_4kx9tqa2mn7w'
+		});
+		expect(wordsOf(ask).chip).toBe('asks you to review their PR');
+		const verdict = n({
+			kind: 'verdict',
+			about,
+			review: {
+				kind: 'pr',
+				verdict: 'changes',
+				reviewer: { id: 'u2', name: 'Priya Shah', login: 'priya' },
+				summary: 'Rounding is off.',
+				notes: [{ body: 'Round once.', path: 'src/total.ts', line: 42 }, { body: '' }],
+				github: {
+					posted: true,
+					url: 'https://github.com/example/tidepool/pull/41#pullrequestreview-1'
+				},
+				request: 'rrq_4kx9tqa2mn7w'
+			}
+		});
+		expect(verdict.review).toBeUndefined();
+		expect(verdict.prReview).toMatchObject({
+			verdict: 'changes',
+			reviewer: { name: 'Priya Shah', login: 'priya' },
+			notes: [{ body: 'Round once.', path: 'src/total.ts', line: 42 }],
+			github: { posted: true },
+			request: 'rrq_4kx9tqa2mn7w'
+		});
+		expect(wordsOf(verdict).chip).toBe('verdict on your PR');
+		// As this Wheelhouse keeps it, read again.
+		expect(parseNotification(JSON.parse(JSON.stringify(verdict)), 'acme')?.prReview).toEqual(
+			verdict.prReview
+		);
+		expect(parseNotification(JSON.parse(JSON.stringify(ask)), 'acme')?.about.reviewRequest).toEqual(
+			ask.about.reviewRequest
+		);
 	});
 });
 

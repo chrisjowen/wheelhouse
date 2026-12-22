@@ -424,3 +424,71 @@ export function handoffResult(params: URLSearchParams): string | null {
 	const action = params.get('action') ?? '';
 	return Object.hasOwn(DONE, action) ? DONE[action as Handoff['action']] : 'Done on Fleetyard.';
 }
+
+/** An invite Fleetyard just made, from the way back: its id and the welcome link to send. */
+export interface InviteSent {
+	invite: string;
+	/** Fleetyard's welcome page for it (`<gateway>/welcome/<invite>`): only the invited can use it. */
+	welcome: string;
+}
+
+const INVITE_ID = /^[A-Za-z0-9_-]{4,80}$/;
+const urlOf = (s: string): URL | null => {
+	try {
+		return new URL(s);
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * The invite on the way back from Fleetyard's invite page (`fleetyard=done&action=invite&invite=…
+ * &welcome=…`), for Members to show the link to send and how the invite is getting on. The id
+ * must be a short token and the link Fleetyard's welcome page for that id, on `gateway` when it
+ * is known; otherwise null, and Members says only that the invite was sent.
+ */
+export function handoffInvite(params: URLSearchParams, gateway?: string | null): InviteSent | null {
+	if (params.get('fleetyard') !== 'done' || params.get('action') !== 'invite') return null;
+	const invite = params.get('invite') ?? '';
+	if (!INVITE_ID.test(invite)) return null;
+	const url = urlOf(params.get('welcome') ?? '');
+	if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
+	if (url.username || url.password || url.pathname !== `/welcome/${invite}`) return null;
+	if (gateway && urlOf(gateway)?.origin !== url.origin) return null;
+	return { invite, welcome: `${url.origin}${url.pathname}` };
+}
+
+/** How an invite is getting on, from the fleet's people: Invited, then Joined, then First mate connected. */
+export interface InviteProgress {
+	/** They took the invite: it is gone from the waiting ones (and, when it named a login, they are in the fleet). */
+	joined: boolean;
+	/** Their first mate is connected: a ship of theirs is in the fleet and online. */
+	connected: boolean;
+	/** Who took it, once found among the people. */
+	who: string | null;
+	/** The invite named a GitHub login, so the person who took it can be found; not for an email. */
+	known: boolean;
+}
+
+/**
+ * Where the invite `invite`, sent to `address` (as the waiting invites showed it; null when it
+ * never showed), has got to. A `@login` is found among the people by their login; an email
+ * can't be, so it counts as joined once the invite stops waiting, and its first mate is never
+ * seen here.
+ */
+export function inviteProgress(
+	people: FleetPeople,
+	invite: string,
+	address: string | null
+): InviteProgress {
+	const waits = (people.waiting ?? []).some((w) => w.id === invite);
+	const login = address && !EMAIL.test(address) ? address.replace(/^@/, '').toLowerCase() : null;
+	if (!login) return { joined: !waits, connected: false, who: null, known: false };
+	const p = waits ? null : people.people.find((x) => x.login?.toLowerCase() === login);
+	return {
+		joined: !!p,
+		connected: !!p && p.online && p.machines >= 1,
+		who: p?.name ?? null,
+		known: true
+	};
+}

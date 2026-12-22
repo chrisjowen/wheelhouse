@@ -30,6 +30,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
@@ -51,6 +52,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		expect(
@@ -60,6 +62,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 	});
@@ -85,6 +88,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 	});
@@ -96,6 +100,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: true,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		await saveFeatureSettings(config, {
@@ -103,6 +108,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
@@ -110,6 +116,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
@@ -117,6 +124,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 	});
@@ -137,6 +145,7 @@ describe('feature settings', () => {
 			automaticProviderSwitching: false,
 			newTask: false,
 			simplePhoneView: false,
+			reviewLoop: false,
 			crewChat: false
 		});
 	});

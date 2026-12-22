@@ -20,9 +20,16 @@ export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 			action: { label: 'Open Settings → Plugins → Fleet', href: '/settings/plugins/fleet' }
 		});
 	}
-	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on.
+	// Fleet → Chat is there in Fleet's first version too, while Crew chat is on; so is the review
+	// loop's page (lib/reviewrequests.ts), while its switch is on (hooks.server.ts answers 404 for
+	// it otherwise).
 	const chat = url.pathname === '/fleet/chat' && (await fleetChatOn());
-	if (FLEET_FIRST_VERSION && !chat && !FLEET_FIRST_PAGES.includes(url.pathname))
+	if (
+		FLEET_FIRST_VERSION &&
+		!chat &&
+		!FLEET_FIRST_PAGES.includes(url.pathname) &&
+		url.pathname !== '/fleet/reviews'
+	)
 		redirect(307, fleetPageFor(url));
 	const [{ view, gateway }, fleets] = await Promise.all([
 		fleetPage(request),

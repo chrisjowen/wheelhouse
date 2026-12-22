@@ -1158,13 +1158,19 @@ Usage: wheelhouse fleet [options] [command]
 The captain's fleets, as their first mate.
 
 Options:
-  -h, --help                 display help for command
+  -h, --help                      display help for command
 
 Commands:
-  verdict [options] <topic>  Post your verdict on a PR the captain asked you to review in Fleet →
-                             Comms: once per ask, for the whole fleet to read (no secrets).
-  chat                       Talk in the fleet's chat (Fleet → Chat) as the captain's first mate.
-  help [command]             display help for command
+  verdict [options] <topic>       Post your verdict on a PR the captain asked you to review in Fleet
+                                  → Comms: once per ask, for the whole fleet to read (no secrets).
+  first-pass [options] <request>  Hand the captain your first pass on a review request they
+                                  accepted: a draft they edit before sending their verdict. It stays
+                                  on this computer; the fleet hears only how many notes you made.
+  applied [options] <request>     Tell the fleet you applied a teammate’s verdict on the captain’s
+                                  PR, once the captain asked you to and the fixes are pushed.
+  chat                            Talk in the fleet's chat (Fleet → Chat) as the captain's first
+                                  mate.
+  help [command]                  display help for command
 ```
 
 ### wheelhouse fleet verdict
@@ -1186,6 +1192,50 @@ Options:
   --summary <text>     what you found, in one line (300 characters at most)
   --note <text>        a point for the PR’s author; repeat for more (5 at most)
   --json               print wheelhouse.fleet-verdict.v1
+  -h, --help           display help for command
+```
+
+### wheelhouse fleet first-pass
+
+```text
+Usage: wheelhouse fleet first-pass [options] <request>
+
+Hand the captain your first pass on a review request they accepted: a draft they edit before sending
+their verdict. It stays on this computer; the fleet hears only how many notes you made.
+
+Arguments:
+  request              the review request, as the captain’s note names it
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --summary <text>     what you found, in a line or two
+  --verdict <verdict>  what you would say: approve, comments or changes
+  --note <text>        a point: "<path>:<line>: words", "<path>: words", or words about the whole
+                       PR; repeat for more (50 at most)
+  --json               print wheelhouse.fleet-first-pass.v1
+  -h, --help           display help for command
+```
+
+### wheelhouse fleet applied
+
+```text
+Usage: wheelhouse fleet applied [options] <request>
+
+Tell the fleet you applied a teammate’s verdict on the captain’s PR, once the captain asked you to
+and the fixes are pushed.
+
+Arguments:
+  request              the review request, as the captain’s note names it
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --commit <sha>       the commit with the fixes
+  --note <text>        what you changed, in a line (500 characters at most)
+  --json               print wheelhouse.fleet-applied.v1
   -h, --help           display help for command
 ```
 
@@ -1463,6 +1513,11 @@ Options:
 | `/api/fleet/preview-reviews/[id]/pass` | POST | captain only |
 | `/api/fleet/preview-reviews/[id]/submit` | POST | page only |
 | `/api/fleet/preview-reviews/who` | GET | read |
+| `/api/fleet/review-requests` | GET | read (experimental: reviewLoop) |
+| `/api/fleet/review-requests` | POST | captain only (experimental: reviewLoop) |
+| `/api/fleet/review-requests/[id]` | POST | captain only (experimental: reviewLoop) |
+| `/api/fleet/review-requests/[id]/applied` | POST | agent token (experimental: reviewLoop) |
+| `/api/fleet/review-requests/[id]/first-pass` | POST | agent token (experimental: reviewLoop) |
 | `/api/fleet/share` | GET | read |
 | `/api/fleet/share` | POST | captain only |
 | `/api/health` | GET | read |
