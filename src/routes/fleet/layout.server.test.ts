@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const runtime = vi.hoisted(() => ({ on: true }));
+const runtime = vi.hoisted(() => ({ on: true, chat: false }));
 vi.mock('$lib/server/runtime', () => ({
 	fleetOn: async () => runtime.on,
+	fleetChatOn: async () => runtime.chat,
 	currentFleets: async (wanted: string | null) => ({
 		paired: false,
 		list: null,
@@ -56,6 +57,19 @@ describe('the Fleet area, the Fleet plugin’s', () => {
 			['/fleet/people', '', '/fleet']
 		])
 			await expect(call(q, path), path + q).rejects.toMatchObject({ status: 307, location: to });
+	});
+
+	it('opens Chat and People while Crew chat is on, and sends them to Fleet while it is off', async () => {
+		runtime.on = true;
+		for (const path of ['/fleet/chat', '/fleet/people']) {
+			runtime.chat = false;
+			await expect(call('', path), path).rejects.toMatchObject({ status: 307, location: '/fleet' });
+			runtime.chat = true;
+			await expect(call('', path), path).resolves.toMatchObject({
+				membership: { state: 'not-joined' }
+			});
+		}
+		runtime.chat = false;
 	});
 
 	it('is not there while the captain has it off, and says where to turn it on', async () => {

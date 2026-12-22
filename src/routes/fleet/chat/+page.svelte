@@ -77,30 +77,33 @@
 <svelte:head><title>Chat · Fleet · Wheelhouse</title></svelte:head>
 
 {#if !fleet || !fleets.list}
-	<NoFleet {fleets} title="Chat" />
+	<div class="px-4 py-6 sm:px-6 lg:px-10"><NoFleet {fleets} title="Chat" /></div>
 {:else}
-	<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
-	{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
-	{#if notice}
-		<p
-			class="mt-4 flex items-start justify-between gap-3 rounded-md border border-hair bg-muted/30 px-4 py-3 text-sm"
-			role="status"
-			data-testid="fleet-chat-notice"
-		>
-			<span>{notice}</span>
-			<button
-				type="button"
-				class="text-xs text-muted-foreground underline"
-				onclick={() => (notice = '')}>Dismiss</button
+	<!-- What sits above the chat keeps the page's gutter; the chat itself runs edge to edge. -->
+	<div class="px-4 empty:hidden sm:px-6 lg:px-10 [&>:last-child]:mb-4">
+		<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
+		{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
+		{#if notice}
+			<p
+				class="mt-4 flex items-start justify-between gap-3 rounded-md border border-hair bg-muted/30 px-4 py-3 text-sm"
+				role="status"
+				data-testid="fleet-chat-notice"
 			>
-		</p>
-	{/if}
-	{#if failure}
-		<p class="mt-4 text-sm text-danger" role="alert" data-testid="fleet-chat-failure">
-			{failure}
-		</p>
-	{/if}
-	<div class="fleet-chat mt-4" data-testid="fleet-chat">
+				<span>{notice}</span>
+				<button
+					type="button"
+					class="text-xs text-muted-foreground underline"
+					onclick={() => (notice = '')}>Dismiss</button
+				>
+			</p>
+		{/if}
+		{#if failure}
+			<p class="mt-4 text-sm text-danger" role="alert" data-testid="fleet-chat-failure">
+				{failure}
+			</p>
+		{/if}
+	</div>
+	<div class="fleet-chat min-h-0 flex-1" data-testid="fleet-chat">
 		{#key fleet.slug}
 			<PluginElement {entry} data={{ transport }} />
 		{/key}
@@ -108,8 +111,15 @@
 {/if}
 
 <style>
-	/* The chat fills the window below Wheelhouse's header and the fleet switcher, as on Fleetyard. */
+	/* The chat fills what the page leaves below the fleet switcher, flat like Firstmate's own chat. */
 	.fleet-chat :global(.fct) {
-		height: max(32rem, calc(100dvh - 14rem));
+		height: 100%;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	/* The fleet's members are on Fleet → People, not beside the chat, where they looked clickable. */
+	.fleet-chat :global(.fct-sect[data-section='crew']) {
+		display: none;
 	}
 </style>
