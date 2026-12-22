@@ -11,7 +11,7 @@
 	"wheelhouse": {
 		"apiVersion": 1,
 		"server": "wheelhouse/server/index.js",
-		"ui": "wheelhouse/ui/fleet-comms.js",
+		"ui": "wheelhouse/ui/index.js",
 		"enabledByDefault": false,
 		"perProject": false,
 		"contributions": [

@@ -41,12 +41,12 @@
 			try {
 				const s = await snapshot();
 				failure = '';
-				const el = document.querySelector<HTMLElement & { current?: string; picked?: boolean }>(
+				const el = document.querySelector<HTMLElement & { current?: string; pane?: string }>(
 					'fleet-chat'
 				);
 				if (wanted && el && s.topics.some((x) => x.id === wanted)) {
 					el.current = wanted;
-					el.picked = true;
+					el.pane = 'main';
 				}
 				wanted = null;
 				return s;

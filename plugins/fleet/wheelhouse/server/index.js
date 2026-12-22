@@ -14,9 +14,9 @@
  * and taking a machine of the captain's out of one, are made only from the
  * captain's own browser session, through Wheelhouse's own route, never here.
  *
- * Its UI bundle is Fleetyard's own `<fleet-comms>` element, vendored unchanged
- * (wheelhouse/ui/VENDORED.md), which Fleet → Comms draws so Wheelhouse and
- * fleetyard.io show a fleet's comms the same way.
+ * Its UI bundle is Fleetyard's own `<fleet-comms>` and `<fleet-chat>` elements,
+ * vendored unchanged (wheelhouse/ui/VENDORED.md), which Fleet → Comms and Fleet →
+ * Chat draw so Wheelhouse and fleetyard.io show a fleet's comms and chat the same way.
  *
  * Off, Wheelhouse has no Fleet anywhere: no menu section, no Fleet pages, no
  * team chip, and no team knowledge for Firstmate and its crews (their
