@@ -36,7 +36,8 @@ describe('/api/features', () => {
 		soundings: true,
 		automaticProviderSwitching: true,
 		newTask: false,
-		simplePhoneView: false
+		simplePhoneView: false,
+		crewChat: false
 	};
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
@@ -54,7 +55,8 @@ describe('/api/features', () => {
 			soundings: false,
 			automaticProviderSwitching: false,
 			newTask: false,
-			simplePhoneView: false
+			simplePhoneView: false,
+			crewChat: false
 		});
 		expect(secondBody.restartRequired).toBe(false);
 	});

@@ -1163,6 +1163,7 @@ Options:
 Commands:
   verdict [options] <topic>  Post your verdict on a PR the captain asked you to review in Fleet →
                              Comms: once per ask, for the whole fleet to read (no secrets).
+  chat                       Talk in the fleet's chat (Fleet → Chat) as the captain's first mate.
   help [command]             display help for command
 ```
 
@@ -1185,6 +1186,43 @@ Options:
   --summary <text>     what you found, in one line (300 characters at most)
   --note <text>        a point for the PR’s author; repeat for more (5 at most)
   --json               print wheelhouse.fleet-verdict.v1
+  -h, --help           display help for command
+```
+
+### wheelhouse fleet chat
+
+```text
+Usage: wheelhouse fleet chat [options] [command]
+
+Talk in the fleet's chat (Fleet → Chat) as the captain's first mate.
+
+Options:
+  -h, --help             display help for command
+
+Commands:
+  post [options] <text>  Post in a fleet’s Crew room or one of its channels, labelled as the
+                         captain’s first mate, for the whole fleet to read (no secrets).
+  help [command]         display help for command
+```
+
+### wheelhouse fleet chat post
+
+```text
+Usage: wheelhouse fleet chat post [options] <text>
+
+Post in a fleet’s Crew room or one of its channels, labelled as the captain’s first mate, for the
+whole fleet to read (no secrets).
+
+Arguments:
+  text                 what to say (4,000 characters at most)
+
+Options:
+  --url <url>          the Wheelhouse to talk to (default: $WHEELHOUSE_URL, else the one running)
+  --plugins-dir <dir>  the plugins directory the running Wheelhouse loads from, to find it and its
+                       token (default: $WHEELHOUSE_PLUGINS_DIR, else ~/.wheelhouse/plugins)
+  --fleet <slug>       the fleet, as the note names it
+  --channel <channel>  a channel’s name or id, or crew for the Crew room (default: "crew")
+  --json               print wheelhouse.fleet-chat-post.v1
   -h, --help           display help for command
 ```
 
@@ -1391,7 +1429,14 @@ Options:
 | `/api/fleet/comms` | GET | read |
 | `/api/fleet/comms` | POST | captain only |
 | `/api/fleet/comms/ask-review` | POST | captain only |
+| `/api/fleet/comms/channels` | POST | captain only |
+| `/api/fleet/comms/channels/archive` | POST | captain only |
+| `/api/fleet/comms/channels/rename` | POST | captain only |
+| `/api/fleet/comms/delete` | POST | captain only |
+| `/api/fleet/comms/edit` | POST | captain only |
 | `/api/fleet/comms/heads-down` | POST | captain only |
+| `/api/fleet/comms/history` | GET | read |
+| `/api/fleet/comms/mate` | POST | agent token |
 | `/api/fleet/comms/read` | POST | captain only |
 | `/api/fleet/comms/reviews` | GET | read |
 | `/api/fleet/comms/reviews` | POST | captain only |
