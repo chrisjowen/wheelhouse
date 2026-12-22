@@ -21,7 +21,10 @@ import type {
 	FleetsResult
 } from '../../fleets';
 import {
+	parseChannelChanged,
+	parseChannelMade,
 	parseCommsAsk,
+	parseCommsHistory,
 	parseCommsPage,
 	parseCommsPosted,
 	parseCommsRead,
@@ -29,7 +32,8 @@ import {
 	parseCommsReviewState,
 	parseCommsSnapshot,
 	parseCommsVerdict,
-	parseHeadsDown
+	parseHeadsDown,
+	parsePostChanged
 } from './comms';
 import type { FleetSync } from './fleet';
 import { parseMemberTasks } from '../../shipevents';
@@ -73,8 +77,10 @@ const TIMEOUT_MS = 10_000;
  * first mate sent to review a PR, and its verdict; what this ship's work did, sent to
  * the fleet's comms (docs/events.md, "Ships sending events"); and the captain's fleet
  * notifications: read from a seq, sent, Sent lately, one's state changed, and Clear
- * (docs/notifications.md); and the captain's requests for feedback on a live preview:
- * asked, read, extended or a reviewer removed, closed, and a reviewer's verdict.
+ * (docs/notifications.md); crew chat (the crew chat contract): a topic's history, a channel
+ * made, renamed, archived or unarchived, and a message edited or deleted; and the captain's
+ * requests for feedback on a live preview: asked, read, extended or a reviewer removed,
+ * closed, and a reviewer's verdict.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -106,6 +112,20 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{
 		method: 'POST',
 		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/[0-9a-f-]{36}\/(?:ask|verdict)$/
+	},
+	{
+		method: 'GET',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/history\?topic=[A-Za-z0-9_-]{1,64}(?:&before=\d{1,15})?(?:&limit=\d{1,3})?$/
+	},
+	{
+		method: 'POST',
+		pattern: /^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/(?:channels|edit|delete)$/
+	},
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/comms\/[A-Za-z0-9_-]{1,64}\/(?:rename|archive)$/
 	},
 	{
 		method: 'GET',
@@ -501,6 +521,11 @@ export function parserFor(method: string, path: string): ((v: unknown) => unknow
 	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
 	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
 	if (path.endsWith('/comms/ships')) return parseShipsSent;
+	// Crew chat (the crew chat contract, §5).
+	if (/\/comms\/history\?/.test(path)) return parseCommsHistory;
+	if (path.endsWith('/comms/channels')) return parseChannelMade;
+	if (/\/comms\/[A-Za-z0-9_-]{1,64}\/(?:rename|archive)$/.test(path)) return parseChannelChanged;
+	if (/\/comms\/(?:edit|delete)$/.test(path)) return parsePostChanged;
 	const comms = /\/comms(?:\/(snapshot|read|heads-down|reviews|reviews\/state))?(?:\?|$)/.exec(
 		path
 	);

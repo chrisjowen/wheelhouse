@@ -29,6 +29,12 @@
 			title: 'Simple phone view',
 			detail:
 				'A phone opens the simple view at /m instead of the full Wheelhouse, and the phone menu offers Simple view.'
+		},
+		{
+			id: 'crewChat',
+			title: 'Crew chat',
+			detail:
+				'Fleet → Chat: the Crew room and topic channels where your fleet’s people and their first mates talk, the same chat Fleetyard shows. Needs Fleet on and a fleet whose gateway has chat.'
 		}
 	];
 
@@ -74,9 +80,9 @@
 		<SettingsNav />
 		<h1 class="mt-6 text-2xl">Experimental features</h1>
 		<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-			Automatic provider switching is on by default and can be disabled here. New task and the
-			simple phone view are off until switched on. Fleet, live mode, live review sessions and chat
-			lanes are now part of Wheelhouse, always on.
+			Automatic provider switching is on by default and can be disabled here. New task, the simple
+			phone view and Crew chat are off until switched on. Fleet, live mode, live review sessions and
+			chat lanes are now part of Wheelhouse, always on.
 		</p>
 
 		<div class="mt-6 divide-y rounded-lg border">

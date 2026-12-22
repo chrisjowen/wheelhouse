@@ -1,6 +1,7 @@
 import {
 	currentCrew,
 	currentMessages,
+	fleetChatOn,
 	fleetLaterOn,
 	fleetNotifyOn,
 	getRuntime,
@@ -67,7 +68,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	const runtime = await getRuntime();
 	const messages = await currentMessages();
 	const crew = await currentCrew();
-	const comms = (await fleetLaterOn()) ? localComms() : null;
+	const comms = (await fleetLaterOn()) || (await fleetChatOn()) ? localComms() : null;
 	// Fleet notifications (cloud/notifications.ts): the whole view, whenever it changes.
 	const notify = (await fleetNotifyOn()) ? localNotify().notify : null;
 	return eventStream(request, (send) => {

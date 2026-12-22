@@ -11,7 +11,7 @@ import { readRunning, RESTART_PATH, type RunningRecord } from './running';
  * The commands an agent (Firstmate, or a crewmate) runs against a running
  * Wheelhouse instead of scraping its pages: `status`, `doctor`, `restart`,
  * `plugin search|inspect|config|role`, `service`, `passage`, `preview check`,
- * `inbox` and `fleet verdict`. Each finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL,
+ * `inbox`, `fleet verdict` and `fleet chat post`. Each finds the Wheelhouse with `--url`, else $WHEELHOUSE_URL,
  * else the one running record in the plugins directory (cli/running.ts), and
  * makes changes with that record's token as `Authorization: Bearer`, which
  * the server takes only for the routes open to agents
@@ -1038,7 +1038,48 @@ export function fleetCommand(deps: AgentDeps): Command {
 				)
 			)
 	);
+	const chat = new Command('chat').description(
+		"Talk in the fleet's chat (Fleet → Chat) as the captain's first mate."
+	);
+	chat.addCommand(
+		withInstance(new Command('post'))
+			.description(
+				'Post in a fleet’s Crew room or one of its channels, labelled as the captain’s first mate, for the whole fleet to read (no secrets).'
+			)
+			.argument('<text>', 'what to say (4,000 characters at most)')
+			.requiredOption('--fleet <slug>', 'the fleet, as the note names it')
+			.option('--channel <channel>', 'a channel’s name or id, or crew for the Crew room', 'crew')
+			.option('--json', 'print wheelhouse.fleet-chat-post.v1')
+			.action(
+				act(deps, async (text: string, o: Opts & { fleet: string; channel: string }) => {
+					const client = await connect(o, deps);
+					const said = await client.post<ChatPostLike>('/api/fleet/comms/mate', {
+						fleet: o.fleet,
+						channel: o.channel,
+						text,
+						clientId: `mate-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+					});
+					if (o.json)
+						return print(deps, 'fleet-chat-post', {
+							fleet: said.fleet,
+							topic: said.topic.id,
+							cursor: said.event.cursor,
+							replay: said.replay
+						});
+					const where = said.topic.kind === 'crew_room' ? 'the Crew room' : `#${said.topic.title}`;
+					deps.log(`Posted to ${where} in ${said.fleet}, as the captain’s first mate.`);
+				})
+			)
+	);
+	cmd.addCommand(chat);
 	return cmd;
+}
+
+interface ChatPostLike {
+	fleet: string;
+	topic: { id: string; kind: string; title: string };
+	event: { cursor: number };
+	replay: boolean;
 }
 
 // ---------------------------------------------------------------------------
