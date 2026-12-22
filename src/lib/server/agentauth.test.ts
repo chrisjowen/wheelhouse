@@ -50,7 +50,9 @@ describe('the agent token allowlist', () => {
 			'POST /api/wheelhouse/update',
 			'POST /api/wheelhouse/upgrade',
 			'POST /api/wheelhouse/source',
-			'POST /api/fleet/comms/verdict'
+			'POST /api/fleet/comms/verdict',
+			'POST /api/fleet/review-requests/:id/first-pass',
+			'POST /api/fleet/review-requests/:id/applied'
 		]);
 	});
 
@@ -73,6 +75,8 @@ describe('the agent token allowlist', () => {
 			'/api/fleet/preview-reviews',
 			'/api/fleet/preview-reviews/:id',
 			'/api/fleet/preview-reviews/:id/pass',
+			'/api/fleet/review-requests',
+			'/api/fleet/review-requests/:id',
 			'/api/setup',
 			'/api/vault',
 			'/api/inbox',

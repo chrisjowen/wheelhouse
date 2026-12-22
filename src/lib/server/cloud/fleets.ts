@@ -33,6 +33,7 @@ import {
 } from './comms';
 import type { FleetSync } from './fleet';
 import { parseMemberTasks } from '../../shipevents';
+import { parseCounts, parseLists, parseRequestAnswer } from '../../reviewrequests';
 import { b64u, fleetsSig, type DeviceKey } from './protocol';
 import type { CloudSettings } from './settings';
 
@@ -74,7 +75,9 @@ const TIMEOUT_MS = 10_000;
  * the fleet's comms (docs/events.md, "Ships sending events"); and the captain's fleet
  * notifications: read from a seq, sent, Sent lately, one's state changed, and Clear
  * (docs/notifications.md); and the captain's requests for feedback on a live preview:
- * asked, read, extended or a reviewer removed, closed, and a reviewer's verdict.
+ * asked, read, extended or a reviewer removed, closed, and a reviewer's verdict; and the
+ * review loop's requests (lib/reviewrequests.ts): asked, listed, counted, accepted or
+ * declined, the first pass, the verdict, applied and closed.
  */
 const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 	{ method: 'GET', pattern: /^\/v1\/fleets$/ },
@@ -125,6 +128,16 @@ const PATHS: { method: 'GET' | 'POST'; pattern: RegExp }[] = [
 		method: 'POST',
 		pattern:
 			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/preview-reviews(?:\/prv_[A-Za-z0-9]{4,40}(?:\/close|\/verdict)?)?$/
+	},
+	{
+		method: 'GET',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/review-requests(?:\/rrq_[a-z0-9]{8,32}|\/counts\?days=(?:\d{1,3}|all))?$/
+	},
+	{
+		method: 'POST',
+		pattern:
+			/^\/v1\/fleets\/[a-z0-9][a-z0-9._-]{0,62}\/review-requests(?:\/rrq_[a-z0-9]{8,32}\/(?:accept|decline|first-pass|verdict|applied|close))?$/
 	}
 ];
 
@@ -203,7 +216,9 @@ function fleetEntry(v: unknown): FleetEntry | null {
 	return {
 		...ref,
 		thisShip: ref.kind === 'personal' || v.thisShip === true,
-		manage: href(v.manage)
+		manage: href(v.manage),
+		// The review loop is on for the captain in this fleet (Fleetyard's switch and fleet chat).
+		...(v.reviewLoop === true ? { reviewLoop: true } : {})
 	};
 }
 
@@ -498,6 +513,10 @@ export function parserFor(method: string, path: string): ((v: unknown) => unknow
 	if (/\/notifications(?:\/|\?|$)/.test(path)) return (v) => (isObj(v) ? v : null);
 	// Requests for feedback on a live preview: server/cloud/preview-reviews.ts reads each answer itself.
 	if (/\/preview-reviews(?:\/|$)/.test(path)) return (v) => (isObj(v) ? v : null);
+	if (/\/review-requests\/counts\?/.test(path)) return parseCounts;
+	if (/\/review-requests(?:\/rrq_[a-z0-9]{8,32}(?:\/[a-z-]+)?)$/.test(path))
+		return parseRequestAnswer;
+	if (/\/review-requests$/.test(path)) return method === 'GET' ? parseLists : parseRequestAnswer;
 	const mate = /\/comms\/[0-9a-f-]{36}\/(ask|verdict)$/.exec(path);
 	if (mate) return mate[1] === 'ask' ? parseCommsAsk : parseCommsVerdict;
 	if (path.endsWith('/comms/ships')) return parseShipsSent;
@@ -674,7 +693,7 @@ export class CloudFleets {
 		if (
 			got.ok &&
 			method === 'POST' &&
-			!/\/(?:cloud|events)\/|\/(?:comms|preview-reviews)(?:\/|$)/.test(path)
+			!/\/(?:cloud|events)\/|\/(?:comms|preview-reviews|review-requests)(?:\/|$)/.test(path)
 		)
 			await this.fleet.refresh({ force: true }).catch(() => null);
 		return got;

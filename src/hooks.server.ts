@@ -1,4 +1,5 @@
 import { json, type Handle, type ServerInit } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { fleetLaterOn, getRuntime } from '$lib/server/runtime';
 import { cleanUploads, uploadsDir } from '$lib/server/uploads';
 import { oldTaskLink } from '$lib/server/oldlinks';
@@ -12,7 +13,7 @@ import { refuseReview, reviewRequest } from '$lib/server/cloud/review-guard';
 import { refuseScreen } from '$lib/server/cloud/screen-guard';
 import { screenOf } from '$lib/tv';
 import { VIEW_COOKIE, VIEW_COOKIE_MAX_AGE } from '$lib/phone';
-import { agentDecision } from '$lib/server/agentauth';
+import { agentDecision, setAgentToken } from '$lib/server/agentauth';
 import { resolveLocalhostNames } from '$lib/server/localhost-names';
 
 // Start the shared collector as soon as the server boots, not on the first request,
@@ -20,6 +21,10 @@ import { resolveLocalhostNames } from '$lib/server/localhost-names';
 export const init: ServerInit = async () => {
 	// A gateway at a name under localhost (`wheelhouse gateway start`'s): `wheelhouse open` does this too.
 	resolveLocalhostNames();
+	// `vite dev` has no running record to hold an agent token: a preview's stand-in agents
+	// (`npm run preview:fleet`'s demo first mates) are given one of its own. Never a built Wheelhouse.
+	if (dev && process.env.WHEELHOUSE_DEV_AGENT_TOKEN)
+		setAgentToken(process.env.WHEELHOUSE_DEV_AGENT_TOKEN);
 	void cleanUploads(uploadsDir(process.env));
 	void remoteStarter().resume();
 	await getRuntime();

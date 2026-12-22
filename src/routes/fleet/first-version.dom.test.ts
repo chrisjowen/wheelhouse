@@ -185,6 +185,65 @@ describe('Fleet, one page: connecting and the fleets', () => {
 		await vi.waitFor(() => expect(state()).toBe('connected'));
 	});
 
+	it('a key from a fleet invite’s welcome page: connected, in that fleet, with the way to it', async () => {
+		vi.stubGlobal(
+			'open',
+			vi.fn(() => null)
+		);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response(
+						JSON.stringify({
+							view: connected,
+							note: null,
+							joined: [{ slug: 'larkspur', name: 'Larkspur Market' }]
+						})
+					)
+			)
+		);
+		show(notConnected, { paired: false, list: null, error: null, current: null });
+		(q('fleet-join') as HTMLButtonElement).click();
+		flushSync();
+		expect(words('fleet-step')).toContain('A key from a fleet invite’s welcome page joins you');
+		const input = q('fleet-pairing-key') as HTMLInputElement;
+		input.value = 'whpk_7Hq2LmNpXr4sTv9wAb3Cd5Ef7Gh9Jk1M';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		(q('fleet-redeem') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(state()).toBe('connected'));
+		expect(words('fleet-step')).toContain('You’re in Larkspur Market.');
+		expect(words('fleet-step')).toContain('Your first mate is connected.');
+		const open = q('fleet-joined-open') as HTMLAnchorElement;
+		expect(open.getAttribute('href')).toBe('/fleet?fleet=larkspur');
+		open.addEventListener('click', (e) => e.preventDefault());
+		open.click();
+		flushSync();
+		expect(q('fleet-step')).toBeNull();
+	});
+
+	it('a key that joined no fleet: connected, as before, with no done step', async () => {
+		vi.stubGlobal(
+			'open',
+			vi.fn(() => null)
+		);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response(JSON.stringify({ view: connected, note: null })))
+		);
+		show(notConnected, { paired: false, list: null, error: null, current: null });
+		(q('fleet-join') as HTMLButtonElement).click();
+		flushSync();
+		const input = q('fleet-pairing-key') as HTMLInputElement;
+		input.value = 'whpk_7Hq2LmNpXr4sTv9wAb3Cd5Ef7Gh9Jk1M';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		(q('fleet-redeem') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(state()).toBe('connected'));
+		expect(q('fleet-step')).toBeNull();
+	});
+
 	it('connected, in no fleet: a green light, No fleets yet, and Create or Join on the gateway', () => {
 		const own = fleets(['Just me']);
 		own.list!.fleets[0].kind = 'personal';

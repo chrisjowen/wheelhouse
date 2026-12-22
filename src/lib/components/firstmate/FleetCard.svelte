@@ -43,6 +43,8 @@
 	import { fleetFeedback } from '$lib/client/fleetfeedback.svelte';
 	import { fleetReplies, replyAsk, undo } from '$lib/client/dismiss.svelte';
 	import CloseButton from '$lib/components/wh/CloseButton.svelte';
+	import VerdictView from '$lib/components/wh/fleet/VerdictView.svelte';
+	import { accept, applyWithFirstmate, decline, reviewHref } from '$lib/client/reviewloop';
 
 	let {
 		n,
@@ -188,9 +190,48 @@
 	const verdict = $derived(
 		n.kind === 'verdict' && n.about.previewReview && n.review ? n.review : null
 	);
-	const actions = $derived(
-		asked || verdict ? n.actions.filter((a) => a.kind !== 'hand_to_firstmate') : n.actions
+	/*
+	 * The fleet review loop (lib/reviewrequests.ts). A request card's Accept takes it and sends
+	 * the captain's first mate to make a first pass, whose draft they finish on Fleet → Reviews;
+	 * a verdict card's Let my first mate apply this sends it the teammate's points. Both stand in
+	 * for Hand to Firstmate, whose note would carry none of it.
+	 */
+	const loopAsk = $derived(
+		n.kind === 'review' && n.about.reviewRequest ? n.about.reviewRequest : null
 	);
+	const loopVerdict = $derived(n.kind === 'verdict' && n.prReview ? n.prReview : null);
+	const actions = $derived(
+		asked || verdict || loopAsk || loopVerdict
+			? n.actions.filter((a) => a.kind !== 'hand_to_firstmate')
+			: n.actions
+	);
+	const takeIt = () =>
+		act(async () => {
+			try {
+				await accept(n.fleet, loopAsk!.id, token);
+			} catch (e) {
+				return { ok: false, error: (e as Error).message };
+			}
+			return setNotifyState(n, 'handed_to_firstmate', token);
+		});
+	const passIt = () =>
+		act(async () => {
+			try {
+				await decline(n.fleet, loopAsk!.id, token);
+			} catch (e) {
+				return { ok: false, error: (e as Error).message };
+			}
+			return setNotifyState(n, 'dismissed', token);
+		});
+	const applyIt = () =>
+		act(async () => {
+			try {
+				await applyWithFirstmate(n.fleet, loopVerdict!.request, n.about.task?.id ?? null, token);
+			} catch (e) {
+				return { ok: false, error: (e as Error).message };
+			}
+			return setNotifyState(n, 'handed_to_firstmate', token);
+		});
 	$effect(() => {
 		if (verdict && n.about.task) void fleetFeedback.load(n.about.task.id, token);
 	});
@@ -310,7 +351,24 @@
 		{/if}
 
 		<div class="mt-2.5 border-t pt-2.5" data-fleet-actions>
-			{#if handed}
+			{#if loopVerdict}
+				<div class="mb-2"><VerdictView verdict={{ ...loopVerdict, prUrl: n.about.pr?.url }} /></div>
+			{/if}
+			{#if handed && (loopAsk || loopVerdict)}
+				<p
+					class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-teal"
+					data-fleet-handed
+				>
+					<CircleCheck class="size-3.5" aria-hidden="true" />{#if loopAsk}Accepted. Your first mate
+						is making a first pass on the diff.
+						<a
+							href={reviewHref(loopAsk.id)}
+							class="flex items-center gap-1 text-foreground hover:underline"
+							data-fleet-review-open
+							>Open your review<ArrowRight class="size-3" aria-hidden="true" /></a
+						>{:else}Handed to your first mate to apply. It tells {who.name} when it is done.{/if}
+				</p>
+			{:else if handed}
 				<p
 					class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-teal"
 					data-fleet-handed
@@ -351,13 +409,46 @@
 						</p>
 					{/if}
 				{/if}
+				{#if loopAsk}
+					<p class="mb-2 text-xs text-muted-foreground" data-fleet-review-request>
+						Accept it and your first mate makes a first pass on the PR’s diff, here. You edit its
+						notes and send {who.name} your verdict.
+					</p>
+				{/if}
 				<div class="flex flex-wrap items-center gap-2">
+					{#if loopAsk}
+						<button
+							type="button"
+							class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90 disabled:cursor-default disabled:opacity-60 max-md:min-h-11"
+							disabled={busy}
+							data-fleet-accept
+							onclick={takeIt}><CircleCheck class="size-3.5" aria-hidden="true" />Accept</button
+						>
+						<button
+							type="button"
+							class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted disabled:cursor-default disabled:opacity-60 max-md:min-h-11"
+							disabled={busy}
+							data-fleet-decline
+							onclick={passIt}>Decline</button
+						>
+					{:else if loopVerdict}
+						<button
+							type="button"
+							class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90 disabled:cursor-default disabled:opacity-60 max-md:min-h-11"
+							disabled={busy}
+							data-fleet-apply
+							onclick={applyIt}
+							><Send class="size-3.5" aria-hidden="true" />Let my first mate apply this</button
+						>
+					{/if}
 					{#each actions as a, i (`${a.kind}-${i}`)}
 						{#if a.kind === 'hand_to_firstmate'}
 							<button
 								type="button"
 								class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium disabled:cursor-default disabled:opacity-60 max-md:min-h-11 {i ===
-								0
+									0 &&
+								!loopAsk &&
+								!loopVerdict
 									? 'bg-foreground text-background hover:opacity-90'
 									: 'border hover:bg-muted'}"
 								disabled={busy}
@@ -370,13 +461,15 @@
 								target={a.href.startsWith('/') ? undefined : '_blank'}
 								rel="noreferrer"
 								class="flex min-h-9 items-center gap-1.5 rounded-md px-3 text-xs font-medium max-md:min-h-11 {i ===
-								0
+									0 &&
+								!loopAsk &&
+								!loopVerdict
 									? 'bg-foreground text-background hover:opacity-90'
 									: 'border hover:bg-muted'}"
 								data-fleet-open><ExternalLink class="size-3.5" aria-hidden="true" />{a.label}</a
 							>
 						{:else if a.kind === 'reply' && target.ok}
-							{@render replyButton(a.label, i === 0)}
+							{@render replyButton(a.label, i === 0 && !loopAsk && !loopVerdict)}
 						{/if}
 					{/each}
 					{#if target.ok && !actions.some((a) => a.kind === 'reply')}

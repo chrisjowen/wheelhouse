@@ -19,7 +19,13 @@ export const load: LayoutServerLoad = async ({ request, cookies, url }) => {
 			action: { label: 'Open Settings → Plugins → Fleet', href: '/settings/plugins/fleet' }
 		});
 	}
-	if (FLEET_FIRST_VERSION && !FLEET_FIRST_PAGES.includes(url.pathname))
+	// The review loop's page (lib/reviewrequests.ts) is there in the first version too, while its
+	// switch is on (hooks.server.ts answers 404 for it otherwise).
+	if (
+		FLEET_FIRST_VERSION &&
+		!FLEET_FIRST_PAGES.includes(url.pathname) &&
+		url.pathname !== '/fleet/reviews'
+	)
 		redirect(307, fleetPageFor(url));
 	const [{ view, gateway }, fleets] = await Promise.all([
 		fleetPage(request),

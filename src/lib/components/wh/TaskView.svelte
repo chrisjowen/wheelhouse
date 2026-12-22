@@ -60,6 +60,8 @@
 	import Discussion from '$lib/components/wh/crew/Discussion.svelte';
 	import TaskCallBar from '$lib/components/wh/TaskCallBar.svelte';
 	import AskFleetReview from '$lib/components/wh/fleet/AskFleetReview.svelte';
+	import ReviewLoopPr from '$lib/components/wh/fleet/ReviewLoopPr.svelte';
+	import { reviewLoopOn } from '$lib/client/reviewloop';
 	import PhoneFold from '$lib/components/wh/PhoneFold.svelte';
 	import { previewChecks } from '$lib/client/previewchecks.svelte';
 	import { previewHelpers } from '$lib/client/previewhelper.svelte';
@@ -691,7 +693,15 @@
 		{/if}
 		{@render source(ev.pr)}
 		{@render reviewTab()}
-		{#if task}<AskFleetReview taskId={task.id} prUrl={pr.url} open={pr.state === 'open'} />{/if}
+		{#if task && reviewLoopOn(page.data)}<ReviewLoopPr
+				taskId={task.id}
+				prUrl={pr.url}
+				open={pr.state === 'open'}
+			/>{:else if task}<AskFleetReview
+				taskId={task.id}
+				prUrl={pr.url}
+				open={pr.state === 'open'}
+			/>{/if}
 	{:else if ev && !ev.pr.available && task?.pr}
 		<a
 			href={task.pr.url}
@@ -706,6 +716,12 @@
 		<p class="mt-1 text-sm text-muted-foreground">
 			Its state and checks are not available. {ev.pr.reason}
 		</p>
+		<!-- The review loop asks about it still: Wheelhouse checks the PR is open where it can. -->
+		{#if task && reviewLoopOn(page.data)}<ReviewLoopPr
+				taskId={task.id}
+				prUrl={task.pr.url}
+				open={true}
+			/>{/if}
 	{:else if ev}
 		{@render unavailable(ev.pr)}
 	{/if}

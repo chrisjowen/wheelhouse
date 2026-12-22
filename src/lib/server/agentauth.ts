@@ -54,7 +54,11 @@ export const AGENT_ROUTES: readonly AgentRoute[] = [
 	agent('POST', '/api/wheelhouse/upgrade'),
 	agent('POST', '/api/wheelhouse/source'),
 	// Only the agent: a first mate's verdict on a PR the captain asked it to review.
-	agent('POST', '/api/fleet/comms/verdict')
+	agent('POST', '/api/fleet/comms/verdict'),
+	// Only the agent: its first pass on a review request the captain accepted, and a teammate's
+	// verdict applied (lib/reviewrequests.ts).
+	agent('POST', '/api/fleet/review-requests/:id/first-pass'),
+	agent('POST', '/api/fleet/review-requests/:id/applied')
 ];
 
 export interface CaptainRoute {
@@ -91,6 +95,8 @@ export const CAPTAIN_ONLY: readonly CaptainRoute[] = [
 	captain('/api/fleet/preview-reviews', () => '/'),
 	captain('/api/fleet/preview-reviews/:id', () => '/'),
 	captain('/api/fleet/preview-reviews/:id/pass', () => '/'),
+	captain('/api/fleet/review-requests', () => '/fleet/reviews'),
+	captain('/api/fleet/review-requests/:id', () => '/fleet/reviews'),
 	captain('/api/setup', () => '/setup'),
 	captain('/api/vault', () => '/settings/plugins/vault'),
 	captain('/api/inbox', () => '/inbox'),

@@ -18,6 +18,7 @@
  *
  * Everything here is pure, so it is unit-tested.
  */
+import { parseNote, REQUEST_ID, type RequestNote, type RequestVerdict } from './reviewrequests';
 import type { ShipEventKind } from './shipevents';
 
 export const NOTIFICATIONS_SCHEMA = 'fleetyard-notifications.v1';
@@ -86,6 +87,8 @@ export interface NotifyAbout {
 	yours?: boolean;
 	/** A request for feedback on a live preview (lib/fleetreview.ts), and the review on Fleetyard. */
 	previewReview?: { id: string; url: string | null };
+	/** A request of the fleet review loop (lib/reviewrequests.ts), and its page on Fleetyard. */
+	reviewRequest?: { id: string; url: string | null };
 }
 
 /** A fleet member's verdict on the captain's live preview, on its `verdict` notification. */
@@ -95,6 +98,17 @@ export interface NotifyReview {
 	summary: string;
 	/** The session the verdict came from, kept on the captain's computer. */
 	session: { id: string };
+}
+
+/** A teammate's verdict on the captain's PR (lib/reviewrequests.ts), on its `verdict` notification. */
+export interface NotifyPrReview {
+	verdict: RequestVerdict;
+	reviewer: { id: string; name: string; login: string | null };
+	summary: string;
+	notes: RequestNote[];
+	/** Posted to GitHub as the reviewer's PR review, and where; null when not asked to be. */
+	github: { posted: boolean; url: string | null } | null;
+	request: string;
 }
 
 /** Who a notification was sent to, as sent. */
@@ -134,6 +148,8 @@ export interface FleetNotification {
 	re?: string | null;
 	/** A fleet member's verdict on the captain's live preview (lib/fleetreview.ts). */
 	review?: NotifyReview;
+	/** A teammate's verdict on the captain's PR, from the review loop (lib/reviewrequests.ts). */
+	prReview?: NotifyPrReview;
 }
 
 /** §6.14's `GET …/notifications?after=`. */
@@ -275,8 +291,43 @@ function about(v: unknown): NotifyAbout {
 	const pvId = pv ? line(pv.id, 64) : null;
 	if (pv && pvId && /^prv_[A-Za-z0-9]{4,40}$/.test(pvId))
 		out.previewReview = { id: pvId, url: safeHref(pv.url) };
+	// Fleetyard's `review_request`, or `reviewRequest` as this Wheelhouse keeps it.
+	const rr = isObj(v.review_request)
+		? v.review_request
+		: isObj(v.reviewRequest)
+			? v.reviewRequest
+			: null;
+	if (rr && typeof rr.id === 'string' && REQUEST_ID.test(rr.id))
+		out.reviewRequest = { id: rr.id, url: safeHref(rr.url) };
 	return out;
 }
+
+/** A teammate's verdict on a PR: Fleetyard's `review` with `kind: "pr"`, or `prReview` as kept here. */
+function prReview(v: unknown): NotifyPrReview | null {
+	if (!isObj(v) || (v.kind !== 'pr' && v.kind !== undefined)) return null;
+	if (v.verdict !== 'approve' && v.verdict !== 'comments' && v.verdict !== 'changes') return null;
+	if (typeof v.request !== 'string' || !REQUEST_ID.test(v.request)) return null;
+	const reviewer = isObj(v.reviewer) ? v.reviewer : {};
+	const id = line(reviewer.id, 128);
+	if (!id) return null;
+	const gh = isObj(v.github) ? v.github : null;
+	return {
+		verdict: v.verdict,
+		reviewer: { id, name: line(reviewer.name, 80) ?? 'Someone', login: line(reviewer.login, 64) },
+		summary: text(v.summary, 2000),
+		notes: Array.isArray(v.notes)
+			? v.notes
+					.slice(0, 50)
+					.map(parseNote)
+					.filter((n): n is RequestNote => !!n)
+			: [],
+		github: gh ? { posted: gh.posted === true, url: safeHref(gh.url) } : null,
+		request: v.request
+	};
+}
+
+const prReviewOf = (v: Obj) =>
+	isObj(v.review) && v.review.kind === 'pr' ? prReview(v.review) : prReview(v.prReview);
 
 function notifyReview(v: unknown): NotifyReview | null {
 	if (!isObj(v) || (v.verdict !== 'approve' && v.verdict !== 'changes')) return null;
@@ -364,7 +415,8 @@ export function parseNotification(v: unknown, fleet: string): FleetNotification 
 		task,
 		...(v.test === true ? { test: true } : {}),
 		...(typeof v.re === 'string' ? { re: line(v.re, 80) } : {}),
-		...(notifyReview(v.review) ? { review: notifyReview(v.review)! } : {})
+		...(notifyReview(v.review) ? { review: notifyReview(v.review)! } : {}),
+		...(prReviewOf(v) ? { prReview: prReviewOf(v)! } : {})
 	};
 }
 
@@ -415,6 +467,10 @@ export const KIND_WORDS: Record<NotifyKind, KindWords> = {
 export function wordsOf(n: Pick<FleetNotification, 'kind' | 'about'>): KindWords {
 	if (n.about.previewReview && n.kind === 'review')
 		return { ...KIND_WORDS.review, chip: 'asks for your review of a live preview' };
+	if (n.about.reviewRequest && n.kind === 'review')
+		return { ...KIND_WORDS.review, chip: 'asks you to review their PR' };
+	if (n.about.reviewRequest && n.kind === 'verdict')
+		return { ...KIND_WORDS.verdict, chip: 'verdict on your PR' };
 	if (n.about.previewReview && n.kind === 'verdict')
 		return { ...KIND_WORDS.verdict, chip: 'verdict on your live preview' };
 	return KIND_WORDS[n.kind];

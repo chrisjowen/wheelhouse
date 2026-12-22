@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	handoffInvite,
 	handoffLink,
 	handoffResult,
 	handoffReturn,
@@ -9,6 +10,7 @@ import {
 	crewOf,
 	eventWho,
 	inviteAddress,
+	inviteProgress,
 	memberRole,
 	type CrewMember
 } from './fleetmembers';
@@ -251,5 +253,84 @@ describe('Fleetyard hand-off links', () => {
 		expect(said('fleetyard=cancelled')).toContain('nothing changed');
 		expect(said('fleetyard=done&action=toString')).toBe('Done on Fleetyard.');
 		expect(said('fleet=larkspur')).toBeNull();
+	});
+});
+
+describe('an invite on its way', () => {
+	const GW = 'https://fleetyard.io';
+	const back = (q: string) => handoffInvite(new URLSearchParams(q), GW);
+	const done = 'fleetyard=done&action=invite';
+
+	it('reads the invite and its welcome link from the way back', () => {
+		expect(back(`${done}&invite=inv_7Hq2-x&welcome=${GW}/welcome/inv_7Hq2-x`)).toEqual({
+			invite: 'inv_7Hq2-x',
+			welcome: `${GW}/welcome/inv_7Hq2-x`
+		});
+		// Without the gateway known, any http(s) origin will do.
+		expect(
+			handoffInvite(
+				new URLSearchParams(`${done}&invite=abcd&welcome=http://127.0.0.1:4472/welcome/abcd`)
+			)?.welcome
+		).toBe('http://127.0.0.1:4472/welcome/abcd');
+	});
+
+	it.each([
+		['no invite', `${done}&welcome=${GW}/welcome/abcd`],
+		['a short id', `${done}&invite=abc&welcome=${GW}/welcome/abc`],
+		['an id with odd characters', `${done}&invite=ab%2Fcd&welcome=${GW}/welcome/ab%2Fcd`],
+		['a link for another invite', `${done}&invite=abcd&welcome=${GW}/welcome/wxyz`],
+		['a link to another page', `${done}&invite=abcd&welcome=${GW}/welcome/abcd/more`],
+		['a link elsewhere', `${done}&invite=abcd&welcome=https://evil.test/welcome/abcd`],
+		['not http', `${done}&invite=abcd&welcome=javascript:alert(1)//welcome/abcd`],
+		['a user in the link', `${done}&invite=abcd&welcome=https://x@fleetyard.io/welcome/abcd`],
+		['another action', `fleetyard=done&action=cancel&invite=abcd&welcome=${GW}/welcome/abcd`],
+		['a cancelled invite', `fleetyard=cancelled&invite=abcd&welcome=${GW}/welcome/abcd`]
+	])('ignores %s', (_why, q) => {
+		expect(back(q)).toBeNull();
+	});
+
+	const at = (waiting: string[], list: FleetPeople['people']): FleetPeople => ({
+		...people(list),
+		waiting: waiting.map((id) => ({
+			id,
+			kind: 'person',
+			address: null,
+			role: 'member',
+			createdAt: null,
+			expiresAt: null
+		}))
+	});
+
+	it('follows a GitHub invite: joined once they are in the fleet, aboard once a ship is online', () => {
+		const sam = (over = {}) => person('u-9', 'Sam Rivera', 'member', { login: 'SamR', ...over });
+		expect(inviteProgress(at(['i-1'], []), 'i-1', '@samr')).toEqual({
+			joined: false,
+			connected: false,
+			who: null,
+			known: true
+		});
+		// Gone from the waiting ones but not in the fleet (cancelled, say): not joined.
+		expect(inviteProgress(at([], []), 'i-1', '@samr').joined).toBe(false);
+		expect(inviteProgress(at([], [sam({ machines: 0 })]), 'i-1', '@samr')).toEqual({
+			joined: true,
+			connected: false,
+			who: 'Sam Rivera',
+			known: true
+		});
+		expect(inviteProgress(at([], [sam({ online: false })]), 'i-1', 'samr').connected).toBe(false);
+		expect(inviteProgress(at([], [sam({ online: true })]), 'i-1', '@samr').connected).toBe(true);
+	});
+
+	it('follows an email invite as far as it can: joined once it stops waiting', () => {
+		const sam = person('u-9', 'Sam Rivera', 'member', { online: true });
+		expect(inviteProgress(at(['i-1'], [sam]), 'i-1', 'sam@rivera.test').joined).toBe(false);
+		expect(inviteProgress(at([], [sam]), 'i-1', 'sam@rivera.test')).toEqual({
+			joined: true,
+			connected: false,
+			who: null,
+			known: false
+		});
+		// An invite never seen waiting can't be matched either.
+		expect(inviteProgress(at([], [sam]), 'i-1', null).known).toBe(false);
 	});
 });
