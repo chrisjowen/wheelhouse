@@ -286,6 +286,12 @@ export interface TaskSummary {
 	/** The latest review board (a Lavish board session) a status line named, when it can be opened here. */
 	board?: { url: string; reportedAt: string } | null;
 	blockedBy: string[];
+	/**
+	 * The task whose work this one continues, from its body (`Captain hold
+	 * origin: <task>` on a decision, else `Origin: <task>` on a follow-up): what
+	 * groups it with that work as one piece of work (lib/workgroups.ts).
+	 */
+	origin?: string | null;
 	hasReport: boolean;
 	/** The worker's terminal can be sampled (a live endpoint exists). */
 	outputAvailable: boolean;

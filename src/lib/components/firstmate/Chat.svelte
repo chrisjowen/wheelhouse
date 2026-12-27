@@ -93,8 +93,9 @@
 	import type { DecisionForm as DecisionFormT, FormAnswer } from '$lib/decisionform';
 	import { HARNESS_NAMES } from '$lib/harness';
 	import { terminalWait } from '$lib/bell';
-	import type { InboxView } from '$lib/inbox';
+	import { followKey, type InboxView } from '$lib/inbox';
 	import type { ChatSearchHit, Project, TaskSummary } from '$lib/types';
+	import { workLinks, workMembers } from '$lib/workgroups';
 	import { matchBridgeCards } from '$lib/plugins/blocks';
 	import type { SlotEntry } from '$lib/plugins/types';
 	import Blocks from '$lib/components/wh/plugins/Blocks.svelte';
@@ -511,8 +512,22 @@
 	let ownThread = $state<string | null>(null);
 	/** The task read, when the conversation is focused on one: every message about it, whatever its thread. */
 	const currentTask = $derived(focusTask);
-	/** The tasks read while focused: the task, and the one a held decision came from. */
-	const readTasks = $derived(new Set([focusTask, focusOrigin].filter((t) => !!t)));
+	/** How the fleet's tasks link into pieces of work: their own origins, and their holds' cards'. */
+	const links = $derived(
+		workLinks(
+			tasks,
+			(inboxView?.cards ?? []).flatMap((c) =>
+				c.kind === 'hold' ? [[followKey(c), c.origin] as const] : []
+			)
+		)
+	);
+	/**
+	 * The tasks read while focused: every task in its piece of work (its decisions and
+	 * follow-ups, lib/workgroups.ts), and the one a held decision came from.
+	 */
+	const readTasks = $derived(
+		new Set([focusTask, focusOrigin].flatMap((t) => (t ? [...workMembers(t, tasks, links)] : [])))
+	);
 	const projectOf = (id: string | null | undefined) => {
 		const p = id ? tasks.find((t) => t.id === id)?.projectId : null;
 		return p && p !== 'unassigned' ? p : null;

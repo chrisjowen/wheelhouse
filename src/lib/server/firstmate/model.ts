@@ -786,6 +786,7 @@ export function deriveLiveTask(
 		preview: preview(ledger),
 		board: board(ledger),
 		blockedBy: backlog?.unresolvedBlockerIds ?? [],
+		origin: taskOrigin(task.id, backlog?.body),
 		hasReport: task.report.present,
 		outputAvailable,
 		outputNote: outputAvailable
@@ -905,6 +906,7 @@ export function deriveBacklogTask(
 		preview: preview(ledger),
 		board: board(ledger),
 		blockedBy: record.unresolvedBlockerIds,
+		origin: taskOrigin(record.id, record.body),
 		hasReport: ctx.thumbs.get(record.id)?.kind === 'report',
 		outputAvailable: false,
 		outputNote:
@@ -943,6 +945,19 @@ const HOLD_ORIGIN =
  */
 export function holdOrigin(body: string | null | undefined): string | null {
 	return HOLD_ORIGIN.exec(body ?? '')?.[1] ?? null;
+}
+
+/** `Origin: <task>` at the start of a line, as Firstmate writes it on a follow-up (and a decision it creates). */
+const ORIGIN_LINE = /^[ \t]*Origin:[ \t]*([^\s()]+)/m;
+
+/**
+ * The task a task's work continues, from its body: the hold's `Captain hold
+ * origin:` stamp, else an `Origin:` line; never the task itself.
+ */
+export function taskOrigin(id: string, body: string | null | undefined): string | null {
+	const named = holdOrigin(body) ?? ORIGIN_LINE.exec(body ?? '')?.[1] ?? null;
+	const origin = named?.replace(/[.,;:]+$/, '') || null;
+	return origin && origin !== id ? origin : null;
 }
 
 /** The live captain holds, by the task each names as its origin. */

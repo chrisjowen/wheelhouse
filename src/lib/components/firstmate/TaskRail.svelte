@@ -14,6 +14,10 @@
 	 * conversation on that task (`onFocus`); a call about no task in the fleet
 	 * brings the call into view in the conversation instead (`onCall`). Its
 	 * calls are answered in the chat, not here (lib/taskrail.ts sorts it).
+	 * A piece of work (a task and the decisions and follow-ups linked to it,
+	 * lib/workgroups.ts) is one row, with how many parts it has; its parts fold
+	 * open under it (Build, Decision, Follow-up…), each with where it stands, and
+	 * selecting any of them focuses the same conversation, the whole work's.
 	 * While Soundings is on, a Health row under All conversation reads its
 	 * own thread, with how many of its findings are still open (`onHealth`).
 	 * While Fleet's notifications are on, a Fleet row under it reads the Fleet
@@ -51,6 +55,8 @@
 	import { ago } from '$lib/format';
 	import type { InboxCard } from '$lib/inbox';
 	import { DECISION_STATE, shortAge } from '$lib/ondeck';
+	import { PART_LABEL } from '$lib/workgroups';
+	import { SvelteMap } from 'svelte/reactivity';
 	import type { ProjectLabel } from '$lib/projectnames';
 	import {
 		segments,
@@ -145,6 +151,14 @@
 	);
 	let showLanded = $state(false);
 	let showQueued = $state(false);
+	/** A piece of work's parts the captain folded open or shut, by its key. */
+	const partsOpen = new SvelteMap<string, boolean>();
+	/** Its parts show while it is focused or waits on the captain, unless the captain chose otherwise. */
+	const showsParts = (e: RailTask) =>
+		partsOpen.get(e.key) ??
+		(e.work?.parts.some((p) => p.id === focused) ||
+			e.flag.tone === 'call' ||
+			e.flag.tone === 'danger');
 
 	const FLAG: Record<FlagTone, string> = {
 		danger: 'text-danger',
@@ -190,6 +204,11 @@
 	const projectFor = (e: RailTask) =>
 		projectOf(e.task.projectId) ??
 		(e.call?.origin ? projectOf(projects.get(e.call.origin) ?? '') : null);
+	/** A card's projects: each its parts are in, else its own. */
+	const projectsFor = (e: RailTask) => {
+		const own = e.work?.projects.map(projectOf).filter((p) => p !== null) ?? [];
+		return own.length ? own : [projectFor(e)];
+	};
 
 	/** Up and down move between the rows; Home and End jump to the first and last. */
 	function moveCard(e: KeyboardEvent) {
@@ -241,89 +260,154 @@
 				>
 			</span>
 		</button>
-	{:else}
-		{@const t = e.task}
-		{@const segs = segments(t)}
-		<button
-			type="button"
-			class="rail-row {dim ? 'opacity-75' : ''}"
-			aria-current={focused === t.id ? 'true' : undefined}
-			data-rail-card={e.key}
-			data-flag={e.flag.tone}
-			title={e.line ? `${t.title}: ${e.line}` : t.title}
-			onclick={() => onFocus(focused === t.id ? null : t.id)}
-		>
-			<StateIcon state={e.state} class="size-[1.15rem] shrink-0" />
-			<span class="rail-body">
-				<span class="rail-top"
-					><span class="rail-title">{t.shortTitle}</span>{#if e.at}<span
-							class="rail-age"
-							title={ago(e.at, now)}>{shortAge(e.at, now)}</span
-						>{/if}</span
-				>
-				<span class="rail-line">
-					{#if segs.length}
-						<span
-							class="flex w-12 shrink-0 gap-[2px]"
-							role="img"
-							aria-label="Passage: {segs.map((s) => `${s.label} ${s.state}`).join(', ')}"
-							data-passage
-						>
-							{#each segs as s (s.key)}
-								<span
-									class="h-[3px] min-w-0 flex-1 rounded-full {s.state === 'done'
-										? 'bg-teal/70'
-										: s.state === 'now'
-											? NOW[e.flag.tone]
-											: 'bg-border'}"
-								></span>
-							{/each}
-						</span>
-					{/if}
-					{#if spoken(e.flag.tone)}<span
-							class="rail-flag {FLAG[e.flag.tone]}"
-							title="{e.flag.label} · {e.step}">{e.flag.label}</span
-						>{:else}<span class="shrink-0 font-medium text-foreground/85" title={e.flag.label}
-							>{e.step}</span
-						>{/if}
-					{@render project(projectFor(e))}
-					{#if t.pr}<GitPullRequest
-							class="size-3.5 shrink-0 text-sea"
-							aria-label="Pull request{t.pr.number ? ` #${t.pr.number}` : ''}"
-						/>{/if}
-					{#if t.preview}<MonitorPlay
-							class="size-3.5 shrink-0 text-teal"
-							aria-label="Live preview"
-						/>{/if}
-				</span>
-			</span>
-		</button>
-		{#each fleet?.byTask.get(t.id) ?? [] as n (`${n.fleet}/${n.id}`)}
-			{@const who = senderOf(n)}
-			<div class="relative">
-				<button
-					type="button"
-					class="rail-fleet"
-					data-rail-fleet={n.id}
-					title="{who.name}, {wordsOf(n).chip}: {n.title}"
-					onclick={() => onFocus(t.id)}
-				>
-					<span class="rail-avatar" aria-hidden="true"
-						>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
-								0,
-								1
-							)}{/if}</span
-					><span class="min-w-0 truncate"
-						><span class="font-semibold text-foreground">{who.name}</span>
-						<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
+	{:else if e.work}
+		{@const w = e.work}
+		{@const open = showsParts(e)}
+		<div class="flex items-start" data-rail-work={w.key}>
+			{@render taskRow(e, dim)}
+			<button
+				type="button"
+				class="rail-chev"
+				aria-expanded={open}
+				aria-label="{open ? 'Hide' : 'Show'} its {w.parts.length} parts"
+				title="{open ? 'Hide' : 'Show'} its {w.parts.length} parts"
+				onclick={() => partsOpen.set(e.key, !open)}
+				data-rail-parts-toggle
+				><ChevronRight
+					class="size-3.5 transition-transform {open ? 'rotate-90' : ''}"
+					aria-hidden="true"
+				/></button
+			>
+		</div>
+		{#if open}
+			<div class="rail-parts {dim ? 'opacity-75' : ''}" role="group" aria-label="Its parts">
+				{#each w.parts as p (p.id)}
+					<button
+						type="button"
+						class="rail-part"
+						aria-current={focused === p.id ? 'true' : undefined}
+						data-rail-card="part:{p.id}"
+						data-rail-part={p.id}
+						data-part-kind={p.kind}
+						title="{PART_LABEL[p.kind]}: {p.task.title} ({p.flag.label})"
+						onclick={() => onFocus(p.id)}
+						><span class="rail-part-kind">{PART_LABEL[p.kind]}</span><span class="rail-part-name"
+							>{p.name}</span
+						><span
+							class="rail-part-state {spoken(p.flag.tone) || p.flag.tone === 'success'
+								? `font-semibold ${FLAG[p.flag.tone]}`
+								: p.flag.tone === 'busy'
+									? 'text-foreground'
+									: ''}">{p.flag.label}</span
+						></button
 					>
-				</button>
-				{#if onDismissFleet}{@render railX(`Dismiss: ${who.name}, ${n.title}`, () =>
-						onDismissFleet([n], `${who.name}: ${n.title}`)
-					)}{/if}
+				{/each}
 			</div>
-		{/each}
+		{/if}
+		{#each w.parts as p (p.id)}{@render fleetRows(p.id)}{/each}
+	{:else}
+		{@render taskRow(e, dim)}
+		{@render fleetRows(e.task.id)}
 	{/if}
+{/snippet}
+
+{#snippet taskRow(e: RailTask, dim: boolean)}
+	{@const t = e.task}
+	{@const w = e.work ?? null}
+	{@const segs = segments(w?.current ?? t)}
+	{@const mine = w ? w.parts.some((p) => p.id === focused) : focused === t.id}
+	<button
+		type="button"
+		class="rail-row {dim ? 'opacity-75' : ''}"
+		aria-current={mine ? 'true' : undefined}
+		data-rail-card={e.key}
+		data-flag={e.flag.tone}
+		title={w
+			? `${w.title}: ${w.parts.length} parts${e.line ? `. ${e.line}` : ''}`
+			: e.line
+				? `${t.title}: ${e.line}`
+				: t.title}
+		onclick={() => onFocus(mine ? null : t.id)}
+	>
+		<StateIcon state={e.state} class="size-[1.15rem] shrink-0" />
+		<span class="rail-body">
+			<span class="rail-top"
+				><span class="rail-title">{w ? w.title : t.shortTitle}</span>{#if e.at}<span
+						class="rail-age"
+						title={ago(e.at, now)}>{shortAge(e.at, now)}</span
+					>{/if}</span
+			>
+			<span class="rail-line">
+				{#if segs.length}
+					<span
+						class="flex w-12 shrink-0 gap-[2px]"
+						role="img"
+						aria-label="Passage: {segs.map((s) => `${s.label} ${s.state}`).join(', ')}"
+						data-passage
+					>
+						{#each segs as s (s.key)}
+							<span
+								class="h-[3px] min-w-0 flex-1 rounded-full {s.state === 'done'
+									? 'bg-teal/70'
+									: s.state === 'now'
+										? NOW[e.flag.tone]
+										: 'bg-border'}"
+							></span>
+						{/each}
+					</span>
+				{/if}
+				{#if spoken(e.flag.tone)}<span
+						class="rail-flag {FLAG[e.flag.tone]}"
+						title="{e.flag.label} · {e.step}">{e.flag.label}</span
+					>{:else}<span class="shrink-0 font-medium text-foreground/85" title={e.flag.label}
+						>{e.step}</span
+					>{/if}
+				{#each projectsFor(e) as p, i (p?.full ?? i)}{#if i}<span
+							class="shrink-0"
+							aria-hidden="true">›</span
+						>{/if}{@render project(p)}{/each}
+				{#if w}<span class="rail-count" data-rail-part-count={w.parts.length}
+						>{w.parts.length} parts</span
+					>{/if}
+				{#if t.pr}<GitPullRequest
+						class="size-3.5 shrink-0 text-sea"
+						aria-label="Pull request{t.pr.number ? ` #${t.pr.number}` : ''}"
+					/>{/if}
+				{#if t.preview}<MonitorPlay
+						class="size-3.5 shrink-0 text-teal"
+						aria-label="Live preview"
+					/>{/if}
+			</span>
+		</span>
+	</button>
+{/snippet}
+
+{#snippet fleetRows(id: string)}
+	{#each fleet?.byTask.get(id) ?? [] as n (`${n.fleet}/${n.id}`)}
+		{@const who = senderOf(n)}
+		<div class="relative">
+			<button
+				type="button"
+				class="rail-fleet"
+				data-rail-fleet={n.id}
+				title="{who.name}, {wordsOf(n).chip}: {n.title}"
+				onclick={() => onFocus(id)}
+			>
+				<span class="rail-avatar" aria-hidden="true"
+					>{#if who.type === 'source'}<Webhook class="size-3" />{:else}{who.name.slice(
+							0,
+							1
+						)}{/if}</span
+				><span class="min-w-0 truncate"
+					><span class="font-semibold text-foreground">{who.name}</span>
+					<span class={TONE[wordsOf(n).tone]}>{wordsOf(n).chip}</span></span
+				>
+			</button>
+			{#if onDismissFleet}{@render railX(`Dismiss: ${who.name}, ${n.title}`, () =>
+					onDismissFleet([n], `${who.name}: ${n.title}`)
+				)}{/if}
+		</div>
+	{/each}
 {/snippet}
 
 {#snippet railX(label: string, onclose: () => void)}
@@ -839,5 +923,90 @@
 		height: 1px;
 		flex: 1;
 		background: var(--hair);
+	}
+	.rail-count {
+		flex-shrink: 0;
+		border: 1px solid var(--border);
+		border-radius: 0.25rem;
+		padding: 0 0.3rem;
+		font-size: 0.68rem;
+		color: var(--muted-foreground);
+	}
+	.rail-chev {
+		display: grid;
+		width: 1.5rem;
+		height: 1.5rem;
+		flex-shrink: 0;
+		margin-top: 0.35rem;
+		cursor: pointer;
+		place-items: center;
+		border-radius: 0.3rem;
+		color: var(--muted-foreground);
+	}
+	.rail-chev:hover,
+	.rail-chev:focus-visible {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	@media (pointer: coarse) {
+		.rail-chev {
+			width: 2.5rem;
+			height: 2.5rem;
+			margin-top: 0;
+		}
+	}
+	/* A piece of work's parts, hung from its icon. */
+	.rail-parts {
+		margin: -0.15rem 0 0.3rem 1.05rem;
+		border-left: 1px solid var(--hair);
+	}
+	.rail-part {
+		display: flex;
+		width: 100%;
+		cursor: pointer;
+		align-items: baseline;
+		gap: 0.45rem;
+		border-radius: 0 0.3rem 0.3rem 0;
+		padding: 0.2rem 0.5rem 0.2rem 0.75rem;
+		font-size: 0.78rem;
+		text-align: left;
+	}
+	.rail-part:hover {
+		background: var(--muted);
+	}
+	.rail-part:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.rail-part[aria-current='true'] {
+		background: color-mix(in oklab, var(--gold), transparent 90%);
+	}
+	@media (pointer: coarse) {
+		.rail-part {
+			min-height: 2.5rem;
+			align-items: center;
+		}
+	}
+	.rail-part-kind {
+		width: 4.6rem;
+		flex-shrink: 0;
+		font-size: 0.6rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+	}
+	.rail-part-name {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.rail-part-state {
+		flex-shrink: 0;
+		font-size: 0.7rem;
+		color: var(--muted-foreground);
 	}
 </style>

@@ -37,11 +37,11 @@
 	import {
 		callTask,
 		lineOf,
+		railCardOf,
 		railOrder,
 		stateOf,
 		taskFlag,
-		taskRail,
-		type RailTask
+		taskRail
 	} from '$lib/taskrail';
 	import {
 		focusTabs,
@@ -319,13 +319,7 @@
 
 	// The focused task: its card on the rail (its flag and call), else as the fleet has it.
 	const focusTask = $derived(focus ? (tasks.find((t) => t.id === focus) ?? null) : null);
-	const focusCard = $derived(
-		focus
-			? ([...rail.needs, ...rail.under, ...rail.landed, ...rail.queued].find(
-					(e): e is RailTask => e.kind === 'task' && e.task.id === focus
-				) ?? null)
-			: null
-	);
+	const focusCard = $derived(focus ? railCardOf(rail, focus) : null);
 	// A held decision with no project of its own shows under the project of the task it came from.
 	const focusProject = $derived.by(() => {
 		const own = (id: string | null | undefined) => {
