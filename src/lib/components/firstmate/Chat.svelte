@@ -3,6 +3,8 @@
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { chosenFleet } from '$lib/client/fleets';
+	import type { FleetsView } from '$lib/fleets';
 	import {
 		ArrowDown,
 		AudioLines,
@@ -887,12 +889,22 @@
 			...(m.fleet ? { fleet: m.fleet } : {})
 		});
 	}
-	/** The fleet's people "@" offers: those who have sent this ship something. */
+	/**
+	 * The team fleet the captain is looking at (the header's fleet chip, else the fleet cookie),
+	 * while it is one of theirs: an `@` mention goes there and offers its people, never asking.
+	 */
+	const fleetCurrent = $derived.by(() => {
+		const slug =
+			(page.data.fleetChip as FleetsView | null | undefined)?.current?.slug ?? chosenFleet();
+		return (fleetView?.fleets ?? []).some((f) => f.slug === slug) ? slug : null;
+	});
+	/** The fleet's people "@" offers: those who have sent this ship something, in that fleet. */
 	const fleetPeople = $derived.by(() => {
 		// Made for this list only, never kept: a plain Map.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const seen = new Map<string, string>();
 		for (const n of fleetView?.notifications ?? []) {
+			if (fleetCurrent && n.fleet !== fleetCurrent) continue;
 			const login = n.source.member?.login;
 			if (n.source.type !== 'source' && login && !seen.has(login))
 				seen.set(login, n.source.member?.name ?? login);
@@ -2781,6 +2793,7 @@
 			{fleetPeople}
 			fleetKind={focused?.pr ? 'review' : 'note'}
 			fleets={fleetView?.fleets ?? []}
+			{fleetCurrent}
 			fleetIn={sentToFleet.list.findLast((m) => m.fleet)?.fleet ?? null}
 			context={sendContext}
 			hint={sendHint}
