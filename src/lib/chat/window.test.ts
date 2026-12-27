@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskSummary } from '../types';
 import type { Item } from './fold';
-import { backBy, clearedStart, itemOf, previewKey, sameWhile, tagKey, windowStart } from './window';
+import {
+	aheadBy,
+	backBy,
+	clearedStart,
+	itemOf,
+	previewKey,
+	sameWhile,
+	tagKey,
+	windowStart
+} from './window';
 
 const items = Array.from({ length: 10 }, (_, i) => ({ id: `i${i}` }));
 
@@ -24,6 +33,14 @@ describe('windowStart', () => {
 		// Fewer of them than the window holds: all of what the page has.
 		expect(windowStart(items, null, 40, ours)).toBe(0);
 		expect(windowStart(items, null, 4, () => false)).toBe(0);
+	});
+});
+
+describe('aheadBy', () => {
+	it('reaches on from a found item by that many of what is shown, or to the end', () => {
+		expect(aheadBy(items, 2, 3)).toBe(5);
+		expect(aheadBy(items, 1, 2, (i) => i % 3 === 0)).toBe(7);
+		expect(aheadBy(items, 8, 5)).toBe(10);
 	});
 });
 

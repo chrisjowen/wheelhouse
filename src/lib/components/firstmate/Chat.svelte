@@ -54,6 +54,7 @@
 	import { pendingLabel } from '$lib/chat/outbox';
 	import { previewCards, previewOf } from '$lib/chat/previews';
 	import {
+		aheadBy,
 		backBy,
 		clearedStart,
 		itemOf,
@@ -62,6 +63,7 @@
 		sameWhile,
 		tagKey,
 		windowStart,
+		WINDOW_ITEMS,
 		WINDOW_STEP
 	} from '$lib/chat/window';
 	import { chipLabel, parseRefs } from '$lib/chat/refs';
@@ -970,7 +972,7 @@
 			fleetPlaced.before,
 			sentPlaced.before
 		];
-		for (let i = drawnFrom; i < items.length; i++)
+		for (let i = drawnFrom; i < drawnEnd; i++)
 			if (shownAt(i) || maps.some((m) => m.has(i))) out.push(i);
 		return out;
 	});
@@ -1187,6 +1189,12 @@
 	 */
 	const placeAfterScroll = () => {
 		const d = fromBottom();
+		// Reading on from a found message: its end is not the latest, so it reads the next page.
+		if (shownTo !== null) {
+			atBottom = false;
+			if (d < 600) later();
+			return;
+		}
 		if (d < 4) atBottom = true;
 		else if (d >= 80) atBottom = false;
 	};
@@ -1206,6 +1214,30 @@
 			? clearedStart(items, cleared.at)
 			: 0
 	);
+	/**
+	 * The last message drawn while the captain reads on from a message found far back (a search
+	 * result, a quote); null while the chat runs to the latest. Drawing all of a long chat after
+	 * a found message at once would hold the page for seconds.
+	 */
+	let shownTo = $state<string | null>(null);
+	const drawnEnd = $derived.by(() => {
+		if (shownTo === null) return items.length;
+		const i = items.findIndex((it) => it.id === shownTo);
+		return i < 0 ? items.length : i + 1;
+	});
+	/** Draws the next page of what is read after a found message, back to the latest at the end. */
+	function later() {
+		if (shownTo === null) return;
+		const end = aheadBy(items, drawnEnd, WINDOW_STEP, shownAt);
+		shownTo = end >= items.length ? null : items[end - 1].id;
+	}
+	/** Back to the latest: the whole window closes up to it. */
+	async function toLatest() {
+		shownTo = null;
+		shownFrom = null;
+		await tick();
+		scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+	}
 	/** Whether items[i] draws something in what is read (a session divider only in the whole chat). */
 	const shownAt = (i: number) => {
 		const it = items[i];
@@ -1248,6 +1280,7 @@
 	function clearView() {
 		seenPast = null;
 		shownFrom = null;
+		shownTo = null;
 		void cleared.set(true, token);
 	}
 	/**
@@ -1307,6 +1340,7 @@
 		untrack(() => {
 			// Another task or thread opens at its own latest messages, read back only when asked.
 			shownFrom = null;
+			shownTo = null;
 			wantsEarlier = false;
 			leftAt = null;
 			if (bringing) return;
@@ -1602,7 +1636,11 @@
 		if (!el) {
 			const i = itemOf(items, key);
 			if (i < 0 || i >= drawnFrom) return;
-			showFrom(i);
+			// A page around it, not all of the chat after it.
+			const end = aheadBy(items, i, WINDOW_ITEMS, shownAt);
+			atBottom = false;
+			shownTo = end >= items.length ? null : items[end - 1].id;
+			showFrom(backBy(items, i, 3, shownAt));
 			await tick();
 			el = find();
 		}
@@ -2725,94 +2763,103 @@
 					{/if}
 				{/each}
 
-				{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
-				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
-				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
-				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
-				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
-				{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
-				{#if fleetThread}
-					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
-					{#if !fleetSender}
-						{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
-					{/if}
-				{/if}
-				{#each chatPending as p, pi (p.id)}
-					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
-					{@const reply = parseReply(p.text)}
-					{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
-					{@const brief = !reply.to ? readBrief(sent.text) : null}
-					<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
-					<article
-						class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
-						data-pending={p.state}
-						aria-label="You, {pendingLabel(p)}"
+				{#if shownTo !== null}
+					<!-- Reading on from a message found far back: the rest a page at a time. -->
+					<button
+						class="history-edge cursor-pointer hover:text-foreground"
+						data-chat-later
+						onclick={later}>Show later messages</button
 					>
-						{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<span
-								class="captain-avatar">C</span
-							>{/if}
-						<div class="min-w-0 flex-1">
-							{#if !grouped}
-								<header class="msg-head"><span class="msg-name">You</span></header>
-							{/if}
-							{#if brief}
-								<div class="flex justify-end opacity-60">
-									<LiveBrief minutes={brief.minutes} body={brief.body} />
-								</div>
-							{:else if reply.to || sent.text}<div
-									class="bubble bubble-captain border-dashed {p.state === 'failed'
-										? 'border-danger/60'
-										: 'opacity-60'}"
-								>
-									{#if reply.to}{@render quote(
-											reply.to,
-											original(reply.to)
-										)}{/if}{@render captainText(sent.text, false)}
-								</div>{/if}
-							{#if sent.files.length}<SentFiles files={sent.files} pending />{/if}
-							<p
-								class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs {p.state === 'failed'
-									? 'text-danger'
-									: 'text-muted-foreground'}"
-								role="status"
-							>
-								{#if p.state === 'failed'}
-									<CircleX class="size-3.5" aria-hidden="true" />{pendingLabel(p)}
-									<button
-										class="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted"
-										onclick={() => firstmateChat.retry(p.id, token, working && !waitingOnAnswer)}
-										><RotateCw class="size-3" aria-hidden="true" />Retry</button
-									>
-									<button
-										class="cursor-pointer rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted"
-										onclick={() => firstmateChat.dismiss(p.id)}>Discard</button
-									>
-								{:else}
-									<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{pendingLabel(p)}
+				{:else}
+					{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
+					{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
+					{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
+					{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
+					{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+					{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
+					{#if fleetThread}
+						{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+						{#if !fleetSender}
+							{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
+						{/if}
+					{/if}
+					{#each chatPending as p, pi (p.id)}
+						{@const grouped = pi > 0 || lastItem?.kind === 'user'}
+						{@const reply = parseReply(p.text)}
+						{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
+						{@const brief = !reply.to ? readBrief(sent.text) : null}
+						<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
+						<article
+							class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
+							data-pending={p.state}
+							aria-label="You, {pendingLabel(p)}"
+						>
+							{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<span
+									class="captain-avatar">C</span
+								>{/if}
+							<div class="min-w-0 flex-1">
+								{#if !grouped}
+									<header class="msg-head"><span class="msg-name">You</span></header>
 								{/if}
-							</p>
-						</div>
-					</article>
-				{/each}
+								{#if brief}
+									<div class="flex justify-end opacity-60">
+										<LiveBrief minutes={brief.minutes} body={brief.body} />
+									</div>
+								{:else if reply.to || sent.text}<div
+										class="bubble bubble-captain border-dashed {p.state === 'failed'
+											? 'border-danger/60'
+											: 'opacity-60'}"
+									>
+										{#if reply.to}{@render quote(
+												reply.to,
+												original(reply.to)
+											)}{/if}{@render captainText(sent.text, false)}
+									</div>{/if}
+								{#if sent.files.length}<SentFiles files={sent.files} pending />{/if}
+								<p
+									class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs {p.state === 'failed'
+										? 'text-danger'
+										: 'text-muted-foreground'}"
+									role="status"
+								>
+									{#if p.state === 'failed'}
+										<CircleX class="size-3.5" aria-hidden="true" />{pendingLabel(p)}
+										<button
+											class="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted"
+											onclick={() => firstmateChat.retry(p.id, token, working && !waitingOnAnswer)}
+											><RotateCw class="size-3" aria-hidden="true" />Retry</button
+										>
+										<button
+											class="cursor-pointer rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted"
+											onclick={() => firstmateChat.dismiss(p.id)}>Discard</button
+										>
+									{:else}
+										<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{pendingLabel(p)}
+									{/if}
+								</p>
+							</div>
+						</article>
+					{/each}
 
-				{#if picker}
-					<PickerCard {picker} {token} onterminal={openTerminal} />
-				{:else if signIn}
-					<SignInCard {signIn} {token} {tool} onterminal={openTerminal} />
-				{:else if inTerminal}
-					<TerminalNotice detail={inTerminal.detail} {tool} onterminal={openTerminal} />
-				{:else if menu}
-					<MenuCard {menu} {token} {tool} onterminal={openTerminal} />
-				{:else if working}
-					<div class="flex gap-1 py-1" aria-label="Firstmate is working" role="status">
-						<span
-							class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]"
-						></span>
-						<span
-							class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]"
-						></span>
-						<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground"></span>
-					</div>
+					{#if picker}
+						<PickerCard {picker} {token} onterminal={openTerminal} />
+					{:else if signIn}
+						<SignInCard {signIn} {token} {tool} onterminal={openTerminal} />
+					{:else if inTerminal}
+						<TerminalNotice detail={inTerminal.detail} {tool} onterminal={openTerminal} />
+					{:else if menu}
+						<MenuCard {menu} {token} {tool} onterminal={openTerminal} />
+					{:else if working}
+						<div class="flex gap-1 py-1" aria-label="Firstmate is working" role="status">
+							<span
+								class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]"
+							></span>
+							<span
+								class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]"
+							></span>
+							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground"></span>
+						</div>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -2822,7 +2869,7 @@
 			<button
 				class="absolute bottom-3 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs shadow-sm transition-colors hover:bg-muted"
 				data-chat-latest={leftAt !== null && lastShown !== leftAt ? 'new' : 'latest'}
-				onclick={() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })}
+				onclick={() => void toLatest()}
 			>
 				<ArrowDown class="size-3.5" aria-hidden="true" />{leftAt !== null && lastShown !== leftAt
 					? 'New messages'

@@ -33,6 +33,22 @@ export function backBy(
 }
 
 /**
+ * Where a window starting at `from` ends (exclusive) so that it holds `size` of
+ * the items `shown`, or the end of the chat when fewer are there: reading on
+ * from a message found far back, a page at a time.
+ */
+export function aheadBy(
+	items: readonly unknown[],
+	from: number,
+	size: number,
+	shown: (i: number) => boolean = () => true
+): number {
+	let n = 0;
+	for (let i = Math.max(0, from); i < items.length; i++) if (shown(i) && ++n >= size) return i + 1;
+	return items.length;
+}
+
+/**
  * Where the drawn window starts: at `from` (an item's id) while the captain
  * reads back, else (or once that item is gone) where the last `size` items
  * `shown` start.

@@ -81,6 +81,7 @@ afterEach(() => {
 });
 
 const bubbles = () => [...document.querySelectorAll<HTMLElement>('[data-bubble]')];
+const bubble = (id: string) => document.querySelector<HTMLElement>(`[data-bubble="${id}"]`);
 
 it.each(['codex', 'opencode', 'pi', 'grok'] as const)(
 	'keeps %s in the existing chat with its composer and optional terminal drawer',
@@ -839,6 +840,57 @@ describe('a long chat', () => {
 		expect(document.querySelector('[data-bubble]')?.closest('.msg')?.className).not.toContain(
 			'msg-grouped'
 		);
+	}, 30_000);
+
+	it('shows a search result far back with a page around it, reading on as asked', async () => {
+		const n = WINDOW_ITEMS * 2;
+		firstmateChat.records = long(n);
+		fetchMock.mockImplementation(async (url: string) =>
+			String(url).startsWith('/api/firstmate/chat/search')
+				? Response.json({
+						available: true,
+						hits: [
+							{
+								uuid: 'q5',
+								bubble: 'q5',
+								session: 's',
+								at: '2026-10-30T16:05:00.000Z',
+								who: 'captain',
+								snippet: 'Question 5'
+							}
+						]
+					})
+				: new Response('{}', { status: 200 })
+		);
+		open();
+		document.querySelector<HTMLButtonElement>('[aria-label="Search the chat history"]')!.click();
+		flushSync();
+		const box = document.querySelector<HTMLInputElement>(
+			'input[aria-label="Search the chat history"]'
+		)!;
+		box.value = 'Question 5';
+		box.dispatchEvent(new Event('input', { bubbles: true }));
+		const result = await vi.waitFor(() => {
+			const b = [
+				...document.querySelectorAll<HTMLButtonElement>('[data-chat-search] li button')
+			][0];
+			expect(b).toBeTruthy();
+			return b;
+		});
+		result.click();
+		await vi.waitFor(() => expect(bubble('q5')).not.toBeNull());
+		// A page around it, not the whole chat after it, and the way on from there.
+		expect(bubbles().length).toBeLessThanOrEqual(WINDOW_ITEMS + 3);
+		expect(drawnIds()).not.toContain(`r${n - 1}-t`);
+		const later = document.querySelector<HTMLButtonElement>('[data-chat-later]')!;
+		expect(later).toBeTruthy();
+		later.click();
+		flushSync();
+		expect(bubbles().length).toBeGreaterThan(WINDOW_ITEMS);
+		// The way down goes back to the latest.
+		document.querySelector<HTMLButtonElement>('[data-chat-latest]')!.click();
+		await vi.waitFor(() => expect(bubble(`r${n - 1}-t`)).not.toBeNull());
+		expect(document.querySelector('[data-chat-later]')).toBeNull();
 	}, 30_000);
 
 	it('draws a short chat whole, with no way back to offer', () => {
