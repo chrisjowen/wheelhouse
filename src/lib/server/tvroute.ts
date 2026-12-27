@@ -1,5 +1,6 @@
 import { taskCrew } from './crewstructure/task';
 import { taskDetail } from './detail';
+import { featureSettings } from './features';
 import {
 	currentFleet,
 	currentHealth,
@@ -14,7 +15,7 @@ import type { TvState, TvTaskDetail } from '../tv';
 /** What `/tv` shows now (lib/server/tv.ts), read from the runtime. */
 export async function currentTv(): Promise<TvState> {
 	const runtime = await getRuntime();
-	const [fleet, inbox, health, soundings, notifications] = await Promise.all([
+	const [fleet, inbox, health, soundings, notifications, features] = await Promise.all([
 		currentFleet(),
 		currentInbox(),
 		runtime.configured ? currentHealth() : null,
@@ -23,9 +24,18 @@ export async function currentTv(): Promise<TvState> {
 			? localNotify()
 					.notify.view()
 					.catch(() => null)
-			: null
+			: null,
+		featureSettings()
 	]);
-	return tvState({ fleet, inbox, health, soundings, notifications, now: Date.now() });
+	return tvState({
+		fleet,
+		inbox,
+		health,
+		soundings,
+		notifications,
+		now: Date.now(),
+		grouped: features.taskGrouping
+	});
 }
 
 /** One task as the TV's Task screen shows it, or null when there is no such task. */

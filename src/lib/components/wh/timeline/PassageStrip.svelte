@@ -4,8 +4,10 @@
 	 * named, with when it was reached, the one it is on in its state's colour
 	 * (turning while the worker is at it), the next one named, and the current
 	 * step's declared link (a release, a deployment) at the end. Picking a step
-	 * brings its part of the timeline into view (`onstep`). Narrow, it scrolls
-	 * sideways and keeps the step it is on in sight.
+	 * brings its part of the timeline into view (`onstep`). Its steps share the
+	 * width down to a narrow minimum; narrower than that, it scrolls sideways,
+	 * keeps the step it is on in sight as the panel resizes, and fades the edge
+	 * with more steps past it.
 	 */
 	import { Check, ExternalLink, X } from '@lucide/svelte';
 	import { live } from '$lib/client/live.svelte';
@@ -58,13 +60,35 @@
 	}
 
 	let list = $state<HTMLElement>();
-	$effect(() => {
-		void task.passage.current;
+	/** Steps past either edge, out of sight: that edge fades. */
+	let more = $state({ left: false, right: false });
+	function edges() {
+		if (!list) return;
+		const left = list.scrollLeft > 1;
+		const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+		if (left !== more.left || right !== more.right) more = { left, right };
+	}
+	/** Brings the step it is on into sight. */
+	function showCurrent() {
 		const el = list?.querySelector<HTMLElement>('[data-state="current"]');
-		if (!list || !el) return;
+		if (!list || !el) return edges();
 		const box = list.getBoundingClientRect();
 		const r = el.getBoundingClientRect();
 		if (r.right > box.right) list.scrollLeft += r.right - box.right + 24;
+		else if (r.left < box.left) list.scrollLeft -= box.left - r.left + 24;
+		edges();
+	}
+	$effect(() => {
+		void task.passage.current;
+		void steps.length;
+		showCurrent();
+	});
+	// The panel is resized (dragged wider, the page laid out again): keep the step in sight.
+	$effect(() => {
+		if (!list || typeof ResizeObserver === 'undefined') return;
+		const watch = new ResizeObserver(() => showCurrent());
+		watch.observe(list);
+		return () => watch.disconnect();
 	});
 </script>
 
@@ -89,7 +113,11 @@
 	<ol
 		bind:this={list}
 		class="no-scrollbar flex items-start overflow-x-auto px-2 pt-2 pb-2.5 sm:px-3"
+		class:fade-left={more.left}
+		class:fade-right={more.right}
 		aria-label="Passage: step {task.passage.current + 1} of {steps.length}"
+		onscroll={edges}
+		data-passage-more={more.left || more.right ? 'true' : undefined}
 	>
 		{#each steps as s, i (s.key)}
 			{@const current = s.state === 'current'}
@@ -97,7 +125,7 @@
 			{@const turning = current && working && !s.failed}
 			{@const at = reachedAt.get(s.key) ?? null}
 			{@const words = current ? nowWords(s) : null}
-			<li class="flex min-w-[6rem] flex-1 items-start" data-step={s.key} data-state={s.state}>
+			<li class="flex min-w-[4.75rem] flex-1 items-start" data-step={s.key} data-state={s.state}>
 				<button
 					type="button"
 					class="group flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 rounded-md px-1 py-1 text-center hover:bg-muted/60 disabled:cursor-default disabled:hover:bg-transparent"
@@ -173,3 +201,22 @@
 		{/each}
 	</ol>
 </div>
+
+<style>
+	/* More steps past an edge: it fades out rather than cutting a step off. */
+	.fade-right {
+		mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+	}
+	.fade-left {
+		mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+	}
+	.fade-left.fade-right {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 2.5rem,
+			#000 calc(100% - 2.5rem),
+			transparent
+		);
+	}
+</style>
