@@ -25,6 +25,12 @@
 				'New task on the home rail (⌥N): spec a task with Firstmate in a conversation of its own, with a draft beside the chat, before the task exists.'
 		},
 		{
+			id: 'taskGrouping',
+			title: 'Pieces of work',
+			detail:
+				'A task, the decisions held about it and the follow-ups that continue it are one card on the home rail, with its parts under it, and one conversation: focusing any part reads them all.'
+		},
+		{
 			id: 'simplePhoneView',
 			title: 'Simple phone view',
 			detail:

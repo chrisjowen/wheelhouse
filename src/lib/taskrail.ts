@@ -219,7 +219,7 @@ function workOf(g: WorkGroup, entries: Map<string, RailTask>): RailWork {
  * Needs you, else Under way, else Queued, else Landed today, in its order
  * there) stands for it, and the other parts leave their own sections.
  */
-function grouped(
+function groupWork(
 	lists: { needs: RailEntry[]; under: RailTask[]; queued: RailTask[]; landed: RailTask[] },
 	tasks: TaskSummary[],
 	deck: Deck
@@ -261,7 +261,11 @@ function grouped(
 	};
 }
 
-export function taskRail(deck: Deck, tasks: TaskSummary[]): TaskRail {
+/**
+ * `grouped` (Settings → Experimental → Pieces of work) draws each piece of work
+ * as one card; without it, every task is a card of its own.
+ */
+export function taskRail(deck: Deck, tasks: TaskSummary[], grouped = false): TaskRail {
 	const byId = new Map(tasks.map((t) => [t.id, t]));
 	const needs: RailEntry[] = [];
 	const placed = new Map<string, RailTask>();
@@ -305,11 +309,8 @@ export function taskRail(deck: Deck, tasks: TaskSummary[]): TaskRail {
 		.map((e, i) => ({ e, i }))
 		.sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
 		.map(({ e }) => e);
-	const rail = grouped(
-		{ needs: sorted, under, queued: plain(deck.next), landed: plain(deck.landed) },
-		tasks,
-		deck
-	);
+	const lists = { needs: sorted, under, queued: plain(deck.next), landed: plain(deck.landed) };
+	const rail = grouped ? groupWork(lists, tasks, deck) : lists;
 	return {
 		...rail,
 		counts: {

@@ -521,12 +521,21 @@
 			)
 		)
 	);
+	/** Pieces of work read as one conversation (Settings → Experimental → Pieces of work). */
+	const grouping = $derived(
+		!!(page.data.features as { taskGrouping?: boolean } | undefined)?.taskGrouping
+	);
 	/**
-	 * The tasks read while focused: every task in its piece of work (its decisions and
-	 * follow-ups, lib/workgroups.ts), and the one a held decision came from.
+	 * The tasks read while focused: the task, and the one a held decision came from; with
+	 * pieces of work on, every task in their piece of work (decisions and follow-ups,
+	 * lib/workgroups.ts).
 	 */
 	const readTasks = $derived(
-		new Set([focusTask, focusOrigin].flatMap((t) => (t ? [...workMembers(t, tasks, links)] : [])))
+		new Set(
+			[focusTask, focusOrigin].flatMap((t) =>
+				!t ? [] : grouping ? [...workMembers(t, tasks, links)] : [t]
+			)
+		)
 	);
 	const projectOf = (id: string | null | undefined) => {
 		const p = id ? tasks.find((t) => t.id === id)?.projectId : null;

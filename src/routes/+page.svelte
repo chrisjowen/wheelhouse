@@ -156,7 +156,9 @@
 				}
 			: null
 	);
-	const rail = $derived(taskRail(deckOf(tasks, live.now, decisions), tasks));
+	const rail = $derived(
+		taskRail(deckOf(tasks, live.now, decisions), tasks, !!data.features?.taskGrouping)
+	);
 	const waiting = $derived(rail.counts.waiting + rail.counts.stuck);
 	// The Health thread (lib/chat/health.ts): on the rail while Soundings is on, with its open findings.
 	const health = $derived(

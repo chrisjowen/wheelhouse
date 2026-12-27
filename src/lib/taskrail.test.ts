@@ -196,6 +196,9 @@ describe('stepOn', () => {
 });
 
 describe('a piece of work on the rail', () => {
+	// With pieces of work on (Settings → Experimental).
+	const work = (tasks: TaskSummary[], cards: InboxCard[] = []) =>
+		taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks, true);
 	// A build, the call it raised (asked in a hold of its own), and a call answered earlier.
 	const build = taskSummary('entries', 'working', {
 		busy: true,
@@ -224,7 +227,7 @@ describe('a piece of work on the rail', () => {
 	it('is one card in Needs you, with its parts and the answered call folded in', () => {
 		const go = hold('entries-go', 'entries', '2026-10-27T08:00:00Z');
 		const other = taskSummary('dark', 'working', { busy: true });
-		const r = rail([build, go, answered, other], [callOn('entries-go')]);
+		const r = work([build, go, answered, other], [callOn('entries-go')]);
 		expect(r.needs.map((e) => e.key)).toEqual(['work:entries']);
 		expect(r.under.map((e) => e.key)).toEqual(['task:dark']);
 		expect(r.landed).toEqual([]);
@@ -245,8 +248,19 @@ describe('a piece of work on the rail', () => {
 		expect(railCardOf(r, 'entries-go')?.call?.id).toBe('entries-go:captain-hold');
 	});
 
+	it('leaves every task a card of its own while pieces of work are off', () => {
+		const go = hold('entries-go', 'entries', '2026-10-27T08:00:00Z');
+		const r = rail([build, go, answered], [callOn('entries-go')]);
+		expect(r.needs.map((e) => e.key)).toEqual(['task:entries-go']);
+		expect(r.under.map((e) => e.key)).toEqual(['task:entries']);
+		expect(r.landed.map((e) => e.key)).toEqual(['task:entries-pin']);
+		expect([...r.needs, ...r.under, ...r.landed].some((e) => e.kind === 'task' && e.work)).toBe(
+			false
+		);
+	});
+
 	it('says how many calls are open when there are several', () => {
-		const r = rail(
+		const r = work(
 			[
 				build,
 				hold('entries-go', 'entries', '2026-10-27T08:00:00Z'),
@@ -278,7 +292,7 @@ describe('a piece of work on the rail', () => {
 			origin: 'entries-b',
 			since: '2026-10-27T09:00:00Z'
 		});
-		const r = rail([done, again, third]);
+		const r = work([done, again, third]);
 		expect(r.under.map((e) => e.key)).toEqual(['work:entries']);
 		expect(r.landed).toEqual([]);
 		expect(r.queued).toEqual([]);
@@ -293,7 +307,7 @@ describe('a piece of work on the rail', () => {
 
 	it('lands as one card once every part has, and leaves a task with no origin alone', () => {
 		const done = taskSummary('entries', 'landed', { mergedAt: minsAgo(120) });
-		const r = rail([done, answered, taskSummary('alone', 'landed', { mergedAt: minsAgo(30) })]);
+		const r = work([done, answered, taskSummary('alone', 'landed', { mergedAt: minsAgo(30) })]);
 		expect(r.landed.map((e) => e.key).sort()).toEqual(['task:alone', 'work:entries']);
 		expect(r.landed.find((e) => e.key === 'task:alone')?.work).toBeUndefined();
 		expect(r.counts.landed).toBe(2);

@@ -56,7 +56,8 @@ function draw(
 	cards: InboxCard[],
 	focused: string | null = null,
 	health: { open: number } | null = null,
-	healthActive = false
+	healthActive = false,
+	grouped = false
 ) {
 	const onFocus = vi.fn();
 	const onCall = vi.fn();
@@ -64,7 +65,7 @@ function draw(
 	app = mount(TaskRail, {
 		target: document.body,
 		props: {
-			rail: taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks),
+			rail: taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks, grouped),
 			labels: projectLabels([
 				{ id: 'lumen', name: 'lumen' },
 				{ id: 'atlas', name: 'atlas' }
@@ -299,7 +300,7 @@ describe('a piece of work on the rail', () => {
 	const review = call({ id: 'kit-review:captain-hold', taskId: 'kit-review', origin: 'kit' });
 
 	it('draws one row with its parts under it, each focusing the same conversation', () => {
-		const { onFocus } = draw(work(), [review]);
+		const { onFocus } = draw(work(), [review], null, null, false, true);
 		expect(section('needs')).toEqual([
 			'work:kit',
 			'part:kit',
@@ -326,8 +327,15 @@ describe('a piece of work on the rail', () => {
 		expect(onFocus).toHaveBeenLastCalledWith('kit-review');
 	});
 
+	it('draws each part as a row of its own while pieces of work are off', () => {
+		draw(work(), [review]);
+		expect(document.querySelector('[data-rail-part]')).toBeNull();
+		expect(section('needs')).toEqual(['task:kit-review']);
+		expect(section('under').sort()).toEqual(['task:kit', 'task:kit-rework']);
+	});
+
 	it('marks the row and the part focused, and folds the parts away when asked', () => {
-		draw(work(), [review], 'kit-rework');
+		draw(work(), [review], 'kit-rework', null, false, true);
 		expect(card('work:kit').getAttribute('aria-current')).toBe('true');
 		expect(card('part:kit-rework').getAttribute('aria-current')).toBe('true');
 		expect(card('part:kit').getAttribute('aria-current')).toBeNull();

@@ -301,7 +301,7 @@ describe('threads in the chat', () => {
 			expect(await send('ship it')).toBe('[project tidepool/tp-retries] ship it');
 		});
 
-		it('focused on any part of a piece of work, reads every part’s messages', () => {
+		it('with pieces of work on, focused on any part, reads every part’s messages', () => {
 			// The task's follow-up, and the decision about the follow-up: linked by origin.
 			const rework = taskSummary('tp-retries-b', 'working', {
 				projectId: 'tidepool',
@@ -329,6 +329,11 @@ describe('threads in the chat', () => {
 				done('d4', '04')
 			];
 			const tasks = [retries, rework, go, alone];
+			// Off (the default), a task reads only its own.
+			open(null, { tasks, focusTask: 'tp-retries' });
+			expect(['a1-t', 'a2-t', 'a3-t'].map((id) => !!bubble(id))).toEqual([true, false, false]);
+			unmount(app);
+			state.page.data = { features: { taskGrouping: true } };
 			for (const focusTask of ['tp-retries', 'tp-retries-b', 'tp-retries-go']) {
 				open(null, { tasks, focusTask });
 				expect(['a1-t', 'a2-t', 'a3-t'].map((id) => !!bubble(id))).toEqual([true, true, true]);

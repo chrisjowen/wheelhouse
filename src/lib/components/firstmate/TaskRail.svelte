@@ -263,7 +263,7 @@
 	{:else if e.work}
 		{@const w = e.work}
 		{@const open = showsParts(e)}
-		<div class="flex items-start" data-rail-work={w.key}>
+		<div class="rail-work" data-rail-work={w.key}>
 			{@render taskRow(e, dim)}
 			<button
 				type="button"
@@ -923,6 +923,16 @@
 		height: 1px;
 		flex: 1;
 		background: var(--hair);
+	}
+	/* A piece of work's row beside its chevron: the row gives way, so the chevron stays in sight. */
+	.rail-work {
+		display: flex;
+		min-width: 0;
+		align-items: flex-start;
+	}
+	.rail-work > .rail-row {
+		min-width: 0;
+		flex: 1;
 	}
 	.rail-count {
 		flex-shrink: 0;
