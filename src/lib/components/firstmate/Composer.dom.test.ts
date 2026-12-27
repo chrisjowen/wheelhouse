@@ -793,7 +793,44 @@ describe('@ mentioning the fleet', () => {
 		expect(document.querySelector('[data-fleet-mention]')).toBeNull();
 	});
 
-	it('asks which fleet when the captain is in several, starting at the current one', async () => {
+	it('tells the fleet the captain is looking at, never asking which, whatever was sent last', async () => {
+		unmount(app);
+		document.body.innerHTML = '';
+		app = mount(Composer, {
+			target: document.body,
+			props: {
+				via: 'session',
+				reason: null,
+				working: false,
+				token: 't',
+				commands: [],
+				ontellfleet: told,
+				fleets: [
+					{ slug: 'org_core', name: 'Core Wheelhouse' },
+					{ slug: 'org_test', name: 'Test' }
+				],
+				fleetCurrent: 'org_test',
+				fleetIn: 'org_core'
+			}
+		});
+		flushSync();
+		type('@');
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('[data-fleet-which]')).toBeNull();
+		expect(document.querySelector('[data-fleet-in]')?.textContent?.trim()).toBe('in Test');
+		type('shipping today');
+		click(send());
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told).toHaveBeenCalledWith({
+			to: { fleet: true },
+			kind: 'note',
+			words: 'shipping today',
+			fleet: 'org_test'
+		});
+	});
+
+	it('asks which fleet when the captain is in several and none is selected, starting at the current one', async () => {
 		unmount(app);
 		document.body.innerHTML = '';
 		app = mount(Composer, {

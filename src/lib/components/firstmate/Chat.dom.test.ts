@@ -852,3 +852,116 @@ describe('a long chat', () => {
 		).toBe(false);
 	});
 });
+
+describe('@ mentions in a captain’s several team fleets', () => {
+	const NOW = Date.parse('2026-10-30T16:25:00Z');
+	const from = async (fleet: string, login: string, name: string) => {
+		const { parseNotification } = await import('$lib/notifications');
+		return parseNotification(
+			{
+				id: `ntf_${login.padEnd(10, 'x')}`,
+				seq: 1,
+				kind: 'note',
+				title: `Hello from ${name}`,
+				body: '',
+				source: {
+					type: 'ship',
+					member: { id: `u-${login}`, name, login },
+					ship: { id: `m-${login}`, name: `${login}-mbp` },
+					via: 'manual'
+				},
+				about: {},
+				to: { fleet: true },
+				actions: [],
+				at: NOW,
+				expiresAt: null,
+				state: 'open',
+				stateAt: NOW,
+				task: null
+			},
+			fleet
+		)!;
+	};
+	const type = (text: string) => {
+		const editor = document.querySelector<HTMLElement>('[role="textbox"]')!;
+		const node = document.createTextNode(text);
+		editor.append(node);
+		const range = document.createRange();
+		range.setStart(node, text.length);
+		range.collapse(true);
+		window.getSelection()!.removeAllRanges();
+		window.getSelection()!.addRange(range);
+		editor.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+	};
+	const options = () => [...document.querySelectorAll('[role="listbox"] [role="option"]')];
+
+	beforeEach(async () => {
+		const { live } = await import('$lib/client/live.svelte');
+		live.notifications = {
+			schema: 'wheelhouse-notifications.v1',
+			on: true,
+			problem: null,
+			// The selected fleet is neither the first nor the last one sent to (none yet).
+			fleets: [
+				{ slug: 'harbour-labs', name: 'Harbour Labs' },
+				{ slug: 'larkspur', name: 'Larkspur Market' }
+			],
+			notifications: [
+				await from('harbour-labs', 'nina', 'Nina Park'),
+				await from('larkspur', 'priya', 'Priya Nair')
+			],
+			asks: []
+		};
+		(page.data as Record<string, unknown>).fleetChip = {
+			paired: true,
+			list: null,
+			error: null,
+			current: { slug: 'larkspur', name: 'Larkspur Market' }
+		};
+		open();
+	});
+	afterEach(async () => {
+		const { live } = await import('$lib/client/live.svelte');
+		live.notifications = null;
+		delete (page.data as Record<string, unknown>).fleetChip;
+	});
+
+	it('tells the selected fleet, offering only its people, without asking which', async () => {
+		type('@');
+		expect(options().map((o) => o.textContent?.trim().split(/\s+/)[0])).toEqual([
+			'@fleet',
+			'@priya'
+		]);
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('[data-fleet-which]')).toBeNull();
+		expect(document.querySelector('[data-fleet-in]')?.textContent?.trim()).toBe(
+			'in Larkspur Market'
+		);
+		type('is staging up?');
+		fetchMock.mockClear();
+		document.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click();
+		await vi.waitFor(() =>
+			expect(fetchMock).toHaveBeenCalledWith('/api/fleet/notifications', expect.anything())
+		);
+		const [, init] = fetchMock.mock.calls.find((c) => c[0] === '/api/fleet/notifications')!;
+		expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({
+			to: { fleet: true },
+			title: 'is staging up?',
+			fleet: 'larkspur'
+		});
+	});
+
+	it('asks which fleet while none of them is selected', () => {
+		(page.data as Record<string, unknown>).fleetChip = null;
+		unmount(app);
+		open();
+		type('@');
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		const which = document.querySelector<HTMLSelectElement>('[data-fleet-which]')!;
+		expect([...which.options].map((o) => o.value)).toEqual(['harbour-labs', 'larkspur']);
+		expect(document.querySelector('[data-fleet-in]')).toBeNull();
+	});
+});

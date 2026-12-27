@@ -74,7 +74,8 @@
 	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
 	 * a message that mentions them goes to them, as the kind picked beside the mention
 	 * (a note, a review request, …), and never to Firstmate. A captain in several team fleets
-	 * picks which beside it (`fleets`), starting at `fleetIn`.
+	 * tells the one they are looking at (`fleetCurrent`), never asked again; with none of
+	 * them selected, they pick which beside it (`fleets`), starting at `fleetIn`.
 	 */
 	let {
 		via,
@@ -95,6 +96,7 @@
 		fleetPeople = [],
 		fleetKind = 'note',
 		fleets = [],
+		fleetCurrent = null,
 		fleetIn = null,
 		context = null,
 		hint = null
@@ -136,7 +138,9 @@
 		fleetKind?: NotifyKind;
 		/** The team fleets the captain is in: with more than one, a mention picks which. */
 		fleets?: { slug: string; name: string }[];
-		/** The fleet a mention starts at, when it is one of them (else the first). */
+		/** The fleet the captain is looking at: while it is one of them, every mention goes there. */
+		fleetCurrent?: string | null;
+		/** With none of them selected, the fleet a mention starts at, when it is one (else the first). */
 		fleetIn?: string | null;
 		/** What goes with the next message, after its words (not shown in its bubble). */
 		context?: string | null;
@@ -217,6 +221,8 @@
 	let fleetAs = $state<NotifyKind>('note');
 	/** Which fleet it goes to, when the captain is in several. */
 	let fleetTo = $state<string | null>(null);
+	/** The selected fleet, while it is one of theirs: a mention goes there without asking. */
+	const fleetHere = $derived(fleets.find((f) => f.slug === fleetCurrent) ?? null);
 	const mentionTo = $derived(mentioned.length ? mentionsTo(mentioned) : null);
 
 	const fleet = $derived(currentFleet());
@@ -496,7 +502,8 @@
 			}
 			error = null;
 			const words = compose(pieces(editor, editor)).trim();
-			const which = fleets.length > 1 && fleetTo ? { fleet: fleetTo } : {};
+			const pick = fleetHere?.slug ?? fleetTo;
+			const which = fleets.length > 1 && pick ? { fleet: pick } : {};
 			if (await ontellfleet({ to, kind: fleetAs, words, ...which })) {
 				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
 				editor.innerHTML = '';
@@ -714,6 +721,10 @@
 			<span class="min-w-0 truncate"
 				>{mentionTo ? `To ${toWords(mentionTo)}` : 'A team goes on its own'}</span
 			>
+			{#if fleets.length > 1 && fleetHere}
+				<span class="min-w-0 truncate text-muted-foreground" data-fleet-in>in {fleetHere.name}</span
+				>
+			{/if}
 			<label class="flex shrink-0 items-center gap-1.5">
 				<span class="max-sm:sr-only">as</span>
 				<select
@@ -727,7 +738,7 @@
 						>{/each}</select
 				>
 			</label>
-			{#if fleets.length > 1}
+			{#if fleets.length > 1 && !fleetHere}
 				<label class="flex min-w-0 items-center gap-1.5">
 					<span class="max-sm:sr-only">in</span>
 					<select
