@@ -31,7 +31,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		expect(parseFeatureList('soundings, soundings')).toEqual(['soundings']);
 		expect(() => parseFeatureList('soundings,other')).toThrow('Unknown feature "other"');
@@ -53,7 +54,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		expect(
 			await featureSettings({ WHEELHOUSE_ENABLE_FEATURES: 'fleet,soundings' }, config)
@@ -63,7 +65,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 	});
 
@@ -89,7 +92,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 	});
 
@@ -101,7 +105,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		await saveFeatureSettings(config, {
 			soundings: true,
@@ -109,7 +114,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		expect(await readSavedFeatures(config)).toEqual({
 			soundings: true,
@@ -117,7 +123,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		expect(JSON.parse(await readFile(path.join(config, 'features.json'), 'utf8'))).toEqual({
 			soundings: true,
@@ -125,7 +132,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 	});
 
@@ -146,7 +154,8 @@ describe('feature settings', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 	});
 
