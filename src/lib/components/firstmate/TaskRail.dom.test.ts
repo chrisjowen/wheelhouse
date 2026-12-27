@@ -56,7 +56,8 @@ function draw(
 	cards: InboxCard[],
 	focused: string | null = null,
 	health: { open: number } | null = null,
-	healthActive = false
+	healthActive = false,
+	grouped = false
 ) {
 	const onFocus = vi.fn();
 	const onCall = vi.fn();
@@ -64,7 +65,7 @@ function draw(
 	app = mount(TaskRail, {
 		target: document.body,
 		props: {
-			rail: taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks),
+			rail: taskRail(deckOf(tasks, NOW, { shown: cards, all: cards }), tasks, grouped),
 			labels: projectLabels([
 				{ id: 'lumen', name: 'lumen' },
 				{ id: 'atlas', name: 'atlas' }
@@ -270,5 +271,76 @@ describe('Fleet rows on the rail', () => {
 			.click();
 		expect(onDismissFleet).toHaveBeenCalledWith([n], 'Sam: Which bucket?');
 		expect(onFleet).not.toHaveBeenCalled();
+	});
+});
+
+describe('a piece of work on the rail', () => {
+	const work = () => [
+		taskSummary('kit', 'working', {
+			busy: true,
+			kind: 'scout',
+			track: 'scout',
+			shortTitle: 'Launch campaign kit (reel, ads)',
+			since: '2026-10-27T06:00:00Z'
+		}),
+		{
+			...question('kit-review'),
+			kind: 'captain',
+			origin: 'kit',
+			shortTitle: 'Launch campaign kit: approve or send notes?',
+			since: '2026-10-27T07:00:00Z'
+		},
+		taskSummary('kit-rework', 'working', {
+			origin: 'kit-review',
+			projectId: 'atlas',
+			shortTitle: 'Launch kit: steadier, wider videos',
+			since: '2026-10-27T08:00:00Z'
+		})
+	];
+	const review = call({ id: 'kit-review:captain-hold', taskId: 'kit-review', origin: 'kit' });
+
+	it('draws one row with its parts under it, each focusing the same conversation', () => {
+		const { onFocus } = draw(work(), [review], null, null, false, true);
+		expect(section('needs')).toEqual([
+			'work:kit',
+			'part:kit',
+			'part:kit-review',
+			'part:kit-rework'
+		]);
+		expect(section('under')).toEqual([]);
+		const row = card('work:kit');
+		expect(row.textContent).toContain('Launch campaign kit');
+		expect(row.textContent).toContain('3 parts');
+		expect(row.textContent).toContain('Your call');
+		expect(row.textContent).toContain('lumen');
+		expect(row.textContent).toContain('atlas');
+		const parts = [...document.querySelectorAll<HTMLElement>('[data-rail-part]')];
+		expect(parts.map((p) => p.querySelector('.rail-part-kind')!.textContent)).toEqual([
+			'Scout',
+			'Decision',
+			'Follow-up'
+		]);
+		expect(parts[2].textContent).toContain('Steadier, wider videos');
+		parts[2].click();
+		expect(onFocus).toHaveBeenLastCalledWith('kit-rework');
+		row.click();
+		expect(onFocus).toHaveBeenLastCalledWith('kit-review');
+	});
+
+	it('draws each part as a row of its own while pieces of work are off', () => {
+		draw(work(), [review]);
+		expect(document.querySelector('[data-rail-part]')).toBeNull();
+		expect(section('needs')).toEqual(['task:kit-review']);
+		expect(section('under').sort()).toEqual(['task:kit', 'task:kit-rework']);
+	});
+
+	it('marks the row and the part focused, and folds the parts away when asked', () => {
+		draw(work(), [review], 'kit-rework', null, false, true);
+		expect(card('work:kit').getAttribute('aria-current')).toBe('true');
+		expect(card('part:kit-rework').getAttribute('aria-current')).toBe('true');
+		expect(card('part:kit').getAttribute('aria-current')).toBeNull();
+		document.querySelector<HTMLButtonElement>('[data-rail-parts-toggle]')!.click();
+		flushSync();
+		expect(document.querySelector('[data-rail-part]')).toBeNull();
 	});
 });

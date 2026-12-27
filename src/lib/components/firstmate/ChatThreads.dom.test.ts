@@ -301,6 +301,55 @@ describe('threads in the chat', () => {
 			expect(await send('ship it')).toBe('[project tidepool/tp-retries] ship it');
 		});
 
+		it('with pieces of work on, focused on any part, reads every part’s messages', () => {
+			// The task's follow-up, and the decision about the follow-up: linked by origin.
+			const rework = taskSummary('tp-retries-b', 'working', {
+				projectId: 'tidepool',
+				origin: 'tp-retries',
+				shortTitle: 'Retry GETs only'
+			});
+			const go = taskSummary('tp-retries-go', 'needs-decision', {
+				kind: 'captain',
+				projectId: 'tidepool',
+				origin: 'tp-retries-b',
+				shortTitle: 'Ship GET retries?'
+			});
+			const alone = taskSummary('tp-other', 'working', {
+				projectId: 'tidepool',
+				shortTitle: 'Something else'
+			});
+			firstmateChat.records = [
+				firstmate('a1', '01', '<!-- project: tidepool/tp-retries -->\nRetries are off for POSTs.'),
+				done('d1', '01'),
+				firstmate('a2', '02', '<!-- project: tidepool/tp-retries-b -->\nGETs retry now.'),
+				done('d2', '02'),
+				firstmate('a3', '03', '<!-- project: tidepool/tp-retries-go -->\nNoted, shipping it.'),
+				done('d3', '03'),
+				firstmate('a4', '04', '<!-- project: tidepool/tp-other -->\nUnrelated.'),
+				done('d4', '04')
+			];
+			const tasks = [retries, rework, go, alone];
+			// Off (the default), a task reads only its own.
+			open(null, { tasks, focusTask: 'tp-retries' });
+			expect(['a1-t', 'a2-t', 'a3-t'].map((id) => !!bubble(id))).toEqual([true, false, false]);
+			unmount(app);
+			state.page.data = { features: { taskGrouping: true } };
+			for (const focusTask of ['tp-retries', 'tp-retries-b', 'tp-retries-go']) {
+				open(null, { tasks, focusTask });
+				expect(['a1-t', 'a2-t', 'a3-t'].map((id) => !!bubble(id))).toEqual([true, true, true]);
+				expect(bubble('a4-t')).toBeNull();
+				unmount(app);
+			}
+			// A task with no origin reads only its own.
+			open(null, { tasks, focusTask: 'tp-other' });
+			expect(['a1-t', 'a2-t', 'a3-t', 'a4-t'].map((id) => !!bubble(id))).toEqual([
+				false,
+				false,
+				false,
+				true
+			]);
+		});
+
 		it('focuses on a tag’s task when the fleet has it', () => {
 			aboutRetries();
 			open(null, { tasks: [retries] });

@@ -1034,6 +1034,44 @@ describe('captain holds about another task', () => {
 	});
 });
 
+describe('the work a task continues', () => {
+	it('reads its origin from a hold’s stamp, else an Origin: line, live or backlog-only', () => {
+		const { tasks } = derive(
+			[
+				taskRow({
+					id: 'rework',
+					backlog: { body_lines: ['Origin: work', 'Re-shoot it steadier.'] }
+				}),
+				taskRow({ id: 'work' })
+			],
+			[
+				backlogRow('work-go', 'queued', {
+					captain_actionable: true,
+					hold_reason: 'Go?',
+					body_lines: ['Captain hold set: 2026-11-19', 'Captain hold origin: work', 'Origin: work']
+				}),
+				backlogRow('again', 'queued', { body_lines: ['Try again.', '  Origin: rework.'] }),
+				// One line in the excerpt, the stamp after the set stamp.
+				backlogRow('line-go', 'done', {
+					body_excerpt: 'Captain hold set: 2026-11-19T18:10:16Z Captain hold origin: work Try it.'
+				}),
+				backlogRow('self', 'queued', { body_lines: ['Origin: self'] }),
+				backlogRow('prose', 'queued', { body_lines: ['The Origin: work line is in the middle.'] }),
+				backlogRow('plain', 'queued', { body_lines: ['A task of its own.'] })
+			]
+		);
+		const origin = (id: string) => tasks.find((t) => t.id === id)?.origin;
+		expect(origin('rework')).toBe('work');
+		expect(origin('work-go')).toBe('work');
+		expect(origin('again')).toBe('rework');
+		expect(origin('line-go')).toBe('work');
+		expect(origin('self')).toBeNull();
+		expect(origin('prose')).toBeNull();
+		expect(origin('plain')).toBeNull();
+		expect(origin('work')).toBeNull();
+	});
+});
+
 describe('state when crew state reads unknown', () => {
 	// Status lines as a real Firstmate home's fleet ledger records them (state/fleet-ledger.jsonl).
 	const ledgerOf = (task: string, lines: [number, string, string | null, string][]) => {

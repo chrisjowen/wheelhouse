@@ -28,7 +28,7 @@ async function settle() {
 }
 
 describe('Settings → Experimental features', () => {
-	it('offers automatic switching, and New task, the simple phone view, the fleet review loop and Crew chat, all off: Fleet and the rest are part of Wheelhouse now, All hands and Fleet panels are gone, and Soundings is on the Health page', () => {
+	it('offers automatic switching, and New task, pieces of work, the simple phone view, the fleet review loop and Crew chat, all off: Fleet and the rest are part of Wheelhouse now, All hands and Fleet panels are gone, and Soundings is on the Health page', () => {
 		app = mount(Page, {
 			target: document.body,
 			props: {
@@ -39,7 +39,8 @@ describe('Settings → Experimental features', () => {
 						newTask: false,
 						simplePhoneView: false,
 						reviewLoop: false,
-						crewChat: false
+						crewChat: false,
+						taskGrouping: false
 					},
 					enabled: {
 						soundings: false,
@@ -47,7 +48,8 @@ describe('Settings → Experimental features', () => {
 						newTask: false,
 						simplePhoneView: false,
 						reviewLoop: false,
-						crewChat: false
+						crewChat: false,
+						taskGrouping: false
 					}
 				}
 			} as never
@@ -59,11 +61,13 @@ describe('Settings → Experimental features', () => {
 		).toEqual([
 			'Enable Automatic provider switching',
 			'Enable New task',
+			'Enable Pieces of work',
 			'Enable Simple phone view',
 			'Enable Fleet review loop',
 			'Enable Crew chat'
 		]);
 		expect(checkbox('New task').checked).toBe(false);
+		expect(checkbox('Pieces of work').checked).toBe(false);
 		expect(checkbox('Simple phone view').checked).toBe(false);
 		expect(checkbox('Fleet review loop').checked).toBe(false);
 		expect(checkbox('Crew chat').checked).toBe(false);

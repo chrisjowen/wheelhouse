@@ -202,12 +202,18 @@ export interface TvInputs {
 	soundings: SoundingsChat | null;
 	notifications: NotificationsView | null;
 	now: number;
+	/** Pieces of work as one row each (Settings → Experimental → Pieces of work). */
+	grouped?: boolean;
 }
 
 export function tvState(i: TvInputs): TvState {
 	const cards = i.inbox.available ? i.inbox.cards : [];
 	const shown = cards.filter(escalated);
-	const rail = taskRail(deckOf(i.fleet.tasks, i.now, { shown, all: cards }), i.fleet.tasks);
+	const rail = taskRail(
+		deckOf(i.fleet.tasks, i.now, { shown, all: cards }),
+		i.fleet.tasks,
+		i.grouped
+	);
 	const isTask = (e: RailEntry): e is RailTask => e.kind === 'task';
 	const tasks = [
 		...rail.needs.filter(isTask).map((e) => tvTask(e, 'needs')),

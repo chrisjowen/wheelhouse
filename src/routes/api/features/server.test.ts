@@ -38,7 +38,8 @@ describe('/api/features', () => {
 		newTask: false,
 		simplePhoneView: false,
 		reviewLoop: false,
-		crewChat: false
+		crewChat: false,
+		taskGrouping: false
 	};
 
 	it('reports feature defaults and persists changes without removing other flags', async () => {
@@ -58,7 +59,8 @@ describe('/api/features', () => {
 			newTask: false,
 			simplePhoneView: false,
 			reviewLoop: false,
-			crewChat: false
+			crewChat: false,
+			taskGrouping: false
 		});
 		expect(secondBody.restartRequired).toBe(false);
 	});
