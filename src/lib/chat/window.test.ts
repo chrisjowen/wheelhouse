@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskSummary } from '../types';
 import type { Item } from './fold';
-import { clearedStart, itemOf, previewKey, sameWhile, tagKey, windowStart } from './window';
+import { backBy, clearedStart, itemOf, previewKey, sameWhile, tagKey, windowStart } from './window';
 
 const items = Array.from({ length: 10 }, (_, i) => ({ id: `i${i}` }));
 
@@ -14,6 +14,25 @@ describe('windowStart', () => {
 	it('holds where the captain reads back from, and lets go once that item is gone', () => {
 		expect(windowStart(items, 'i2', 4)).toBe(2);
 		expect(windowStart(items, 'gone', 4)).toBe(6);
+	});
+
+	it('counts only the thread or task read, however thinly it runs through the chat', () => {
+		// Every third item is about the task read.
+		const ours = (i: number) => i % 3 === 0;
+		expect(windowStart(items, null, 2, ours)).toBe(6);
+		expect(windowStart(items, null, 3, ours)).toBe(3);
+		// Fewer of them than the window holds: all of what the page has.
+		expect(windowStart(items, null, 40, ours)).toBe(0);
+		expect(windowStart(items, null, 4, () => false)).toBe(0);
+	});
+});
+
+describe('backBy', () => {
+	it('reaches back from where the window starts by that many of what is shown', () => {
+		expect(backBy(items, 6, 2)).toBe(4);
+		expect(backBy(items, 9, 2, (i) => i % 3 === 0)).toBe(3);
+		expect(backBy(items, 3, 5)).toBe(0);
+		expect(backBy(items, 0, 5)).toBe(0);
 	});
 });
 

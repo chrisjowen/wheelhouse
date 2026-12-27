@@ -54,6 +54,7 @@
 	import { pendingLabel } from '$lib/chat/outbox';
 	import { previewCards, previewOf } from '$lib/chat/previews';
 	import {
+		backBy,
 		clearedStart,
 		itemOf,
 		previewKey,
@@ -952,6 +953,26 @@
 		}
 		return { before, end };
 	});
+	/**
+	 * The messages drawn, by index: from where the window starts, those in what is read and
+	 * those with a card placed before them. A task read is a few messages among many: the
+	 * others are left out here rather than walked by the page one at a time.
+	 */
+	const drawnAt = $derived.by(() => {
+		const out: number[] = [];
+		const maps = [
+			events.before,
+			placed.before,
+			batches.before,
+			sounded.before,
+			soundingsAsks.before,
+			fleetPlaced.before,
+			sentPlaced.before
+		];
+		for (let i = drawnFrom; i < items.length; i++)
+			if (shownAt(i) || maps.some((m) => m.has(i))) out.push(i);
+		return out;
+	});
 	const notifyCommand = {
 		name: 'notify',
 		description: 'Tell your fleet: /notify <fleet | login | team:slug> <message>',
@@ -1136,6 +1157,8 @@
 	let chatArea: HTMLElement | null = $state(null);
 	let scroller: HTMLDivElement | undefined = $state();
 	let atBottom = $state(true);
+	/** The last message drawn in what is read when the captain scrolled up from the bottom; null at the bottom. */
+	let leftAt = $state<string | null>(null);
 	// A decision brought into view (Chat about this) holds the place until the captain scrolls back down.
 	let holding = false;
 	// One on its way into view: shown here, and to be brought into view once the transcript is in.
@@ -1152,8 +1175,20 @@
 	$effect(() => {
 		if (bringAt >= 0 && bringAt < drawnFrom) showFrom(bringAt);
 	});
-	const nearBottom = () =>
-		!scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+	/** How far the chat is scrolled up from its end, in pixels. */
+	const fromBottom = () =>
+		scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0;
+	/**
+	 * Where the captain is, after a scroll: following the latest once back at the very end,
+	 * reading back once well up from it, and in between as they were. Scrolling up by hand
+	 * stops following at once (scrollingUp), so a trackpad's or a smooth wheel's first few
+	 * pixels are never pulled back down by a message landing meanwhile.
+	 */
+	const placeAfterScroll = () => {
+		const d = fromBottom();
+		if (d < 4) atBottom = true;
+		else if (d >= 80) atBottom = false;
+	};
 
 	// Only the latest messages are drawn (lib/chat/window.ts), so a tab left open all day stays
 	// light: reaching the top of what is drawn draws more, and back at the latest the window
@@ -1170,8 +1205,26 @@
 			? clearedStart(items, cleared.at)
 			: 0
 	);
-	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
-	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
+	/** Whether items[i] draws something in what is read (a session divider only in the whole chat). */
+	const shownAt = (i: number) => {
+		const it = items[i];
+		if (!it) return false;
+		if (it.kind === 'session') return !current;
+		return !discussed.hidden.has(it.id) && view(it.id) === 'show';
+	};
+	// The window counts only what is read, so a task or thread opens at its own latest messages.
+	const drawnFrom = $derived(
+		Math.max(windowStart(items, shownFrom, undefined, shownAt), hiddenBefore)
+	);
+	/** The latest message in what is read, so the way back down can say when new ones came. */
+	const lastShown = $derived.by(() => {
+		for (let i = items.length - 1; i >= 0; i--) {
+			const it = items[i];
+			// A reply grows in place: each new part of it is new too.
+			if (shownAt(i)) return it.kind === 'turn' ? `${it.id}#${it.parts.length}` : it.id;
+		}
+		return null;
+	});
 	// The focused task's events among what is drawn; older ones, and its calls asked before the
 	// chat drawn (a cleared chat), at the top, so what to do next is always in view.
 	const events = $derived(placeEvents(items, drawnFrom, focusTask ? taskEvents : []));
@@ -1196,32 +1249,34 @@
 		shownFrom = null;
 		void cleared.set(true, token);
 	}
-	/** Draws more of what the page holds, else reads back through the archive and draws what came. */
+	/** Archive pages one ask reads at most, while none of them holds anything of what is read. */
+	const READ_BACK_PAGES = 4;
+	/**
+	 * Draws more of what the page holds, else reads back through the archive a
+	 * page at a time, up to READ_BACK_PAGES while nothing in what is read came,
+	 * and draws what came. Only ever on the captain's asking: never the whole
+	 * archive in one go, however thinly a task runs through it.
+	 */
 	async function earlier() {
-		if (atClear) return showFrom(hiddenBefore - WINDOW_STEP);
-		if (drawnFrom > 0) return showFrom(drawnFrom - WINDOW_STEP);
-		if (await firstmateChat.loadOlder()) showFrom(0);
+		if (atClear) return showFrom(backBy(items, hiddenBefore, WINDOW_STEP, shownAt));
+		if (drawnFrom > 0) return showFrom(backBy(items, drawnFrom, WINDOW_STEP, shownAt));
+		const first = items[0]?.id ?? null;
+		for (let n = 0; n < READ_BACK_PAGES; n++) {
+			if (!(await firstmateChat.loadOlder())) return;
+			await tick();
+			// Where the page's earliest message was before this read: what came is above it.
+			const was = first === null ? items.length : items.findIndex((it) => it.id === first);
+			const end = was < 0 ? items.length : was;
+			showFrom(backBy(items, end, WINDOW_STEP, shownAt));
+			if (items.slice(0, end).some((_, i) => shownAt(i))) return;
+		}
 	}
 
 	// Follow new messages (and a composer grown by attached files) while the captain is at the
 	// bottom; jump to the end on a new transcript. Not while a decision is on its way into view
-	// (Chat about this) or held there: following would scroll it straight back out.
-	let stick = true;
-	$effect.pre(() => {
-		void items.length;
-		void lastItem;
-		void picker;
-		void menu;
-		void signIn;
-		void inTerminal;
-		void firstmateChat.pending.length;
-		void attachments.drafts.length;
-		void placed.end.length;
-		void sounded.end.length;
-		void soundingsAsks.end.length;
-		void discussed.hidden.size;
-		stick = nearBottom() && !holding && !bringing;
-	});
+	// (Chat about this) or held there: following would scroll it straight back out. Whether the
+	// captain is at the bottom is where they are now (`atBottom`, kept by every scroll), never a
+	// reading taken before: a card or a decision landing while they read back leaves them there.
 	$effect(() => {
 		void items;
 		void picker;
@@ -1235,6 +1290,7 @@
 		void soundingsAsks;
 		void discussed;
 		void firstmateChat.resets;
+		const stick = untrack(() => atBottom) && !holding && !bringing;
 		// Checked again once drawn: a decision may have been brought into view meanwhile.
 		if (stick)
 			void tick().then(() => {
@@ -1250,6 +1306,10 @@
 		void current;
 		const top = !!pinnedOpen;
 		untrack(() => {
+			// Another task or thread opens at its own latest messages, read back only when asked.
+			shownFrom = null;
+			wantsEarlier = false;
+			leftAt = null;
 			if (bringing) return;
 			holding = top;
 			void tick().then(() => {
@@ -1321,8 +1381,10 @@
 					minute: '2-digit'
 				});
 
-	// Reading back through the chat archive: once this page has the session as it stands,
-	// whenever the top of the chat comes near, keeping the captain's place as earlier records land.
+	// Reading back through the chat archive: once this page has the session as it stands, when the
+	// captain scrolls up to the top of the chat, keeping their place as earlier records land. Only
+	// their own scrolling up asks (a wheel, a swipe, a key): opening a task or thread whose messages
+	// do not fill the chat reads nothing more until they ask, so it never reads the whole archive.
 	let searching = $state(false);
 	let searchQuery = $state('');
 	let sentinel = $state<HTMLDivElement | null>(null);
@@ -1344,17 +1406,62 @@
 	});
 	/** Records are being added above: one page at a time, each settled before the next. */
 	let placing = $state(false);
+	/** The captain scrolled up since the chat last read back or was opened: reaching the top then reads more. */
+	let wantsEarlier = $state(false);
+	let touchY: number | null = null;
+	const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
+	/** The captain's own scrolling up, also over a chat too short to scroll (where no scroll event comes). */
+	const scrollingUp = {
+		wheel: (e: WheelEvent) => {
+			if (e.deltaY < 0) up();
+		},
+		touchstart: (e: TouchEvent) => (touchY = e.touches[0]?.clientY ?? null),
+		touchmove: (e: TouchEvent) => {
+			const y = e.touches[0]?.clientY;
+			if (touchY !== null && y !== undefined && y > touchY + 4) up();
+			touchY = y ?? touchY;
+		},
+		keydown: (e: KeyboardEvent) => {
+			if (UP_KEYS.has(e.key)) up();
+		}
+	};
+	/** The captain scrolls up: the chat stops following the latest, and reaching the top reads more. */
+	function up() {
+		wantsEarlier = true;
+		if (!atBottom || !scroller || scroller.scrollHeight <= scroller.clientHeight) return;
+		atBottom = false;
+		leftAt ??= lastShown;
+		if (shownFrom === null && drawnFrom > 0) shownFrom = items[drawnFrom].id;
+	}
+	$effect(() => {
+		const el = scroller;
+		if (!el) return;
+		const opts = { passive: true };
+		el.addEventListener('wheel', scrollingUp.wheel, opts);
+		el.addEventListener('touchstart', scrollingUp.touchstart, opts);
+		el.addEventListener('touchmove', scrollingUp.touchmove, opts);
+		el.addEventListener('keydown', scrollingUp.keydown);
+		return () => {
+			el.removeEventListener('wheel', scrollingUp.wheel);
+			el.removeEventListener('touchstart', scrollingUp.touchstart);
+			el.removeEventListener('touchmove', scrollingUp.touchmove);
+			el.removeEventListener('keydown', scrollingUp.keydown);
+		};
+	});
 	$effect(() => {
 		const state = firstmateChat.older;
-		if (!topNear || placing || !firstmateChat.synced) return;
+		if (!topNear || !wantsEarlier || placing || !firstmateChat.synced) return;
 		if (drawnFrom === 0 && state !== 'unknown' && state !== 'more') return;
 		// A cleared chat reads back only when asked.
 		if (atClear) return;
 		// The observer may not have seen what was drawn since: ask the page itself.
 		void tick().then(() => {
 			if (placing) return;
-			if (nearTop()) void keepPlace(earlier);
-			else topNear = false;
+			if (nearTop()) {
+				// One page for each time the captain scrolls up to it.
+				wantsEarlier = false;
+				void keepPlace(earlier);
+			} else topNear = false;
 		});
 	});
 	/** Runs `load`, which adds records above, and keeps what the captain was reading where it was. */
@@ -1362,7 +1469,7 @@
 		if (placing) return;
 		placing = true;
 		const el = scroller;
-		const follow = nearBottom();
+		const follow = atBottom;
 		// The first message in view, and where it is.
 		const top = el?.getBoundingClientRect().top ?? 0;
 		const first = el
@@ -2014,12 +2121,15 @@
 		<div
 			bind:this={scroller}
 			onscroll={() => {
-				atBottom = nearBottom();
+				placeAfterScroll();
 				if (!atBottom) {
 					// Reading back: what is drawn stays put while messages land below.
 					if (shownFrom === null && drawnFrom > 0) shownFrom = items[drawnFrom].id;
+					leftAt ??= lastShown;
 					return;
 				}
+				leftAt = null;
+				wantsEarlier = false;
 				holding = false;
 				if (placing) return;
 				firstmateChat.trim();
@@ -2150,7 +2260,7 @@
 								onclick={() => void keepPlace(earlier)}>Try again</button
 							>
 						</p>
-					{:else if firstmateChat.older === 'more'}
+					{:else if firstmateChat.older === 'more' || (firstmateChat.older === 'unknown' && firstmateChat.synced && items.length)}
 						<button
 							class="history-edge cursor-pointer hover:text-foreground"
 							onclick={() => void keepPlace(earlier)}>Show earlier messages</button
@@ -2255,8 +2365,8 @@
 				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
 
-				{#each drawn as item, di (item.id)}
-					{@const i = drawnFrom + di}
+				{#each drawnAt as i (items[i].id)}
+					{@const item = items[i]}
 					{#each events.before.get(i) ?? [] as e (e.id)}{@render eventEntry(e)}{/each}
 					{@const grouped = groupedWithPrevious(i)}
 					{@const v = view(item.id)}
@@ -2706,11 +2816,15 @@
 		</div>
 
 		{#if !atBottom}
+			<!-- Messages landing while the captain reads back never move them: this takes them down. -->
 			<button
 				class="absolute bottom-3 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs shadow-sm transition-colors hover:bg-muted"
+				data-chat-latest={leftAt !== null && lastShown !== leftAt ? 'new' : 'latest'}
 				onclick={() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })}
 			>
-				<ArrowDown class="size-3.5" aria-hidden="true" />Latest
+				<ArrowDown class="size-3.5" aria-hidden="true" />{leftAt !== null && lastShown !== leftAt
+					? 'New messages'
+					: 'Latest'}
 			</button>
 		{/if}
 
