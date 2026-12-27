@@ -12,6 +12,8 @@ import type { Item } from './fold';
 export const WINDOW_ITEMS = 60;
 /** How many more it draws each time the captain reaches the top of what is drawn. */
 export const WINDOW_STEP = 60;
+/** Archive pages one ask reads at most, while none of them holds anything of what is read. */
+export const READ_BACK_PAGES = 8;
 
 /**
  * Where a window ending at `end` starts so that it holds `size` of the items

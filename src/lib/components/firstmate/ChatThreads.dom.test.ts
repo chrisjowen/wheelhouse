@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aliases } from '$lib/client/aliases.svelte';
 import { firstmateChat, READ_BACK_RECORDS } from '$lib/client/chat.svelte';
-import { WINDOW_ITEMS } from '$lib/chat/window';
+import { READ_BACK_PAGES, WINDOW_ITEMS } from '$lib/chat/window';
 import { live } from '$lib/client/live.svelte';
 import type { Project, TaskSummary } from '$lib/types';
 import { taskSummary } from '../../../../tests/helpers/task-summary';
@@ -451,16 +451,15 @@ describe('a task that runs thinly through a long chat', () => {
 		await new Promise((r) => setTimeout(r, 50));
 		// Opening it reads nothing more, though the top of the chat is in view.
 		expect(history()).toHaveLength(0);
-		const earlier = [...document.querySelectorAll('button')].find(
-			(b) => b.textContent?.trim() === 'Show earlier messages'
-		);
-		expect(earlier).toBeTruthy();
+		// It says how far back the chat has been read, and offers to read further.
+		const earlier = document.querySelector<HTMLElement>('[data-read-back-to]')!;
+		expect(earlier.textContent).toMatch(/^Nothing here since .+ · Show earlier messages$/);
 		// The captain scrolls up: one ask reads a few small pages, not the whole archive.
 		const scroller = document.querySelector<HTMLElement>('.overflow-y-auto')!;
 		scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -60 }));
-		await vi.waitFor(() => expect(history()).toHaveLength(4));
+		await vi.waitFor(() => expect(history()).toHaveLength(READ_BACK_PAGES));
 		await new Promise((r) => setTimeout(r, 50));
-		expect(history()).toHaveLength(4);
+		expect(history()).toHaveLength(READ_BACK_PAGES);
 		expect(String(history()[0][0])).toContain(`limit=${READ_BACK_RECORDS}`);
 	});
 

@@ -58,6 +58,7 @@
 		clearedStart,
 		itemOf,
 		previewKey,
+		READ_BACK_PAGES,
 		sameWhile,
 		tagKey,
 		windowStart,
@@ -1249,8 +1250,6 @@
 		shownFrom = null;
 		void cleared.set(true, token);
 	}
-	/** Archive pages one ask reads at most, while none of them holds anything of what is read. */
-	const READ_BACK_PAGES = 4;
 	/**
 	 * Draws more of what the page holds, else reads back through the archive a
 	 * page at a time, up to READ_BACK_PAGES while nothing in what is read came,
@@ -2261,9 +2260,12 @@
 							>
 						</p>
 					{:else if firstmateChat.older === 'more' || (firstmateChat.older === 'unknown' && firstmateChat.synced && items.length)}
+						{@const since = current && !drawnAt.some(shownAt) ? when(items[0]?.at ?? '') : ''}
 						<button
 							class="history-edge cursor-pointer hover:text-foreground"
-							onclick={() => void keepPlace(earlier)}>Show earlier messages</button
+							data-read-back-to={since || null}
+							onclick={() => void keepPlace(earlier)}
+							>{since ? `Nothing here since ${since} · ` : ''}Show earlier messages</button
 						>
 					{:else if firstmateChat.older === 'none' && items.length}
 						<p class="history-edge">The chat history begins here.</p>
