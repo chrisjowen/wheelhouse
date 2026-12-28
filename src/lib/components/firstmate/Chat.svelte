@@ -3,6 +3,8 @@
 	import DocChips from '$lib/components/wh/docs/DocChips.svelte';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { chosenFleet } from '$lib/client/fleets';
+	import type { FleetsView } from '$lib/fleets';
 	import {
 		ArrowDown,
 		AudioLines,
@@ -52,12 +54,16 @@
 	import { pendingLabel } from '$lib/chat/outbox';
 	import { previewCards, previewOf } from '$lib/chat/previews';
 	import {
+		aheadBy,
+		backBy,
 		clearedStart,
 		itemOf,
 		previewKey,
+		READ_BACK_PAGES,
 		sameWhile,
 		tagKey,
 		windowStart,
+		WINDOW_ITEMS,
 		WINDOW_STEP
 	} from '$lib/chat/window';
 	import { chipLabel, parseRefs } from '$lib/chat/refs';
@@ -911,12 +917,22 @@
 			...(m.fleet ? { fleet: m.fleet } : {})
 		});
 	}
-	/** The fleet's people "@" offers: those who have sent this ship something. */
+	/**
+	 * The team fleet the captain is looking at (the header's fleet chip, else the fleet cookie),
+	 * while it is one of theirs: an `@` mention goes there and offers its people, never asking.
+	 */
+	const fleetCurrent = $derived.by(() => {
+		const slug =
+			(page.data.fleetChip as FleetsView | null | undefined)?.current?.slug ?? chosenFleet();
+		return (fleetView?.fleets ?? []).some((f) => f.slug === slug) ? slug : null;
+	});
+	/** The fleet's people "@" offers: those who have sent this ship something, in that fleet. */
 	const fleetPeople = $derived.by(() => {
 		// Made for this list only, never kept: a plain Map.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const seen = new Map<string, string>();
 		for (const n of fleetView?.notifications ?? []) {
+			if (fleetCurrent && n.fleet !== fleetCurrent) continue;
 			const login = n.source.member?.login;
 			if (n.source.type !== 'source' && login && !seen.has(login))
 				seen.set(login, n.source.member?.name ?? login);
@@ -939,6 +955,26 @@
 			else if (i > drawnFrom) before.set(i, [...(before.get(i) ?? []), m]);
 		}
 		return { before, end };
+	});
+	/**
+	 * The messages drawn, by index: from where the window starts, those in what is read and
+	 * those with a card placed before them. A task read is a few messages among many: the
+	 * others are left out here rather than walked by the page one at a time.
+	 */
+	const drawnAt = $derived.by(() => {
+		const out: number[] = [];
+		const maps = [
+			events.before,
+			placed.before,
+			batches.before,
+			sounded.before,
+			soundingsAsks.before,
+			fleetPlaced.before,
+			sentPlaced.before
+		];
+		for (let i = drawnFrom; i < drawnEnd; i++)
+			if (shownAt(i) || maps.some((m) => m.has(i))) out.push(i);
+		return out;
 	});
 	const notifyCommand = {
 		name: 'notify',
@@ -1124,6 +1160,8 @@
 	let chatArea: HTMLElement | null = $state(null);
 	let scroller: HTMLDivElement | undefined = $state();
 	let atBottom = $state(true);
+	/** The last message drawn in what is read when the captain scrolled up from the bottom; null at the bottom. */
+	let leftAt = $state<string | null>(null);
 	// A decision brought into view (Chat about this) holds the place until the captain scrolls back down.
 	let holding = false;
 	// One on its way into view: shown here, and to be brought into view once the transcript is in.
@@ -1140,8 +1178,26 @@
 	$effect(() => {
 		if (bringAt >= 0 && bringAt < drawnFrom) showFrom(bringAt);
 	});
-	const nearBottom = () =>
-		!scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+	/** How far the chat is scrolled up from its end, in pixels. */
+	const fromBottom = () =>
+		scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0;
+	/**
+	 * Where the captain is, after a scroll: following the latest once back at the very end,
+	 * reading back once well up from it, and in between as they were. Scrolling up by hand
+	 * stops following at once (scrollingUp), so a trackpad's or a smooth wheel's first few
+	 * pixels are never pulled back down by a message landing meanwhile.
+	 */
+	const placeAfterScroll = () => {
+		const d = fromBottom();
+		// Reading on from a found message: its end is not the latest, so it reads the next page.
+		if (shownTo !== null) {
+			atBottom = false;
+			if (d < 600) later();
+			return;
+		}
+		if (d < 4) atBottom = true;
+		else if (d >= 80) atBottom = false;
+	};
 
 	// Only the latest messages are drawn (lib/chat/window.ts), so a tab left open all day stays
 	// light: reaching the top of what is drawn draws more, and back at the latest the window
@@ -1158,8 +1214,50 @@
 			? clearedStart(items, cleared.at)
 			: 0
 	);
-	const drawnFrom = $derived(Math.max(windowStart(items, shownFrom), hiddenBefore));
-	const drawn = $derived(drawnFrom ? items.slice(drawnFrom) : items);
+	/**
+	 * The last message drawn while the captain reads on from a message found far back (a search
+	 * result, a quote); null while the chat runs to the latest. Drawing all of a long chat after
+	 * a found message at once would hold the page for seconds.
+	 */
+	let shownTo = $state<string | null>(null);
+	const drawnEnd = $derived.by(() => {
+		if (shownTo === null) return items.length;
+		const i = items.findIndex((it) => it.id === shownTo);
+		return i < 0 ? items.length : i + 1;
+	});
+	/** Draws the next page of what is read after a found message, back to the latest at the end. */
+	function later() {
+		if (shownTo === null) return;
+		const end = aheadBy(items, drawnEnd, WINDOW_STEP, shownAt);
+		shownTo = end >= items.length ? null : items[end - 1].id;
+	}
+	/** Back to the latest: the whole window closes up to it. */
+	async function toLatest() {
+		shownTo = null;
+		shownFrom = null;
+		await tick();
+		scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+	}
+	/** Whether items[i] draws something in what is read (a session divider only in the whole chat). */
+	const shownAt = (i: number) => {
+		const it = items[i];
+		if (!it) return false;
+		if (it.kind === 'session') return !current;
+		return !discussed.hidden.has(it.id) && view(it.id) === 'show';
+	};
+	// The window counts only what is read, so a task or thread opens at its own latest messages.
+	const drawnFrom = $derived(
+		Math.max(windowStart(items, shownFrom, undefined, shownAt), hiddenBefore)
+	);
+	/** The latest message in what is read, so the way back down can say when new ones came. */
+	const lastShown = $derived.by(() => {
+		for (let i = items.length - 1; i >= 0; i--) {
+			const it = items[i];
+			// A reply grows in place: each new part of it is new too.
+			if (shownAt(i)) return it.kind === 'turn' ? `${it.id}#${it.parts.length}` : it.id;
+		}
+		return null;
+	});
 	// The focused task's events among what is drawn; older ones, and its calls asked before the
 	// chat drawn (a cleared chat), at the top, so what to do next is always in view.
 	const events = $derived(placeEvents(items, drawnFrom, focusTask ? taskEvents : []));
@@ -1182,34 +1280,35 @@
 	function clearView() {
 		seenPast = null;
 		shownFrom = null;
+		shownTo = null;
 		void cleared.set(true, token);
 	}
-	/** Draws more of what the page holds, else reads back through the archive and draws what came. */
+	/**
+	 * Draws more of what the page holds, else reads back through the archive a
+	 * page at a time, up to READ_BACK_PAGES while nothing in what is read came,
+	 * and draws what came. Only ever on the captain's asking: never the whole
+	 * archive in one go, however thinly a task runs through it.
+	 */
 	async function earlier() {
-		if (atClear) return showFrom(hiddenBefore - WINDOW_STEP);
-		if (drawnFrom > 0) return showFrom(drawnFrom - WINDOW_STEP);
-		if (await firstmateChat.loadOlder()) showFrom(0);
+		if (atClear) return showFrom(backBy(items, hiddenBefore, WINDOW_STEP, shownAt));
+		if (drawnFrom > 0) return showFrom(backBy(items, drawnFrom, WINDOW_STEP, shownAt));
+		const first = items[0]?.id ?? null;
+		for (let n = 0; n < READ_BACK_PAGES; n++) {
+			if (!(await firstmateChat.loadOlder())) return;
+			await tick();
+			// Where the page's earliest message was before this read: what came is above it.
+			const was = first === null ? items.length : items.findIndex((it) => it.id === first);
+			const end = was < 0 ? items.length : was;
+			showFrom(backBy(items, end, WINDOW_STEP, shownAt));
+			if (items.slice(0, end).some((_, i) => shownAt(i))) return;
+		}
 	}
 
 	// Follow new messages (and a composer grown by attached files) while the captain is at the
 	// bottom; jump to the end on a new transcript. Not while a decision is on its way into view
-	// (Chat about this) or held there: following would scroll it straight back out.
-	let stick = true;
-	$effect.pre(() => {
-		void items.length;
-		void lastItem;
-		void picker;
-		void menu;
-		void signIn;
-		void inTerminal;
-		void firstmateChat.pending.length;
-		void attachments.drafts.length;
-		void placed.end.length;
-		void sounded.end.length;
-		void soundingsAsks.end.length;
-		void discussed.hidden.size;
-		stick = nearBottom() && !holding && !bringing;
-	});
+	// (Chat about this) or held there: following would scroll it straight back out. Whether the
+	// captain is at the bottom is where they are now (`atBottom`, kept by every scroll), never a
+	// reading taken before: a card or a decision landing while they read back leaves them there.
 	$effect(() => {
 		void items;
 		void picker;
@@ -1223,6 +1322,7 @@
 		void soundingsAsks;
 		void discussed;
 		void firstmateChat.resets;
+		const stick = untrack(() => atBottom) && !holding && !bringing;
 		// Checked again once drawn: a decision may have been brought into view meanwhile.
 		if (stick)
 			void tick().then(() => {
@@ -1238,6 +1338,11 @@
 		void current;
 		const top = !!pinnedOpen;
 		untrack(() => {
+			// Another task or thread opens at its own latest messages, read back only when asked.
+			shownFrom = null;
+			shownTo = null;
+			wantsEarlier = false;
+			leftAt = null;
 			if (bringing) return;
 			holding = top;
 			void tick().then(() => {
@@ -1309,8 +1414,10 @@
 					minute: '2-digit'
 				});
 
-	// Reading back through the chat archive: once this page has the session as it stands,
-	// whenever the top of the chat comes near, keeping the captain's place as earlier records land.
+	// Reading back through the chat archive: once this page has the session as it stands, when the
+	// captain scrolls up to the top of the chat, keeping their place as earlier records land. Only
+	// their own scrolling up asks (a wheel, a swipe, a key): opening a task or thread whose messages
+	// do not fill the chat reads nothing more until they ask, so it never reads the whole archive.
 	let searching = $state(false);
 	let searchQuery = $state('');
 	let sentinel = $state<HTMLDivElement | null>(null);
@@ -1332,17 +1439,62 @@
 	});
 	/** Records are being added above: one page at a time, each settled before the next. */
 	let placing = $state(false);
+	/** The captain scrolled up since the chat last read back or was opened: reaching the top then reads more. */
+	let wantsEarlier = $state(false);
+	let touchY: number | null = null;
+	const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
+	/** The captain's own scrolling up, also over a chat too short to scroll (where no scroll event comes). */
+	const scrollingUp = {
+		wheel: (e: WheelEvent) => {
+			if (e.deltaY < 0) up();
+		},
+		touchstart: (e: TouchEvent) => (touchY = e.touches[0]?.clientY ?? null),
+		touchmove: (e: TouchEvent) => {
+			const y = e.touches[0]?.clientY;
+			if (touchY !== null && y !== undefined && y > touchY + 4) up();
+			touchY = y ?? touchY;
+		},
+		keydown: (e: KeyboardEvent) => {
+			if (UP_KEYS.has(e.key)) up();
+		}
+	};
+	/** The captain scrolls up: the chat stops following the latest, and reaching the top reads more. */
+	function up() {
+		wantsEarlier = true;
+		if (!atBottom || !scroller || scroller.scrollHeight <= scroller.clientHeight) return;
+		atBottom = false;
+		leftAt ??= lastShown;
+		if (shownFrom === null && drawnFrom > 0) shownFrom = items[drawnFrom].id;
+	}
+	$effect(() => {
+		const el = scroller;
+		if (!el) return;
+		const opts = { passive: true };
+		el.addEventListener('wheel', scrollingUp.wheel, opts);
+		el.addEventListener('touchstart', scrollingUp.touchstart, opts);
+		el.addEventListener('touchmove', scrollingUp.touchmove, opts);
+		el.addEventListener('keydown', scrollingUp.keydown);
+		return () => {
+			el.removeEventListener('wheel', scrollingUp.wheel);
+			el.removeEventListener('touchstart', scrollingUp.touchstart);
+			el.removeEventListener('touchmove', scrollingUp.touchmove);
+			el.removeEventListener('keydown', scrollingUp.keydown);
+		};
+	});
 	$effect(() => {
 		const state = firstmateChat.older;
-		if (!topNear || placing || !firstmateChat.synced) return;
+		if (!topNear || !wantsEarlier || placing || !firstmateChat.synced) return;
 		if (drawnFrom === 0 && state !== 'unknown' && state !== 'more') return;
 		// A cleared chat reads back only when asked.
 		if (atClear) return;
 		// The observer may not have seen what was drawn since: ask the page itself.
 		void tick().then(() => {
 			if (placing) return;
-			if (nearTop()) void keepPlace(earlier);
-			else topNear = false;
+			if (nearTop()) {
+				// One page for each time the captain scrolls up to it.
+				wantsEarlier = false;
+				void keepPlace(earlier);
+			} else topNear = false;
 		});
 	});
 	/** Runs `load`, which adds records above, and keeps what the captain was reading where it was. */
@@ -1350,7 +1502,7 @@
 		if (placing) return;
 		placing = true;
 		const el = scroller;
-		const follow = nearBottom();
+		const follow = atBottom;
 		// The first message in view, and where it is.
 		const top = el?.getBoundingClientRect().top ?? 0;
 		const first = el
@@ -1484,7 +1636,11 @@
 		if (!el) {
 			const i = itemOf(items, key);
 			if (i < 0 || i >= drawnFrom) return;
-			showFrom(i);
+			// A page around it, not all of the chat after it.
+			const end = aheadBy(items, i, WINDOW_ITEMS, shownAt);
+			atBottom = false;
+			shownTo = end >= items.length ? null : items[end - 1].id;
+			showFrom(backBy(items, i, 3, shownAt));
 			await tick();
 			el = find();
 		}
@@ -2002,12 +2158,15 @@
 		<div
 			bind:this={scroller}
 			onscroll={() => {
-				atBottom = nearBottom();
+				placeAfterScroll();
 				if (!atBottom) {
 					// Reading back: what is drawn stays put while messages land below.
 					if (shownFrom === null && drawnFrom > 0) shownFrom = items[drawnFrom].id;
+					leftAt ??= lastShown;
 					return;
 				}
+				leftAt = null;
+				wantsEarlier = false;
 				holding = false;
 				if (placing) return;
 				firstmateChat.trim();
@@ -2138,10 +2297,13 @@
 								onclick={() => void keepPlace(earlier)}>Try again</button
 							>
 						</p>
-					{:else if firstmateChat.older === 'more'}
+					{:else if firstmateChat.older === 'more' || (firstmateChat.older === 'unknown' && firstmateChat.synced && items.length)}
+						{@const since = current && !drawnAt.some(shownAt) ? when(items[0]?.at ?? '') : ''}
 						<button
 							class="history-edge cursor-pointer hover:text-foreground"
-							onclick={() => void keepPlace(earlier)}>Show earlier messages</button
+							data-read-back-to={since || null}
+							onclick={() => void keepPlace(earlier)}
+							>{since ? `Nothing here since ${since} · ` : ''}Show earlier messages</button
 						>
 					{:else if firstmateChat.older === 'none' && items.length}
 						<p class="history-edge">The chat history begins here.</p>
@@ -2243,8 +2405,8 @@
 				{#each events.head as e (e.id)}{@render eventEntry(e)}{/each}
 				{#each earlyCalls as d (d.id)}{@render decisionRow(d)}{/each}
 
-				{#each drawn as item, di (item.id)}
-					{@const i = drawnFrom + di}
+				{#each drawnAt as i (items[i].id)}
+					{@const item = items[i]}
 					{#each events.before.get(i) ?? [] as e (e.id)}{@render eventEntry(e)}{/each}
 					{@const grouped = groupedWithPrevious(i)}
 					{@const v = view(item.id)}
@@ -2601,104 +2763,117 @@
 					{/if}
 				{/each}
 
-				{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
-				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
-				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
-				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
-				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
-				{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
-				{#if fleetThread}
-					{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
-					{#if !fleetSender}
-						{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
-					{/if}
-				{/if}
-				{#each chatPending as p, pi (p.id)}
-					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
-					{@const reply = parseReply(p.text)}
-					{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
-					{@const brief = !reply.to ? readBrief(sent.text) : null}
-					<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
-					<article
-						class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
-						data-pending={p.state}
-						aria-label="You, {pendingLabel(p)}"
+				{#if shownTo !== null}
+					<!-- Reading on from a message found far back: the rest a page at a time. -->
+					<button
+						class="history-edge cursor-pointer hover:text-foreground"
+						data-chat-later
+						onclick={later}>Show later messages</button
 					>
-						{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<span
-								class="captain-avatar">C</span
-							>{/if}
-						<div class="min-w-0 flex-1">
-							{#if !grouped}
-								<header class="msg-head"><span class="msg-name">You</span></header>
-							{/if}
-							{#if brief}
-								<div class="flex justify-end opacity-60">
-									<LiveBrief minutes={brief.minutes} body={brief.body} />
-								</div>
-							{:else if reply.to || sent.text}<div
-									class="bubble bubble-captain border-dashed {p.state === 'failed'
-										? 'border-danger/60'
-										: 'opacity-60'}"
-								>
-									{#if reply.to}{@render quote(
-											reply.to,
-											original(reply.to)
-										)}{/if}{@render captainText(sent.text, false)}
-								</div>{/if}
-							{#if sent.files.length}<SentFiles files={sent.files} pending />{/if}
-							<p
-								class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs {p.state === 'failed'
-									? 'text-danger'
-									: 'text-muted-foreground'}"
-								role="status"
-							>
-								{#if p.state === 'failed'}
-									<CircleX class="size-3.5" aria-hidden="true" />{pendingLabel(p)}
-									<button
-										class="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted"
-										onclick={() => firstmateChat.retry(p.id, token, working && !waitingOnAnswer)}
-										><RotateCw class="size-3" aria-hidden="true" />Retry</button
-									>
-									<button
-										class="cursor-pointer rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted"
-										onclick={() => firstmateChat.dismiss(p.id)}>Discard</button
-									>
-								{:else}
-									<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{pendingLabel(p)}
+				{:else}
+					{#each events.end as e (e.id)}{@render eventEntry(e)}{/each}
+					{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
+					{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
+					{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
+					{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
+					{#each sentPlaced.end as m (m.id)}{@render sentEntry(m)}{/each}
+					{#if fleetThread}
+						{#each fleetPlaced.end as n (`${n.fleet}/${n.id}`)}{@render fleetEntry(n)}{/each}
+						{#if !fleetSender}
+							{#each fleetView?.asks ?? [] as a (a.id)}<FleetSendAsk ask={a} {token} />{/each}
+						{/if}
+					{/if}
+					{#each chatPending as p, pi (p.id)}
+						{@const grouped = pi > 0 || lastItem?.kind === 'user'}
+						{@const reply = parseReply(p.text)}
+						{@const sent = parseAttachments(specBlocks(parseThread(reply.body).text).words)}
+						{@const brief = !reply.to ? readBrief(sent.text) : null}
+						<!-- Sent but not in the transcript yet: faded until it lands, then it becomes a normal message. -->
+						<article
+							class="msg msg-captain {grouped ? 'msg-grouped' : ''}"
+							data-pending={p.state}
+							aria-label="You, {pendingLabel(p)}"
+						>
+							{#if grouped}<span class="msg-gutter" aria-hidden="true"></span>{:else}<span
+									class="captain-avatar">C</span
+								>{/if}
+							<div class="min-w-0 flex-1">
+								{#if !grouped}
+									<header class="msg-head"><span class="msg-name">You</span></header>
 								{/if}
-							</p>
-						</div>
-					</article>
-				{/each}
+								{#if brief}
+									<div class="flex justify-end opacity-60">
+										<LiveBrief minutes={brief.minutes} body={brief.body} />
+									</div>
+								{:else if reply.to || sent.text}<div
+										class="bubble bubble-captain border-dashed {p.state === 'failed'
+											? 'border-danger/60'
+											: 'opacity-60'}"
+									>
+										{#if reply.to}{@render quote(
+												reply.to,
+												original(reply.to)
+											)}{/if}{@render captainText(sent.text, false)}
+									</div>{/if}
+								{#if sent.files.length}<SentFiles files={sent.files} pending />{/if}
+								<p
+									class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs {p.state === 'failed'
+										? 'text-danger'
+										: 'text-muted-foreground'}"
+									role="status"
+								>
+									{#if p.state === 'failed'}
+										<CircleX class="size-3.5" aria-hidden="true" />{pendingLabel(p)}
+										<button
+											class="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted"
+											onclick={() => firstmateChat.retry(p.id, token, working && !waitingOnAnswer)}
+											><RotateCw class="size-3" aria-hidden="true" />Retry</button
+										>
+										<button
+											class="cursor-pointer rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted"
+											onclick={() => firstmateChat.dismiss(p.id)}>Discard</button
+										>
+									{:else}
+										<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{pendingLabel(p)}
+									{/if}
+								</p>
+							</div>
+						</article>
+					{/each}
 
-				{#if picker}
-					<PickerCard {picker} {token} onterminal={openTerminal} />
-				{:else if signIn}
-					<SignInCard {signIn} {token} {tool} onterminal={openTerminal} />
-				{:else if inTerminal}
-					<TerminalNotice detail={inTerminal.detail} {tool} onterminal={openTerminal} />
-				{:else if menu}
-					<MenuCard {menu} {token} {tool} onterminal={openTerminal} />
-				{:else if working}
-					<div class="flex gap-1 py-1" aria-label="Firstmate is working" role="status">
-						<span
-							class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]"
-						></span>
-						<span
-							class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]"
-						></span>
-						<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground"></span>
-					</div>
+					{#if picker}
+						<PickerCard {picker} {token} onterminal={openTerminal} />
+					{:else if signIn}
+						<SignInCard {signIn} {token} {tool} onterminal={openTerminal} />
+					{:else if inTerminal}
+						<TerminalNotice detail={inTerminal.detail} {tool} onterminal={openTerminal} />
+					{:else if menu}
+						<MenuCard {menu} {token} {tool} onterminal={openTerminal} />
+					{:else if working}
+						<div class="flex gap-1 py-1" aria-label="Firstmate is working" role="status">
+							<span
+								class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]"
+							></span>
+							<span
+								class="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]"
+							></span>
+							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground"></span>
+						</div>
+					{/if}
 				{/if}
 			</div>
 		</div>
 
 		{#if !atBottom}
+			<!-- Messages landing while the captain reads back never move them: this takes them down. -->
 			<button
 				class="absolute bottom-3 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs shadow-sm transition-colors hover:bg-muted"
-				onclick={() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })}
+				data-chat-latest={leftAt !== null && lastShown !== leftAt ? 'new' : 'latest'}
+				onclick={() => void toLatest()}
 			>
-				<ArrowDown class="size-3.5" aria-hidden="true" />Latest
+				<ArrowDown class="size-3.5" aria-hidden="true" />{leftAt !== null && lastShown !== leftAt
+					? 'New messages'
+					: 'Latest'}
 			</button>
 		{/if}
 
@@ -2805,6 +2980,7 @@
 			{fleetPeople}
 			fleetKind={focused?.pr ? 'review' : 'note'}
 			fleets={fleetView?.fleets ?? []}
+			{fleetCurrent}
 			fleetIn={sentToFleet.list.findLast((m) => m.fleet)?.fleet ?? null}
 			context={sendContext}
 			hint={sendHint}

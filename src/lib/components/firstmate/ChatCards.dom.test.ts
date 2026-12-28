@@ -547,6 +547,77 @@ describe('decisions in the chat', () => {
 		localStorage.clear();
 	});
 
+	describe('scrolling up from the latest while Firstmate works', () => {
+		/** The chat's scroller with a long chat's sizes, recording where the chat scrolls itself to. */
+		async function scroller() {
+			// The chat opens at its end once drawn: past that, every scroll is the test's or a follow.
+			await new Promise((r) => setTimeout(r, 20));
+			const list = document.querySelector<HTMLElement>('.overflow-y-auto')!;
+			Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 9000 });
+			Object.defineProperty(list, 'clientHeight', { configurable: true, value: 700 });
+			const scrolls: number[] = [];
+			list.scrollTo = ((o: ScrollToOptions) => {
+				scrolls.push(o.top!);
+				list.scrollTop = o.top! - 700;
+				list.dispatchEvent(new Event('scroll'));
+			}) as typeof list.scrollTo;
+			list.scrollTop = 8300;
+			list.dispatchEvent(new Event('scroll'));
+			return { list, scrolls };
+		}
+		/** The captain's own scroll up by `px`, as a trackpad or a smooth wheel starts one. */
+		function scrollUp(list: HTMLElement, px: number) {
+			list.dispatchEvent(new WheelEvent('wheel', { deltaY: -px }));
+			list.scrollTop -= px;
+			list.dispatchEvent(new Event('scroll'));
+			flushSync();
+		}
+		const land = async (...more: Record<string, unknown>[]) => {
+			firstmateChat.records = [...firstmateChat.records, ...more];
+			flushSync();
+			await new Promise((r) => setTimeout(r, 20));
+			flushSync();
+		};
+		const wayDown = () => document.querySelector('[data-chat-latest]')?.textContent?.trim();
+
+		it('follows the latest while the captain is at the end', async () => {
+			start(BASE);
+			const { scrolls } = await scroller();
+			await land(firstmate('a3', '30', 'One more thing.'));
+			expect(scrolls.at(-1)).toBe(9000);
+			expect(wayDown()).toBeUndefined();
+		});
+
+		it('is not pulled back down by a message landing in its first few pixels', async () => {
+			start(BASE);
+			const { list, scrolls } = await scroller();
+			scrollUp(list, 20);
+			await land(firstmate('a3', '30', 'Still working on it.'));
+			expect(scrolls).toEqual([]);
+			expect(list.scrollTop).toBe(8280);
+			expect(wayDown()).toBe('New messages');
+			// Back at the very end, it follows again.
+			list.scrollTop = 8300;
+			list.dispatchEvent(new Event('scroll'));
+			await land(firstmate('a4', '31', 'Done.'));
+			expect(scrolls.at(-1)).toBe(9000);
+		});
+
+		it('stays where the captain reads back when a decision lands, offering the way down', async () => {
+			state.page.data = { inbox: view([]), sessionToken: 't' };
+			start(BASE);
+			const { list, scrolls } = await scroller();
+			scrollUp(list, 4300);
+			inbox.value = view([PRICING]);
+			flushSync();
+			await new Promise((r) => setTimeout(r, 20));
+			expect(decision(PRICING.id)).toBeTruthy();
+			expect(scrolls).toEqual([]);
+			expect(list.scrollTop).toBe(4000);
+			expect(wayDown()).toBe('Latest');
+		});
+	});
+
 	describe('a held decision Firstmate also asks with a form in the conversation', () => {
 		const HOLD: InboxCard = {
 			...PRICING,
