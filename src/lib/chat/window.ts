@@ -8,25 +8,62 @@
 import type { TaskSummary } from '../types';
 import type { Item } from './fold';
 
-/** The most messages the chat draws while the captain is at the latest. */
-export const WINDOW_ITEMS = 120;
+/** The most messages the chat draws while the captain is at the latest: those of the thread or task read. */
+export const WINDOW_ITEMS = 60;
 /** How many more it draws each time the captain reaches the top of what is drawn. */
-export const WINDOW_STEP = 80;
+export const WINDOW_STEP = 60;
+/** Archive pages one ask reads at most, while none of them holds anything of what is read. */
+export const READ_BACK_PAGES = 8;
+
+/**
+ * Where a window ending at `end` starts so that it holds `size` of the items
+ * `shown` (by index; every item by default), or 0 when fewer are there. A thread
+ * or task read is a few messages among many: counting only its own keeps what is
+ * drawn of it the same size, however thinly it runs through the chat.
+ */
+export function backBy(
+	items: readonly unknown[],
+	end: number,
+	size: number,
+	shown: (i: number) => boolean = () => true
+): number {
+	let n = 0;
+	for (let i = Math.min(end, items.length) - 1; i >= 0; i--) if (shown(i) && ++n >= size) return i;
+	return 0;
+}
+
+/**
+ * Where a window starting at `from` ends (exclusive) so that it holds `size` of
+ * the items `shown`, or the end of the chat when fewer are there: reading on
+ * from a message found far back, a page at a time.
+ */
+export function aheadBy(
+	items: readonly unknown[],
+	from: number,
+	size: number,
+	shown: (i: number) => boolean = () => true
+): number {
+	let n = 0;
+	for (let i = Math.max(0, from); i < items.length; i++) if (shown(i) && ++n >= size) return i + 1;
+	return items.length;
+}
 
 /**
  * Where the drawn window starts: at `from` (an item's id) while the captain
- * reads back, else (or once that item is gone) the last `size` items.
+ * reads back, else (or once that item is gone) where the last `size` items
+ * `shown` start.
  */
 export function windowStart(
 	items: readonly Pick<Item, 'id'>[],
 	from: string | null,
-	size = WINDOW_ITEMS
+	size = WINDOW_ITEMS,
+	shown?: (i: number) => boolean
 ): number {
 	if (from !== null) {
 		const i = items.findIndex((it) => it.id === from);
 		if (i >= 0) return i;
 	}
-	return Math.max(0, items.length - size);
+	return backBy(items, items.length, size, shown);
 }
 
 /** The item that draws a bubble (a message's own id, or a reply part's, with `#n` for a section). */

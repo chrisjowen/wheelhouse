@@ -200,6 +200,13 @@ function entryOf(r: TranscriptRecord, pos: number, len: number): Entry {
 	};
 }
 
+/**
+ * When a session started: its first record's time that has one. A transcript can
+ * open with records that carry none (a title), and a session without a start
+ * would sort before every other one.
+ */
+const firstAt = (entries: readonly Entry[]) => entries.find((e) => e.at)?.at ?? '';
+
 const copy = (s: string) => Buffer.from(s, 'utf8').toString('utf8');
 
 /** A record's id: its own `uuid`, else one made from its content, so a record without one is still kept once. */
@@ -320,7 +327,7 @@ export class ChatArchive {
 			pos = nl + 1;
 		}
 		if (!s.entries.length) return;
-		s.meta.startedAt = s.meta.startedAt || s.entries[0].at;
+		s.meta.startedAt = s.meta.startedAt || firstAt(s.entries);
 		s.meta.endedAt = s.entries[s.entries.length - 1].at || s.meta.endedAt;
 		this.sessions.set(meta.key, s);
 	}
@@ -450,7 +457,7 @@ export class ChatArchive {
 				words?.push(searchText(r)?.text ?? null);
 				s.bytes += len;
 			}
-			s.meta.startedAt = s.meta.startedAt || s.entries[0].at;
+			s.meta.startedAt = s.meta.startedAt || firstAt(s.entries);
 			s.meta.endedAt = s.entries[s.entries.length - 1].at || s.meta.endedAt;
 			this.sort();
 		}
