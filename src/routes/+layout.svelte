@@ -52,9 +52,14 @@
 	const tv = $derived(page.url.pathname === '/tv' || page.url.pathname.startsWith('/tv/'));
 	// The simple phone view (lib/phone.ts) draws its own screens and keeps the TV's stream.
 	const simple = $derived(page.url.pathname === SIMPLE_PATH);
-	// The setup wizard, a live review's panel (framed on the page under review) and the TV stand alone.
+	// The setup wizard (and its page for a browser elsewhere), a live review's panel (framed on the
+	// page under review) and the TV stand alone.
 	const bare = $derived(
-		page.url.pathname === '/setup' || page.url.pathname.startsWith('/live-review/') || tv || simple
+		page.url.pathname === '/setup' ||
+			page.url.pathname.startsWith('/setup/') ||
+			page.url.pathname.startsWith('/live-review/') ||
+			tv ||
+			simple
 	);
 
 	// Fleet plugin entries: menu pages (nav.page) after the built-in sections, and the
