@@ -231,6 +231,8 @@ describe('launched for a fleet from Wheelhouse', () => {
 describe("one card per computer on Machines, whatever identities it paired", () => {
 	it("shows a Mac's Firstmate link inside its card, each role with its own status and removal", async () => {
 		const link = await pairMachine(f, { app: wh.url, lookup: loopbackLookup, checkWrongPick: false, name: 'MacBook (Firstmate)' });
+		// The hub records the connection without waiting (relay/hub.ts): once it has, clearing it below sticks.
+		await until(() => gw.store.getDevice(link.deviceId), (d) => !!d?.last_connected_at);
 		link.connector.stop();
 		const firstmate: Computer = { gateway: origin, deviceId: link.deviceId, privateKey: link.privateKey, lookup: loopbackLookup };
 		await gw.store.db.query('update devices set last_connected_at = null where id = $1', [link.deviceId]);
