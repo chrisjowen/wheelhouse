@@ -1,7 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aliases } from '$lib/client/aliases.svelte';
-import { firstmateChat } from '$lib/client/chat.svelte';
+import { firstmateChat, READ_BACK_RECORDS } from '$lib/client/chat.svelte';
+import { READ_BACK_PAGES, WINDOW_ITEMS } from '$lib/chat/window';
 import { live } from '$lib/client/live.svelte';
 import type { Project, TaskSummary } from '$lib/types';
 import { taskSummary } from '../../../../tests/helpers/task-summary';
@@ -132,6 +133,7 @@ afterEach(() => {
 });
 
 const bubble = (id: string) => document.querySelector<HTMLElement>(`[data-bubble="${id}"]`);
+const bubbles = () => [...document.querySelectorAll<HTMLElement>('[data-bubble]')];
 const tags = () => [...document.querySelectorAll('.thread-tag')].map((t) => t.textContent?.trim());
 
 describe('threads in the chat', () => {
@@ -378,6 +380,106 @@ describe('threads in the chat', () => {
 			open(null, { now: '09:30' });
 			expect(document.querySelector('[data-send-in]')).toBeNull();
 		});
+	});
+});
+
+describe('a task that runs thinly through a long chat', () => {
+	// Every tenth exchange is about tp-retries; the rest about another tidepool task.
+	const retries = taskSummary('tp-retries', 'working', {
+		projectId: 'tidepool',
+		shortTitle: 'No POST retries'
+	});
+	const queued = taskSummary('tp-new', 'queued', { projectId: 'tidepool', shortTitle: 'New' });
+	const exchange = (p: string, i: number) => {
+		const m = String(i % 60).padStart(2, '0');
+		const task = i % 10 === 0 ? 'tp-retries' : 'tp-other';
+		return [
+			captain(`${p}q${i}`, m, `[project tidepool/${task}] Question ${i}`),
+			firstmate(`${p}r${i}`, m, `<!-- project: tidepool/${task} -->\nAnswer ${i}`),
+			done(`${p}d${i}`, m)
+		];
+	};
+	const chat = (p: string, from: number, to: number) =>
+		Array.from({ length: to - from }, (_, k) => exchange(p, from + k)).flat();
+	const history = () =>
+		fetchMock.mock.calls.filter(([url]) => String(url).includes('/chat/history'));
+	/** The top of the chat in view, as when a focused task's few messages do not fill it. */
+	const topInView = () =>
+		vi.stubGlobal(
+			'IntersectionObserver',
+			class {
+				constructor(private cb: IntersectionObserverCallback) {}
+				observe() {
+					this.cb([{ isIntersecting: true } as IntersectionObserverEntry], this as never);
+				}
+				disconnect() {}
+			}
+		);
+
+	beforeEach(() => {
+		firstmateChat.synced = true;
+		firstmateChat.history = [];
+		firstmateChat.older = 'unknown';
+	});
+	afterEach(() => {
+		firstmateChat.synced = false;
+		firstmateChat.history = [];
+		firstmateChat.older = 'unknown';
+	});
+
+	it('opens at its own latest messages, however far apart they are', () => {
+		// 80 of its messages among 800: the window holds the latest WINDOW_ITEMS of them.
+		firstmateChat.records = chat('', 0, 400);
+		open(null, { tasks: [retries], focusTask: 'tp-retries' });
+		const drawn = bubbles().map((b) => b.dataset.bubble);
+		expect(drawn).toHaveLength(WINDOW_ITEMS);
+		expect(drawn.at(-1)).toBe('r390-t');
+		expect(drawn[0]).toBe(`q${400 - (WINDOW_ITEMS / 2) * 10}`);
+	});
+
+	it('reads the archive only when the captain scrolls up, a few pages at a time', async () => {
+		topInView();
+		firstmateChat.records = chat('', 0, 30);
+		let page = 0;
+		fetchMock.mockImplementation(async (url: string) => {
+			if (!String(url).includes('/chat/history')) return new Response('{}', { status: 200 });
+			// Earlier pages hold nothing about the queued task.
+			page++;
+			return Response.json({ available: true, records: chat(`p${page}-`, 0, 9), more: true });
+		});
+		open(null, { tasks: [retries, queued], focusTask: 'tp-new' });
+		await new Promise((r) => setTimeout(r, 50));
+		// Opening it reads nothing more, though the top of the chat is in view.
+		expect(history()).toHaveLength(0);
+		// It says how far back the chat has been read, and offers to read further.
+		const earlier = document.querySelector<HTMLElement>('[data-read-back-to]')!;
+		expect(earlier.textContent).toMatch(/^Nothing here since .+ · Show earlier messages$/);
+		// The captain scrolls up: one ask reads a few small pages, not the whole archive.
+		const scroller = document.querySelector<HTMLElement>('.overflow-y-auto')!;
+		scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -60 }));
+		await vi.waitFor(() => expect(history()).toHaveLength(READ_BACK_PAGES));
+		await new Promise((r) => setTimeout(r, 50));
+		expect(history()).toHaveLength(READ_BACK_PAGES);
+		expect(String(history()[0][0])).toContain(`limit=${READ_BACK_RECORDS}`);
+	});
+
+	it('stops reading once a page holds something of the task', async () => {
+		topInView();
+		firstmateChat.records = chat('', 1, 9);
+		fetchMock.mockImplementation(async (url: string) =>
+			String(url).includes('/chat/history')
+				? Response.json({ available: true, records: chat('old-', 0, 1), more: true })
+				: new Response('{}', { status: 200 })
+		);
+		open(null, { tasks: [retries], focusTask: 'tp-retries' });
+		await new Promise((r) => setTimeout(r, 50));
+		expect(bubbles()).toHaveLength(0);
+		document
+			.querySelector<HTMLElement>('.overflow-y-auto')!
+			.dispatchEvent(new WheelEvent('wheel', { deltaY: -60 }));
+		await vi.waitFor(() => expect(bubble('old-r0-t')).not.toBeNull());
+		await new Promise((r) => setTimeout(r, 50));
+		expect(history()).toHaveLength(1);
 	});
 });
 

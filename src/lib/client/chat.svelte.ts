@@ -23,8 +23,14 @@ import type {
  * later); older ones stay in the page as history.
  */
 const MAX_RECORDS = 6000;
-/** Records asked for at a time when reading back through the chat archive. */
+/** Records moved to history at a time once the live records reach MAX_RECORDS. */
 const PAGE_RECORDS = 1500;
+/**
+ * Records asked for at a time when reading back through the chat archive: a
+ * page, read only when the captain asks (scrolling up, Show earlier messages, a
+ * search result), never all of it at once.
+ */
+export const READ_BACK_RECORDS = 500;
 /** The most earlier records the page keeps once the captain is back at the latest; older ones are read again from the archive. */
 const HISTORY_RECORDS = 6000;
 /** How many of the page's oldest records a read back offers the archive to start from. */
@@ -229,17 +235,18 @@ class FirstmateChat {
 
 	/**
 	 * Read back through the chat archive: the records before the earliest this
-	 * page has (the newest the archive has, when it has none), and with `until`,
-	 * back to that record at least. Answers whether anything was read.
+	 * page has (the newest the archive has, when it has none), about `limit` of
+	 * them, and with `until`, back to that record at least. Answers whether
+	 * anything was read.
 	 */
-	async loadOlder(until: string | null = null): Promise<boolean> {
+	async loadOlder(until: string | null = null, limit = READ_BACK_RECORDS): Promise<boolean> {
 		if (this.older === 'loading' || this.older === 'unavailable') return false;
 		if (this.older === 'none' && !until) return false;
 		// The oldest records the archive may hold (it keeps no side-chain), and their time should it hold none.
 		const oldest = this.cursors();
 		const at = oldest.find((r) => r.timestamp)?.timestamp;
 		const q = new URLSearchParams([
-			['limit', String(PAGE_RECORDS)],
+			['limit', String(limit)],
 			...oldest.map((r) => ['before', r.uuid]),
 			...(at ? [['at', at]] : []),
 			...(until ? [['until', until]] : [])

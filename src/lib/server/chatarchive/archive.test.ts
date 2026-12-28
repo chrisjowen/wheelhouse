@@ -248,6 +248,22 @@ describe('ChatArchive pages', () => {
 		expect(page.records[page.records.length - 1].uuid).toBe('b3-d');
 	});
 
+	it('places a session that opens with an untimed record (a title) by its first time, also after a restart', async () => {
+		const a = await ChatArchive.open(dir, root);
+		await a.ingestFile(transcript('aaaa', exchange('a0', 'ask', 'answer')), 'claude');
+		await a.ingestFile(
+			transcript('bbbb', [
+				{ type: 'ai-title', uuid: 'b-title', aiTitle: 'Morning fleet check' },
+				...exchange('b0', 'query', 'reply')
+			]),
+			'claude'
+		);
+		for (const archive of [a, await ChatArchive.open(dir, root)]) {
+			const page = await archive.page({ before: 'b0-q', limit: 3 });
+			expect(uuids(page.records)).toEqual(['a0-q', 'a0-a', 'a0-d', dividerId('bbbb'), 'b-title']);
+		}
+	});
+
 	it('starts from the first record it holds of several offered', async () => {
 		const a = await archive();
 		const page = await a.page({ before: ['side-1', 'b3-q', 'b3-a'], limit: 2 });

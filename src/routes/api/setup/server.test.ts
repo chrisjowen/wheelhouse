@@ -13,9 +13,12 @@ import { ANSWERS_SCHEMA, answersFile } from '$lib/server/setup/answers';
 vi.mock('$lib/server/setup/service', () => ({
 	setupService: () => ({ view: async () => ({ schema: 'wheelhouse-setup.v1' }) })
 }));
+const runtime = vi.hoisted(() => ({ configured: false }));
+vi.mock('$lib/server/runtime', () => ({ getRuntime: async () => runtime }));
 
 const { GET, POST } = await import('./+server');
 const { load } = await import('../../setup/+page.server');
+const { load: elsewhere } = await import('../../setup/elsewhere/+page.server');
 
 const ORIGIN = 'http://127.0.0.1:4310';
 type Event = Parameters<typeof GET>[0];
@@ -28,6 +31,7 @@ beforeEach(() => {
 	vi.stubEnv('WHEELHOUSE_CONFIG_DIR', path.join(root, 'config'));
 });
 afterEach(() => {
+	runtime.configured = false;
 	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
@@ -45,14 +49,16 @@ const event = (address: string, relayed: boolean, method = 'GET') => {
 };
 const answer = (text: string) => writeFileSync(answersFile(path.join(root, 'config')), text);
 const statusOf = async (p: unknown) => ((await p) as Response).status;
-const pageStatus = async (address: string, relayed: boolean) => {
+// The page's answer: 200, or where it sends the browser.
+const opened = async (page: typeof load, address: string, relayed: boolean) => {
 	try {
-		await load(event(address, relayed) as unknown as LoadEvent);
+		await page(event(address, relayed) as unknown as LoadEvent);
 		return 200;
 	} catch (e) {
-		return (e as { status: number }).status;
+		return (e as { location?: string }).location ?? (e as { status: number }).status;
 	}
 };
+const pageStatus = (address: string, relayed: boolean) => opened(load, address, relayed);
 
 describe('who setup answers', () => {
 	it('answers a browser on this computer', async () => {
@@ -63,7 +69,7 @@ describe('who setup answers', () => {
 	it('refuses one relayed through Wheelhouse Cloud on an install of the captain’s own', async () => {
 		expect(await statusOf(GET(event('127.0.0.1', true)))).toBe(403);
 		expect(await statusOf(POST(event('127.0.0.1', true, 'POST')))).toBe(403);
-		expect(await pageStatus('127.0.0.1', true)).toBe(403);
+		expect(await pageStatus('127.0.0.1', true)).toBe('/setup/elsewhere');
 		answer('{"agent":"claude"}');
 		expect(await statusOf(GET(event('127.0.0.1', true)))).toBe(403);
 	});
@@ -74,6 +80,27 @@ describe('who setup answers', () => {
 		expect(await statusOf(POST(event('127.0.0.1', true, 'POST')))).toBe(400);
 		expect(await pageStatus('127.0.0.1', true)).toBe(200);
 		expect(await statusOf(GET(event('10.0.0.2', true)))).toBe(403);
-		expect(await pageStatus('10.0.0.2', false)).toBe(403);
+		expect(await pageStatus('10.0.0.2', false)).toBe('/setup/elsewhere');
+	});
+});
+
+describe('a browser setup refuses, while there is no Firstmate', () => {
+	const away = (address: string, relayed: boolean) =>
+		opened(elsewhere as unknown as typeof load, address, relayed);
+
+	it('is told to finish setup on that computer, through the relay or from another one', async () => {
+		expect(await away('127.0.0.1', true)).toBe(200);
+		expect(await away('10.0.0.2', false)).toBe(200);
+	});
+
+	it('goes back to Wheelhouse once Firstmate is set up, so the page never loops', async () => {
+		runtime.configured = true;
+		expect(await away('127.0.0.1', true)).toBe('/');
+	});
+
+	it('sends a browser on this computer, or relayed to a cloud machine, to the wizard', async () => {
+		expect(await away('127.0.0.1', false)).toBe('/setup');
+		answer(JSON.stringify({ schema: ANSWERS_SCHEMA, agent: 'claude', auth: 'subscription' }));
+		expect(await away('127.0.0.1', true)).toBe('/setup');
 	});
 });

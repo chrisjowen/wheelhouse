@@ -39,6 +39,21 @@ export async function fleetsChange<T>(
 	}
 }
 
+/** The fleet the captain chose to look at (the fleet cookie's slug), if they chose one. */
+export function chosenFleet(): string | null {
+	if (typeof document === 'undefined') return null;
+	const got = document.cookie
+		.split(';')
+		.map((c) => c.trim())
+		.find((c) => c.startsWith(`${FLEET_COOKIE}=`));
+	if (!got) return null;
+	try {
+		return decodeURIComponent(got.slice(FLEET_COOKIE.length + 1)) || null;
+	} catch {
+		return null;
+	}
+}
+
 /** Show this fleet on Fleet's pages and in the chip from now on. */
 export async function lookAtFleet(slug: string): Promise<void> {
 	document.cookie = `${FLEET_COOKIE}=${encodeURIComponent(slug)}; path=/; max-age=31536000; samesite=lax`;
