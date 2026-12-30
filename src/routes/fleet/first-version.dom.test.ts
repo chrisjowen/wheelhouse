@@ -19,7 +19,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 const { default: Overview } = await import('./+page.svelte');
-const { default: Chip } = await import('$lib/components/wh/fleet/FleetConnectionChip.svelte');
+const { default: Chip } = await import('$lib/components/wh/knowledge/FleetChip.svelte');
 
 const notConnected: FleetView = {
 	schema: 'wheelhouse-fleet.v1',
@@ -263,12 +263,11 @@ describe('Fleet, one page: connecting and the fleets', () => {
 			[...document.querySelectorAll('[data-fleet]')].map((r) => r.querySelector('b')?.textContent)
 		).toEqual(['Core Wheelhouse', 'Night Watch']);
 		expect(words('fleet-fleets')).toContain('Member');
-		expect(words('band-fleets')).toContain('2 fleets');
+		// None selected: the header's switcher picks one, never a link here.
+		expect(words('band-fleets')).toContain('No fleet selected');
 		expect(words('band-connection')).toContain('Fleetyard');
-		// Each shows its crew on this page.
-		for (const a of document.querySelectorAll('[data-testid="fleet-members-link"]'))
-			expect(a.getAttribute('href')).toMatch(/^\/fleet\?fleet=/);
-		expect(document.querySelectorAll('[data-testid="fleet-members-link"]')).toHaveLength(2);
+		expect(document.querySelectorAll('[data-testid="fleet-members-link"]')).toHaveLength(0);
+		expect(words('fleet-none-selected')).toContain('No fleet selected');
 	});
 
 	it('switches gateway only after saying what happens', async () => {
@@ -388,8 +387,8 @@ describe('Fleet, one page: remote control', () => {
 	});
 });
 
-describe('the header’s Fleet chip, Fleet’s first version', () => {
-	const chip = (props: { connected: boolean; names: string[] | null }) => {
+describe('the header’s fleet switcher: the one place a fleet is selected', () => {
+	const chip = (props: { fleets: FleetsView | null; connected: boolean }) => {
 		app = mount(Chip, { target: document.body, props });
 		flushSync();
 		const a = q('team-chip');
@@ -398,17 +397,63 @@ describe('the header’s Fleet chip, Fleet’s first version', () => {
 			on: a?.getAttribute('data-connected')
 		};
 	};
+	const two = (current: number | null): FleetsView => {
+		const v = fleets(['Core Wheelhouse', 'Larkspur Market']);
+		return { ...v, current: current === null ? null : v.list!.fleets[current] };
+	};
+	const cookie = () => /(?:^|; )wh-fleet=([^;]*)/.exec(document.cookie)?.[1] ?? null;
+	const openMenu = async () => {
+		(q('team-chip') as HTMLButtonElement).click();
+		await vi.waitFor(() => expect(q('fleet-switcher')).not.toBeNull());
+	};
 
-	it('mirrors the overview', () => {
-		expect(chip({ connected: false, names: null })).toEqual({
+	afterEach(() => {
+		document.cookie = 'wh-fleet=; max-age=0; path=/';
+	});
+
+	it('says whether this Mac is connected before the fleets are read', () => {
+		expect(chip({ fleets: null, connected: false })).toEqual({
 			text: 'Fleet · not connected',
 			on: 'false'
 		});
 		unmount(app!);
-		expect(chip({ connected: true, names: [] })).toEqual({ text: 'Fleet · none yet', on: 'true' });
+		expect(chip({ fleets: null, connected: true })).toEqual({
+			text: 'Fleet · connected',
+			on: 'true'
+		});
 		unmount(app!);
-		expect(chip({ connected: true, names: ['Core Wheelhouse', 'Night Watch'] }).text).toBe(
-			'Fleet · Core Wheelhouse, Night Watch'
-		);
+		expect(chip({ fleets: fleets([]), connected: true }).text).toBe('– Fleet · none yet');
+	});
+
+	it('names the one fleet selected, or none', () => {
+		expect(chip({ fleets: two(1), connected: true }).text).toBe('LM Fleet · Larkspur Market');
+		unmount(app!);
+		expect(chip({ fleets: two(null), connected: true }).text).toBe('– Fleet · none');
+	});
+
+	it('lists the captain’s fleets and No fleet, never Just me, with Create or join', async () => {
+		chip({ fleets: two(0), connected: true });
+		await openMenu();
+		const options = [...document.querySelectorAll<HTMLButtonElement>('[data-fleet-option]')];
+		expect(options.map((o) => o.getAttribute('data-fleet-option'))).toEqual(['f0', 'f1', '']);
+		expect(options.map((o) => o.getAttribute('aria-current'))).toEqual(['true', null, null]);
+		expect(words('fleet-switcher')).toContain('No fleet');
+		expect(words('fleet-switcher')).not.toContain('Just me');
+		expect(q('fleet-chip-create')?.getAttribute('href')).toBe('/fleet?tab=gateway');
+	});
+
+	it('selects a fleet once, for every page, and none just as well', async () => {
+		const { invalidateAll } = await import('$app/navigation');
+		chip({ fleets: two(0), connected: true });
+		await openMenu();
+		document.querySelector<HTMLButtonElement>('[data-fleet-option="f1"]')!.click();
+		await vi.waitFor(() => expect(cookie()).toBe('f1'));
+		expect(invalidateAll).toHaveBeenCalled();
+		unmount(app!);
+		document.body.innerHTML = '';
+		chip({ fleets: two(1), connected: true });
+		await openMenu();
+		document.querySelector<HTMLButtonElement>('[data-fleet-option=""]')!.click();
+		await vi.waitFor(() => expect(cookie()).toBe('-'));
 	});
 });

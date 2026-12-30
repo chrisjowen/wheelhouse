@@ -22,10 +22,8 @@
 	{#if view.fleet}
 		<dt class="text-muted-foreground">Fleet</dt>
 		<dd data-testid="fleet-name">
-			{view.fleet.kind === 'personal'
-				? 'Your own fleet'
-				: 'Company fleet'}{#if view.fleet.plan}<span class="ml-1.5 text-muted-foreground"
-					>· {view.fleet.plan} plan</span
+			{view.fleet.kind === 'personal' ? 'No team fleet' : 'Company fleet'}{#if view.fleet.plan}<span
+					class="ml-1.5 text-muted-foreground">· {view.fleet.plan} plan</span
 				>{/if}
 		</dd>
 		<dt class="text-muted-foreground">Your role</dt>

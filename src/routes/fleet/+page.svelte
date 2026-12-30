@@ -187,14 +187,11 @@
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div class="min-w-0">
 			<p class="mono-label" data-testid="fleet-kicker">
-				{view.fleet
-					? `Fleet · ${view.fleet.kind === 'personal' ? 'your own fleet' : view.fleet.name}`
-					: 'Fleet'}
+				{view.fleet?.kind === 'company' ? `Fleet · ${view.fleet.name}` : 'Fleet'}
 			</p>
 			<h1 class="mt-2 text-[2.1rem] leading-tight text-balance" data-testid="fleet-title">
 				{#if view.fleet?.kind === 'company'}{view.fleet.name}
-					<em class="text-gold">fleet</em>{:else if view.fleet}Your <em class="text-gold">fleet</em
-					>{:else}This <em class="text-gold">ship</em>{/if}
+					<em class="text-gold">fleet</em>{:else}This <em class="text-gold">ship</em>{/if}
 			</h1>
 		</div>
 		<Button

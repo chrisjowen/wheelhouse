@@ -14,7 +14,6 @@
 	import PanelHead from '$lib/components/wh/fleet/panels/PanelHead.svelte';
 	import AccessRemoved from '$lib/components/wh/fleet/journey/AccessRemoved.svelte';
 	import CloudMachineCard from '$lib/components/wh/fleet/journey/CloudMachineCard.svelte';
-	import FleetSwitch from '$lib/components/wh/fleet/journey/FleetSwitch.svelte';
 	import MachineCard from '$lib/components/wh/fleet/journey/MachineCard.svelte';
 	import NoFleet from '$lib/components/wh/fleet/journey/NoFleet.svelte';
 	import RemoveMachine from '$lib/components/wh/fleet/journey/RemoveMachine.svelte';
@@ -44,13 +43,11 @@
 	);
 	const outside = $derived(all?.yoursOutside ?? []);
 	const theirs = $derived(all?.machines.filter((m) => !m.yours) ?? []);
-	const shipChips = $derived(
-		shipFleets(fleets.list).map((f) => (f.kind === 'personal' ? 'Just me' : f.name))
-	);
+	const shipChips = $derived(shipFleets(fleets.list).map((f) => f.name));
 	const otherFleets = $derived(
 		shipFleets(fleets.list)
 			.filter((f) => f.slug !== fleet?.slug)
-			.map((f) => (f.kind === 'personal' ? 'your own fleet' : f.name))
+			.map((f) => f.name)
 	);
 	const on = (ms: FleetMachine[]) => ms.filter((m) => m.status.tone !== 'off').length;
 	const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
@@ -80,7 +77,6 @@
 		{/snippet}
 	</PanelHead>
 
-	<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
 	{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
 
 	{#if machines && !machines.ok}
@@ -121,11 +117,6 @@
 			</div>
 			{#if !yours.length && !outside.length}
 				<p class="mt-3 text-sm text-muted-foreground">None of your machines is in this fleet.</p>
-			{/if}
-			{#if !org}
-				<p class="mt-3 text-xs text-muted-foreground">
-					Your own fleet has every machine of yours, with nothing to take out.
-				</p>
 			{/if}
 		</section>
 

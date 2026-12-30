@@ -16,10 +16,10 @@ export interface FleetEntry {
 	id: string;
 	slug: string;
 	name: string;
-	/** `company` for a team fleet, `personal` for the captain's own ("Just me"). */
+	/** `company` for a team fleet; `personal` for the gateway's fleet of one, never shown (teamFleetsOf). */
 	kind: 'company' | 'personal';
 	role: string;
-	/** This Mac is in it (always, for a personal fleet). */
+	/** This Mac is in it. */
 	thisShip: boolean;
 	/** Its page on Fleetyard. */
 	manage: string | null;
@@ -41,7 +41,7 @@ export interface FleetsList {
 	ship: { id: string; name: string; kind: 'computer' | 'hosted' };
 	fleets: FleetEntry[];
 	waiting: FleetInviteWaiting[];
-	/** Whether the captain may make a team fleet, and choose "Just me" (they have none yet). */
+	/** Whether the captain may make a team fleet (`personal`, the gateway's "Just me", is never offered). */
 	canCreate: { team: boolean; personal: boolean };
 	/** Fleetyard's console, where team settings, people and permissions are kept. */
 	console: string | null;
@@ -255,23 +255,40 @@ export interface FleetsView {
 	list: FleetsList | null;
 	/** Why the fleets could not be read, when they could not. */
 	error: string | null;
-	/** The fleet the captain is looking at: the one they chose, else the one this Mac is in. */
+	/** The fleet selected: the one the captain chose, else the one this Mac is in; null for none. */
 	current: FleetEntry | null;
 }
 
-/** The cookie that keeps the fleet the captain is looking at (its slug). */
+/**
+ * The cookie that keeps the fleet the captain selected (its slug), or `NO_FLEET`: the one
+ * fleet every page, the chat's `@` mentions, alerts and ship events use.
+ */
 export const FLEET_COOKIE = 'wh-fleet';
 
+/** The fleet cookie's value when the captain selected no fleet: never a slug, which starts with a letter or digit. */
+export const NO_FLEET = '-';
+
 /**
- * The fleet to show: the one chosen (`wanted`, from the cookie) while the captain is
- * still in it, else the fleet document's (`fallback`), else the first this Mac is in,
- * else the first.
+ * The fleets Wheelhouse shows: team fleets only. There is no personal fleet ("Just me"):
+ * the captain is in a fleet or in none, even where the gateway still keeps one for them.
+ */
+export const teamFleetsOf = (list: FleetsList): FleetsList => ({
+	...list,
+	fleets: list.fleets.filter((f) => f.kind === 'company'),
+	canCreate: { ...list.canCreate, personal: false }
+});
+
+/**
+ * The fleet selected: none when the captain chose none (`wanted` is `NO_FLEET`), else the
+ * one chosen (`wanted`, from the cookie) while the captain is still in it, else the fleet
+ * document's (`fallback`), else the first this Mac is in, else the first.
  */
 export function chooseFleet(
 	fleets: FleetEntry[],
 	wanted: string | null | undefined,
 	fallback?: string | null
 ): FleetEntry | null {
+	if (wanted === NO_FLEET) return null;
 	const by = (slug: string | null | undefined) =>
 		slug ? (fleets.find((f) => f.slug === slug) ?? null) : null;
 	return by(wanted) ?? by(fallback) ?? fleets.find((f) => f.thisShip) ?? fleets[0] ?? null;

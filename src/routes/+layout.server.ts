@@ -35,7 +35,7 @@ async function fleetChip(wanted: string | null): Promise<FleetsView | null> {
 	return Promise.race([currentFleets(wanted).catch(() => null), late]);
 }
 
-export const load: LayoutServerLoad = async ({ request, cookies, locals }) => {
+export const load: LayoutServerLoad = async ({ request, cookies, locals, url }) => {
 	const features = await featureSettings();
 	// A fleet member's live review panel (lib/fleetreview.ts) gets none of the captain's data: only
 	// the switches, where previews open through the relay, and a token for that review alone.
@@ -97,8 +97,12 @@ export const load: LayoutServerLoad = async ({ request, cookies, locals }) => {
 		// Fleet's comms routes are there (Fleet on, past its first version, with `cloud`): until
 		// then a task's and a project's *Ask the fleet to review* never ask /api/fleet/comms/reviews.
 		fleetComms: (await fleetCloud()) !== null,
-		// The header's fleet chip: the fleet the captain is looking at, and their others.
-		fleetChip: fleet ? await fleetChip(cookies.get(FLEET_COOKIE) ?? null) : null,
+		// The header's fleet switcher: the fleet selected, and the captain's others. A link naming a
+		// fleet (`?fleet=`) selects it (fleet/+layout.server.ts sets the cookie and drops it), so the
+		// switcher reads it too: it follows that link, and reads the cookie again once it is gone.
+		fleetChip: fleet
+			? await fleetChip(url.searchParams.get('fleet') ?? cookies.get(FLEET_COOKIE) ?? null)
+			: null,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.

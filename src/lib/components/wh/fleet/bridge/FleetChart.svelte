@@ -4,7 +4,7 @@
 	import { initials } from '$lib/fleets';
 
 	/**
-	 * Fleet's chart: This Mac → the gateway → the fleets it is in → the ships of the crew shown.
+	 * Fleet's chart: This Mac → the gateway → the fleet selected → the ships of its crew.
 	 * Lines are coloured by how things stand (green connected, gold while a key is awaited, red
 	 * when the gateway refuses this Mac) and dashed while not connected or a ship is offline;
 	 * live lines carry a slow dotted flow, the gateway's compass ring turns, and a ship with a
@@ -34,7 +34,7 @@
 		stage: 'no-gateway' | 'not-connected' | 'waiting' | 'connected';
 		/** This Mac's link to the gateway, once connected: its tone and its label. */
 		link: { tone: 'ok' | 'need' | 'trouble'; label: string };
-		/** The captain's team fleets, each with the line under its name. */
+		/** The fleet selected in the header (or a line saying none is), with the line under its name. */
 		fleets: { slug: string; name: string; sub: string }[];
 		/** The fleet whose crew shows (its ships are drawn), or null. */
 		showing: string | null;
@@ -382,15 +382,7 @@
 					>+{f.more} more in the crew below</text
 				>
 			{/if}
-			{#if f.slug && f.slug !== showing}
-				<a
-					href="/fleet?fleet={encodeURIComponent(f.slug)}"
-					data-sveltekit-noscroll
-					aria-label="Show {f.name}’s crew">{@render fleetBox(f.name, f.sub, false, f.y, f.slug)}</a
-				>
-			{:else}
-				{@render fleetBox(f.name, f.sub, f.ghost, f.y, f.slug)}
-			{/if}
+			{@render fleetBox(f.name, f.sub, f.ghost, f.y, f.slug)}
 		{/each}
 
 		<!-- the gateway -->
@@ -631,10 +623,6 @@
 	}
 	.fleet.sel rect {
 		stroke: color-mix(in oklab, var(--gold) 60%, var(--card));
-	}
-	a:hover .fleet rect,
-	a:focus-visible .fleet rect {
-		stroke: var(--gold);
 	}
 	.fleet .fn {
 		font-size: 13px;

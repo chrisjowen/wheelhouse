@@ -13,7 +13,6 @@
 	import PanelHead from '$lib/components/wh/fleet/panels/PanelHead.svelte';
 	import PanelPill from '$lib/components/wh/fleet/panels/PanelPill.svelte';
 	import AccessRemoved from '$lib/components/wh/fleet/journey/AccessRemoved.svelte';
-	import FleetSwitch from '$lib/components/wh/fleet/journey/FleetSwitch.svelte';
 	import NoFleet from '$lib/components/wh/fleet/journey/NoFleet.svelte';
 
 	/**
@@ -115,7 +114,6 @@
 		{/snippet}
 	</PanelHead>
 
-	<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
 	{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
 
 	{#if result && !result.ok}

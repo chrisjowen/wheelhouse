@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Anchor, Link2, Mail, UserRound, UsersRound } from '@lucide/svelte';
+	import { Anchor, Link2, Mail, UsersRound } from '@lucide/svelte';
 	import { roleWord, type FleetsList } from '$lib/fleets';
 	import PanelHead from '../panels/PanelHead.svelte';
 	import FleetRail from './FleetRail.svelte';
 
 	/**
 	 * Step 2: this Mac is connected; the captain makes a fleet or joins one. Invites
-	 * waiting for them by name come first, one click from joining; then a team fleet,
-	 * "Just me" while they have no fleet of their own, and an invite link pasted.
+	 * waiting for them by name come first, one click from joining; then a team fleet, and an
+	 * invite link pasted. There is no personal fleet: the captain is in a fleet, or in none.
 	 */
 	let { list, first }: { list: FleetsList; first: boolean } = $props();
 
@@ -62,7 +62,7 @@
 	<h2 id="fleet-choose-title" class="section-label">
 		{list.waiting.length ? 'Or' : 'Choose one'}
 	</h2>
-	<div class="mt-3 grid gap-4 md:grid-cols-3">
+	<div class="mt-3 grid gap-4 md:grid-cols-2">
 		{#if list.canCreate.team}
 			<a
 				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
@@ -89,20 +89,6 @@
 					>Making team fleets is off for your account on this gateway. Join one instead.</span
 				>
 			</div>
-		{/if}
-		{#if list.canCreate.personal}
-			<a
-				class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"
-				href="/fleet/new?kind=personal"
-				data-testid="fleet-choose-personal"
-			>
-				<span class="flex items-center gap-2.5 font-medium"
-					><UserRound class="size-4 text-muted-foreground" aria-hidden="true" />Just me</span
-				>
-				<span class="mt-2 block text-sm text-muted-foreground"
-					>A fleet of your own: every machine of yours in it, nobody else.</span
-				>
-			</a>
 		{/if}
 		<a
 			class="block rounded-lg border bg-card px-4 py-4 hover:bg-muted/40"

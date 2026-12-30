@@ -1005,15 +1005,39 @@ describe('@ mentions in a captain’s several team fleets', () => {
 		});
 	});
 
-	it('asks which fleet while none of them is selected', () => {
-		(page.data as Record<string, unknown>).fleetChip = null;
+	it('follows the fleet selected in the header: switching once moves the mention and its people', () => {
+		(page.data as Record<string, unknown>).fleetChip = {
+			paired: true,
+			list: null,
+			error: null,
+			current: { slug: 'harbour-labs', name: 'Harbour Labs' }
+		};
+		unmount(app);
+		open();
+		type('@');
+		expect(options().map((o) => o.textContent?.trim().split(/\s+/)[0])).toEqual([
+			'@fleet',
+			'@nina'
+		]);
+		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('[data-fleet-in]')?.textContent?.trim()).toBe('in Harbour Labs');
+	});
+
+	it('never asks which fleet while none is selected: it says to select one in the header', () => {
+		(page.data as Record<string, unknown>).fleetChip = {
+			paired: true,
+			list: null,
+			error: null,
+			current: null
+		};
 		unmount(app);
 		open();
 		type('@');
 		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
 		flushSync();
-		const which = document.querySelector<HTMLSelectElement>('[data-fleet-which]')!;
-		expect([...which.options].map((o) => o.value)).toEqual(['harbour-labs', 'larkspur']);
+		expect(document.querySelector('[data-fleet-which]')).toBeNull();
 		expect(document.querySelector('[data-fleet-in]')).toBeNull();
+		expect(document.querySelector('[data-fleet-unpicked]')).not.toBeNull();
 	});
 });

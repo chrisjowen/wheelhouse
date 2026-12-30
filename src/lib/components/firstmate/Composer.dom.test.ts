@@ -793,7 +793,7 @@ describe('@ mentioning the fleet', () => {
 		expect(document.querySelector('[data-fleet-mention]')).toBeNull();
 	});
 
-	it('tells the fleet the captain is looking at, never asking which, whatever was sent last', async () => {
+	it('tells the fleet selected in the header, never asking which', async () => {
 		unmount(app);
 		document.body.innerHTML = '';
 		app = mount(Composer, {
@@ -809,8 +809,7 @@ describe('@ mentioning the fleet', () => {
 					{ slug: 'org_core', name: 'Core Wheelhouse' },
 					{ slug: 'org_test', name: 'Test' }
 				],
-				fleetCurrent: 'org_test',
-				fleetIn: 'org_core'
+				fleetCurrent: 'org_test'
 			}
 		});
 		flushSync();
@@ -830,7 +829,7 @@ describe('@ mentioning the fleet', () => {
 		});
 	});
 
-	it('asks which fleet when the captain is in several and none is selected, starting at the current one', async () => {
+	it('never asks which fleet: with none selected among several, it says to select one in the header', async () => {
 		unmount(app);
 		document.body.innerHTML = '';
 		app = mount(Composer, {
@@ -846,28 +845,24 @@ describe('@ mentioning the fleet', () => {
 					{ slug: 'org_core', name: 'Core Wheelhouse' },
 					{ slug: 'org_test', name: 'Test' }
 				],
-				fleetIn: 'org_test'
+				fleetCurrent: null
 			}
 		});
 		flushSync();
 		type('@');
 		options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
 		flushSync();
-		const which = document.querySelector<HTMLSelectElement>('[data-fleet-which]')!;
-		expect([...which.options].map((o) => o.textContent)).toEqual(['Core Wheelhouse', 'Test']);
-		expect(which.value).toBe('org_test');
-		which.value = 'org_core';
-		which.dispatchEvent(new Event('change', { bubbles: true }));
-		flushSync();
+		expect(document.querySelector('[data-fleet-which]')).toBeNull();
+		expect(document.querySelector('select[aria-label="Which fleet"]')).toBeNull();
+		expect(document.querySelector('[data-fleet-unpicked]')?.textContent).toContain(
+			'select one in the header'
+		);
 		type('shipping today');
 		click(send());
-		await vi.waitFor(() => expect(told).toHaveBeenCalled());
-		expect(told).toHaveBeenCalledWith({
-			to: { fleet: true },
-			kind: 'note',
-			words: 'shipping today',
-			fleet: 'org_core'
-		});
+		await vi.waitFor(() =>
+			expect(document.body.textContent).toContain('Select a fleet in the header first')
+		);
+		expect(told).not.toHaveBeenCalled();
 	});
 
 	it('asks no fleet of a captain in one', () => {
