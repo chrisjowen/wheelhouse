@@ -6,7 +6,6 @@
 	import type { SlotEntry } from '$lib/plugins/types';
 	import PluginElement from '$lib/components/wh/plugins/PluginElement.svelte';
 	import AccessRemoved from '$lib/components/wh/fleet/journey/AccessRemoved.svelte';
-	import FleetSwitch from '$lib/components/wh/fleet/journey/FleetSwitch.svelte';
 	import NoFleet from '$lib/components/wh/fleet/journey/NoFleet.svelte';
 
 	/**
@@ -81,7 +80,6 @@
 {:else}
 	<!-- What sits above the chat keeps the page's gutter; the chat itself runs edge to edge. -->
 	<div class="px-4 empty:hidden sm:px-6 lg:px-10 [&>:last-child]:mb-4">
-		<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
 		{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
 		{#if notice}
 			<p
@@ -111,7 +109,7 @@
 {/if}
 
 <style>
-	/* The chat fills what the page leaves below the fleet switcher, flat like Firstmate's own chat. */
+	/* The chat fills what the page leaves below its notices, flat like Firstmate's own chat. */
 	.fleet-chat :global(.fct) {
 		height: 100%;
 		border: 0;

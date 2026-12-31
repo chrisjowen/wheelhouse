@@ -18,7 +18,6 @@
 	import PanelDetails from '../panels/PanelDetails.svelte';
 	import PanelHead from '../panels/PanelHead.svelte';
 	import AccessRemoved from './AccessRemoved.svelte';
-	import FleetSwitch from './FleetSwitch.svelte';
 	import MachineCard from './MachineCard.svelte';
 	import PersonFace from './PersonFace.svelte';
 
@@ -75,16 +74,14 @@
 			)
 			.slice(0, 4)
 	);
-	const chips = $derived(shipFleets(list).map((f) => (f.kind === 'personal' ? 'Just me' : f.name)));
+	const chips = $derived(shipFleets(list).map((f) => f.name));
 </script>
 
 <PanelHead
 	kicker="Fleet · {roleWord(fleet.role)}"
-	title={fleet.kind === 'personal' ? 'Your own' : fleet.name}
+	title={fleet.name}
 	gold="fleet"
-	sub={fleet.kind === 'personal'
-		? 'Every machine of yours, and nobody else.'
-		: `You’re ${fleet.role === 'owner' || fleet.role === 'admin' ? 'an' : 'a'} ${fleet.role} here. People, roles and invites are kept on Fleetyard.`}
+	sub={`You’re ${fleet.role === 'owner' || fleet.role === 'admin' ? 'an' : 'a'} ${fleet.role} here. People, roles and invites are kept on Fleetyard.`}
 	testid="fleet-title"
 >
 	{#snippet aside()}
@@ -106,8 +103,6 @@
 		</div>
 	{/snippet}
 </PanelHead>
-
-<FleetSwitch fleets={list.fleets} current={fleet} />
 
 {#if removed}<AccessRemoved {fleet} shipId={list.ship.id} />{/if}
 

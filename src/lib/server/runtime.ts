@@ -165,7 +165,7 @@ import { NotifyRules, type StepNotify } from './cloud/notify-rules';
 import type { OutgoingShipEvent } from '../shipevents';
 import { cloudDir } from './cloud/settings';
 import { parseFleetsList, type CloudFleets } from './cloud/fleets';
-import { chooseFleet, type FleetsView } from '../fleets';
+import { NO_FLEET, chooseFleet, teamFleetsOf, type FleetsView } from '../fleets';
 
 /**
  * Process-wide wiring: one adapter, one collector, one evidence reader, one
@@ -1520,10 +1520,11 @@ export async function fleetMembersCloud(): Promise<CloudFleets | null> {
 }
 
 /**
- * The captain's fleets for Fleet's pages and the header's fleet chip: the Fleet plugin's
- * `fleets` provider (`GET /v1/fleets` through its `cloud` capability, kept a minute),
- * and the fleet to show, the one named by `wanted` (the fleet cookie) while the
- * captain is still in it, else the fleet document's.
+ * The captain's fleets for Fleet's pages and the header's fleet switcher: the Fleet plugin's
+ * `fleets` provider (`GET /v1/fleets` through its `cloud` capability, kept a minute), team
+ * fleets only (there is no personal fleet), and the fleet selected: none when `wanted` (the
+ * fleet cookie) is `NO_FLEET`, else the one it names while the captain is still in it, else
+ * the fleet document's.
  */
 export async function currentFleets(wanted: string | null = null): Promise<FleetsView> {
 	const none: FleetsView = { paired: false, list: null, error: null, current: null };
@@ -1543,13 +1544,14 @@ export async function currentFleets(wanted: string | null = null): Promise<Fleet
 	// A gateway without fleets answers 404 (§6.14): the pages show the fleet document alone.
 	if (!answer.ok)
 		return answer.status === 404 ? paired : { ...paired, error: answer.message ?? null };
-	const list = parseFleetsList(answer.value);
-	if (!list)
+	const parsed = parseFleetsList(answer.value);
+	if (!parsed)
 		return { ...paired, error: 'Fleetyard’s answer is not one this Wheelhouse understands.' };
+	const list = teamFleetsOf(parsed);
 	const doc = (await localFleet().read())?.document ?? null;
 	const current = chooseFleet(list.fleets, wanted, doc?.org.slug);
-	// The fleet the captain picked is the one this ship's events go to (cloud/ship-events.ts).
-	if (wanted && current?.slug === wanted)
+	// The fleet the captain selected, or none, is where this ship's events go (cloud/ship-events.ts).
+	if (wanted && (wanted === NO_FLEET || current?.slug === wanted))
 		void gse[SHIP_EVENTS]?.events.lookAt(wanted).catch(() => {});
 	return { paired: true, list, error: null, current };
 }

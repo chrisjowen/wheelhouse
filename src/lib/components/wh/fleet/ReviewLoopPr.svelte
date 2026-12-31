@@ -17,6 +17,7 @@
 		prLoop,
 		withdraw
 	} from '$lib/client/reviewloop';
+	import { selectedFleet } from '$lib/client/fleets';
 	import {
 		isOpen,
 		LIMITS,
@@ -33,13 +34,14 @@
 	 * to a teammate by name or anyone in the fleet, with a note; then where the request
 	 * stands, step by step, and the verdict when it lands, with **Let my first mate apply
 	 * this**. With nobody else in the fleet it offers Invite a teammate instead. While the loop is off for every fleet this Mac is in, the PR keeps the comms ask
-	 * (AskFleetReview). The PR is the task's own: the server never takes an address from here.
+	 * (AskFleetReview). It asks the fleet selected in the header, never which; with another
+	 * selected, or none, it says so. The PR is the task's own: the server never takes an address
+	 * from here.
 	 */
 	let { taskId, prUrl, open }: { taskId: string; prUrl: string; open: boolean } = $props();
 
 	let view = $state<PrLoopView | null>(null);
 	let loaded = $state(false);
-	let fleet = $state('');
 	let to = $state('anyone');
 	let note = $state('');
 	let busy = $state<string | null>(null);
@@ -51,7 +53,6 @@
 		if (id !== taskId) return;
 		view = v;
 		loaded = true;
-		if (v && !v.fleets.some((f) => f.slug === fleet)) fleet = v.fleets[0]?.slug ?? '';
 	}
 
 	$effect(() => {
@@ -61,6 +62,8 @@
 
 	const current = $derived(view?.requests.find(isOpen) ?? null);
 	const earlier = $derived(view?.requests.filter((r) => r !== current).slice(0, 3) ?? []);
+	/** The fleet selected in the header, while the loop is on there; '' otherwise. */
+	const fleet = $derived(view?.fleets.find((f) => f.slug === selectedFleet())?.slug ?? '');
 	const teammates = $derived(view?.fleets.find((f) => f.slug === fleet)?.teammates ?? []);
 	const fleetName = $derived(view?.fleets.find((f) => f.slug === fleet)?.name ?? fleet);
 	const applying = $derived(
@@ -110,6 +113,15 @@
 	<section class="mt-3 space-y-3 text-sm" data-testid="review-loop">
 		{#if current}
 			{@render request(current)}
+		{:else if open && !fleet}
+			<p
+				class="rounded-lg border border-dashed bg-card px-3 py-3 text-muted-foreground"
+				data-testid="review-loop-unselected"
+			>
+				To ask the fleet to review, select {view.fleets.length === 1
+					? view.fleets[0].name
+					: 'the fleet'} in the header’s Fleet switcher.
+			</p>
 		{:else if open && !teammates.some((t) => t.login)}
 			<div class="space-y-2 rounded-lg border bg-card px-3 py-3" data-testid="review-loop-invite">
 				<p class="mono-label">Ask the fleet to review</p>
@@ -134,17 +146,6 @@
 			>
 				<p class="mono-label">Ask the fleet to review</p>
 				<div class="flex flex-wrap items-center gap-2">
-					{#if view.fleets.length > 1}
-						<label class="sr-only" for="review-loop-fleet">Fleet</label>
-						<select
-							id="review-loop-fleet"
-							class="h-8 rounded-md border bg-background px-2 text-sm"
-							bind:value={fleet}
-							disabled={busy !== null}
-						>
-							{#each view.fleets as f (f.slug)}<option value={f.slug}>{f.name}</option>{/each}
-						</select>
-					{/if}
 					<label class="sr-only" for="review-loop-to">Who reviews it</label>
 					<select
 						id="review-loop-to"

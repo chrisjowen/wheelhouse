@@ -73,9 +73,9 @@
 	 * after Firstmate restarted) goes with the next message.
 	 * With `ontellfleet` (Fleet's notifications on), "@" offers the fleet and its people:
 	 * a message that mentions them goes to them, as the kind picked beside the mention
-	 * (a note, a review request, …), and never to Firstmate. A captain in several team fleets
-	 * tells the one they are looking at (`fleetCurrent`), never asked again; with none of
-	 * them selected, they pick which beside it (`fleets`), starting at `fleetIn`.
+	 * (a note, a review request, …), and never to Firstmate. It goes to the fleet selected in
+	 * the header (`fleetCurrent`), never asked which; with no fleet selected while the captain
+	 * is in several, the bar says to select one there.
 	 */
 	let {
 		via,
@@ -97,7 +97,6 @@
 		fleetKind = 'note',
 		fleets = [],
 		fleetCurrent = null,
-		fleetIn = null,
 		context = null,
 		hint = null
 	}: {
@@ -136,12 +135,10 @@
 		fleetPeople?: { login: string; name: string }[];
 		/** The kind a mention starts as (a review request for a task with a PR). */
 		fleetKind?: NotifyKind;
-		/** The team fleets the captain is in: with more than one, a mention picks which. */
+		/** The team fleets the captain is in. */
 		fleets?: { slug: string; name: string }[];
-		/** The fleet the captain is looking at: while it is one of them, every mention goes there. */
+		/** The fleet selected in the header: while it is one of them, every mention goes there. */
 		fleetCurrent?: string | null;
-		/** With none of them selected, the fleet a mention starts at, when it is one (else the first). */
-		fleetIn?: string | null;
 		/** What goes with the next message, after its words (not shown in its bubble). */
 		context?: string | null;
 		/** The box's placeholder in place of the usual one. */
@@ -219,10 +216,10 @@
 	/** Who the message mentions (`@fleet`, `@maya`), and the kind it goes to them as. */
 	let mentioned = $state<NotifyTo[]>([]);
 	let fleetAs = $state<NotifyKind>('note');
-	/** Which fleet it goes to, when the captain is in several. */
-	let fleetTo = $state<string | null>(null);
 	/** The selected fleet, while it is one of theirs: a mention goes there without asking. */
 	const fleetHere = $derived(fleets.find((f) => f.slug === fleetCurrent) ?? null);
+	/** In several fleets with none selected: a mention waits until one is, in the header. */
+	const fleetUnpicked = $derived(fleets.length > 1 && !fleetHere);
 	const mentionTo = $derived(mentioned.length ? mentionsTo(mentioned) : null);
 
 	const fleet = $derived(currentFleet());
@@ -302,10 +299,7 @@
 		mentioned = [...editor.querySelectorAll<HTMLElement>('[data-mention]')].map(
 			(el) => JSON.parse(el.dataset.mention!) as NotifyTo
 		);
-		if (!was && mentioned.length) {
-			fleetAs = fleetKind;
-			fleetTo = fleets.some((f) => f.slug === fleetIn) ? fleetIn : (fleets[0]?.slug ?? null);
-		}
+		if (!was && mentioned.length) fleetAs = fleetKind;
 		const sel = window.getSelection();
 		const node = sel?.anchorNode;
 		if (!sel || !sel.isCollapsed || !(node instanceof Text) || !editor.contains(node)) {
@@ -500,10 +494,13 @@
 				error = 'Files can’t go to the fleet: send them to Firstmate on their own.';
 				return;
 			}
+			if (fleetUnpicked) {
+				error = 'Select a fleet in the header first: the mention goes to that one.';
+				return;
+			}
 			error = null;
 			const words = compose(pieces(editor, editor)).trim();
-			const pick = fleetHere?.slug ?? fleetTo;
-			const which = fleets.length > 1 && pick ? { fleet: pick } : {};
+			const which = fleets.length > 1 && fleetHere ? { fleet: fleetHere.slug } : {};
 			if (await ontellfleet({ to, kind: fleetAs, words, ...which })) {
 				// eslint-disable-next-line svelte/no-dom-manipulating -- the editor's content is the captain's, never Svelte's
 				editor.innerHTML = '';
@@ -738,20 +735,10 @@
 						>{/each}</select
 				>
 			</label>
-			{#if fleets.length > 1 && !fleetHere}
-				<label class="flex min-w-0 items-center gap-1.5">
-					<span class="max-sm:sr-only">in</span>
-					<select
-						class="fleet-kind min-w-0"
-						value={fleetTo}
-						onchange={(e) => (fleetTo = e.currentTarget.value)}
-						aria-label="Which fleet"
-						data-fleet-which
-						>{#each fleets as f (f.slug)}<option value={f.slug} selected={f.slug === fleetTo}
-								>{f.name}</option
-							>{/each}</select
-					>
-				</label>
+			{#if fleetUnpicked}
+				<span class="min-w-0 truncate text-warning" data-fleet-unpicked
+					>No fleet selected: select one in the header</span
+				>
 			{/if}
 			<span class="ml-auto shrink-0 text-muted-foreground max-sm:hidden">Not sent to Firstmate</span
 			>
