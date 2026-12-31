@@ -1,1 +1,11 @@
 no_ci: true
+
+# The gateway (packages/gateway) is a package of its own, with its own packages and suite, which
+# Wheelhouse's own tests never run. CI runs it only when a change touches it
+# (scripts/gateway-changed.mjs lists what counts), and so does the Test step here.
+test:
+  instructions: |
+    Wheelhouse's own tests (npm run test:unit, test:integration, test:smoke) never run the gateway's suite (packages/gateway).
+    Run `node scripts/gateway-changed.mjs <base>`, with the branch this run targets as <base> (origin/dev unless it targets another).
+    Only when it exits 0 (it names the files that touch the gateway), also run the gateway's checks from packages/gateway: `npm ci --prefix packages/gateway`, then `npm run check --prefix packages/gateway` and `npm test --prefix packages/gateway`, and `npm run test:browser --prefix packages/gateway` (passkeys in headless Chrome) when Chrome is installed.
+    When it exits 1, do not install or run the gateway's tests; say they were skipped because the change does not touch the gateway.

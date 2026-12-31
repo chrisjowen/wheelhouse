@@ -1,0 +1,7 @@
+# Packing @chrisjowen/wheelhouse reads this instead of .gitignore here: the package ships the
+# built gateway (dist/), which git leaves out.
+.serena/
+node_modules/
+.data/
+.env
+.env.*

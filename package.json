@@ -40,9 +40,6 @@
 		"packages/gateway/LICENSE",
 		"packages/gateway/THIRD_PARTY_NOTICES.txt"
 	],
-	"workspaces": [
-		"packages/gateway"
-	],
 	"publishConfig": {
 		"access": "public"
 	},
@@ -51,13 +48,14 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build && npm run build:cli && npm run build -w packages/gateway",
+		"build": "vite build && npm run build:cli",
 		"build:cli": "esbuild cli/main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/cli.js && esbuild cli/vault/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/wh-vault.js && esbuild src/lib/server/soundings/probe-main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/soundings-probe.js && node cli/build-events.mjs",
+		"build:gateway": "npm ci --prefix packages/gateway --no-audit --no-fund && npm run build --prefix packages/gateway",
 		"preview": "vite preview",
 		"preview:fleet": "node scripts/preview-fleet.mjs start",
 		"preview:fleet:stop": "node scripts/preview-fleet.mjs stop",
 		"prepare": "svelte-kit sync || echo ''",
-		"prepack": "npm run build && npm run gen:operations",
+		"prepack": "npm run build && npm run build:gateway && npm run gen:operations",
 		"gen:operations": "node scripts/gen-operations.mjs",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.cli.json",
 		"lint": "prettier --check . && eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ .",

@@ -17,8 +17,9 @@ Hosted gateway: sign in and reach the Wheelhouse running on your own machines.
 
 ## Develop
 
-This package is an npm workspace of Wheelhouse: run `npm ci` at the repository root, then these here
-(or with `-w packages/gateway` from the root).
+This package has its own packages and lockfile, apart from Wheelhouse's: run `npm ci` here, then these
+here. From the repository root, `npm run build:gateway` installs and builds it. Wheelhouse builds,
+runs and tests without it, and its CI runs these only when a change touches this package.
 
 ```sh
 npm test            # end to end: gateway (PGlite in memory) + reference connector + fake Wheelhouse

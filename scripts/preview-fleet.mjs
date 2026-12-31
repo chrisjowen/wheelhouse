@@ -16,6 +16,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -161,8 +162,8 @@ async function waitFor(name, url, ok = (r) => r.status === 200, seconds = 120) {
 }
 
 /**
- * The gateway's source: this repository's packages/gateway, built each start (its packages are this
- * repository's), or the checkout named, built once.
+ * The gateway's source: this repository's packages/gateway, built each start (its packages are its
+ * own, installed when its lockfile is newer than them), or the checkout named, built once.
  */
 function gatewayCheckout() {
 	if (ownSource && !existsSync(path.join(gatewaySource, 'package.json')))
@@ -171,8 +172,14 @@ function gatewayCheckout() {
 	const commit = head.stdout?.trim() || 'unknown';
 	const main = path.join(gatewaySource, 'dist', 'main.js');
 	if (!ownSource) {
+		const installed = path.join(gatewaySource, 'node_modules', '.package-lock.json');
+		const lock = path.join(gatewaySource, 'package-lock.json');
+		if (!existsSync(installed) || statSync(lock).mtimeMs > statSync(installed).mtimeMs) {
+			say("installing the gateway's packages (packages/gateway)");
+			run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: gatewaySource });
+		}
 		say('building the gateway (packages/gateway)');
-		run('npm', ['run', 'build', '-w', 'packages/gateway'], { cwd: root });
+		run('npm', ['run', 'build'], { cwd: gatewaySource });
 	} else if (!existsSync(main)) {
 		say(`building the gateway at ${commit.slice(0, 7)}`);
 		run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: gatewaySource });
