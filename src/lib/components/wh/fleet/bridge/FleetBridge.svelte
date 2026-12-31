@@ -193,12 +193,11 @@
 						tab: 'gateway',
 						id: 'fleets',
 						tone: null,
-						...(teamFleets.length
-							? {
-									value: `${teamFleets.length} ${teamFleets.length === 1 ? 'fleet' : 'fleets'}`,
-									hint: fleet ? `you’re ${memberRole(fleet.role)} · ${fleet.name}` : 'yours'
-								}
-							: { value: 'No fleets yet', hint: 'create one or join one' })
+						...(fleet
+							? { value: fleet.name, hint: `you’re ${memberRole(fleet.role)}` }
+							: teamFleets.length
+								? { value: 'No fleet selected', hint: 'pick one in the header' }
+								: { value: 'No fleets yet', hint: 'create one or join one' })
 					}
 				]
 			: [connection]
@@ -227,18 +226,21 @@
 						label: view.ship?.pairedAt ? `connected · ${ago(view.ship.pairedAt, now)}` : 'connected'
 					}
 	);
-	const chartFleets = $derived(
-		teamFleets.map((f) => {
-			if (f.slug !== fleet?.slug)
-				return { slug: f.slug, name: f.name, sub: `${memberRole(f.role)} · show crew ›` };
-			const others = crew.filter((m) => !m.you && m.ships.length);
-			return {
-				slug: f.slug,
-				name: f.name,
-				sub: `${memberRole(f.role)} · ${others.filter((m) => m.online).length} of ${others.length} online`
-			};
-		})
-	);
+	// The fleet selected, alone: the chart never shows another's crew.
+	const chartFleets = $derived.by(() => {
+		if (!fleet)
+			return teamFleets.length
+				? [{ slug: '', name: 'No fleet selected', sub: 'pick one in the header' }]
+				: [];
+		const others = crew.filter((m) => !m.you && m.ships.length);
+		return [
+			{
+				slug: fleet.slug,
+				name: fleet.name,
+				sub: `${memberRole(fleet.role)} · ${others.filter((m) => m.online).length} of ${others.length} online`
+			}
+		];
+	});
 	const chartSharing = $derived(
 		share
 			? {
@@ -539,7 +541,6 @@
 {:else if inFleet && fleet && people}
 	<Members
 		{fleet}
-		teams={teamFleets}
 		{people}
 		{machines}
 		gateway={gatewayName}
@@ -569,6 +570,18 @@
 						to. Your crew shows here once you’re in.
 					</p>
 					<div class="mt-4 flex flex-wrap justify-center gap-2.5">{@render createJoin(true)}</div>
+				</div>
+			{:else}
+				<div
+					class="mb-5 rounded-xl border border-dashed bg-card px-6 py-6 text-center"
+					data-testid="fleet-none-selected"
+				>
+					<p class="font-title text-2xl">No fleet <em class="text-gold">selected</em></p>
+					<p class="mx-auto mt-2 max-w-sm text-[0.8rem] text-muted-foreground">
+						Pick one in the header’s <b class="font-medium text-foreground">Fleet</b> switcher: its crew
+						shows here, and chat, people, alerts and mentions all use it.
+					</p>
+					<div class="mt-4 flex flex-wrap justify-center gap-2.5">{@render createJoin(false)}</div>
 				</div>
 			{/if}
 			{@render ghost(
@@ -669,15 +682,9 @@
 									{#if fleet?.slug === f.slug}
 										<span
 											class="inline-flex items-center gap-1.5 rounded-full border border-success/35 bg-success/10 px-2.5 py-0.5 text-xs text-success"
+											data-testid="fleet-selected"
 											><span class="size-1.5 rounded-full bg-success" aria-hidden="true"
-											></span>Showing</span
-										>
-									{:else}
-										<a
-											class="rounded-md border px-2.5 py-1 text-[0.8rem] hover:bg-muted/40"
-											href="/fleet?fleet={encodeURIComponent(f.slug)}"
-											data-sveltekit-noscroll
-											data-testid="fleet-members-link">Show crew</a
+											></span>Selected</span
 										>
 									{/if}
 								</li>
@@ -691,7 +698,7 @@
 					</p>
 				{/if}
 				<p class="mt-2.5 text-[0.8rem] text-muted-foreground">
-					Fleets are made, joined and managed on {gatewayName}.
+					Select one in the header’s Fleet switcher. Fleets are made, joined and managed on {gatewayName}.
 				</p>
 			</div>
 			<div class="px-4 py-4">

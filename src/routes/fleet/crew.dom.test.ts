@@ -419,12 +419,70 @@ describe('Fleet’s crew', () => {
 		(q('fleet-tab-gateway') as HTMLButtonElement).click();
 		flushSync();
 		expect(q('fleet-rail')?.getAttribute('data-tab')).toBe('gateway');
-		// The fleets, with the one shown marked, then the Gateway card.
+		// The fleets, with the one selected marked, then the Gateway card.
 		expect(words('fleet-fleets')).toContain('Larkspur Market');
-		expect(words('fleet-fleets')).toContain('Showing');
+		expect(words('fleet-selected')).toBe('Selected');
 		expect(q('fleet-gateways')).not.toBeNull();
-		expect(words('band-fleets')).toContain('1 fleet');
-		expect(words('band-fleets')).toContain('you’re Owner · Larkspur Market');
+		expect(words('band-fleets')).toContain('Larkspur Market');
+		expect(words('band-fleets')).toContain('you’re Owner');
+	});
+
+	it('shows the fleet selected in the header alone, with no switch of its own', () => {
+		const core: FleetEntry = {
+			...fleet('member'),
+			id: 'f-2',
+			slug: 'core',
+			name: 'Core Wheelhouse'
+		};
+		const both = fleets(fleet('owner'));
+		both.list!.fleets.push(core);
+		app = mount(Page, {
+			target: document.body,
+			props: {
+				data: {
+					membership: view,
+					relayGateway: null,
+					remoteAccess: null,
+					fleets: both,
+					fleet: fleet('owner'),
+					people: people('owner'),
+					machines
+				} as never
+			}
+		});
+		flushSync();
+		expect(words('members-title')).toBe('Larkspur Market');
+		// No chip row, Show crew link or chart link picks another fleet here: the header does.
+		expect(q('members-fleets')).toBeNull();
+		expect(q('fleet-members-link')).toBeNull();
+		expect(document.querySelector('a[href*="fleet="]')).toBeNull();
+		expect(q('fleet-chart')?.querySelector('[data-chart-fleet="core"]')).toBeNull();
+		expect(document.body.textContent).not.toContain('Just me');
+	});
+
+	it('says to pick a fleet in the header while none is selected', () => {
+		const none = fleets(fleet('owner'));
+		none.current = null;
+		app = mount(Page, {
+			target: document.body,
+			props: {
+				data: {
+					membership: view,
+					relayGateway: null,
+					remoteAccess: null,
+					fleets: none,
+					fleet: null,
+					people: null,
+					machines: null
+				} as never
+			}
+		});
+		flushSync();
+		expect(words('fleet-none-selected')).toContain('No fleet selected');
+		expect(words('fleet-none-selected')).toContain('Fleet switcher');
+		expect(document.querySelector('[data-member]')).toBeNull();
+		expect(q('fleet-chart')?.textContent).toContain('No fleet selected');
+		expect(words('band-fleets')).toContain('No fleet selected');
 	});
 
 	it('draws the fleet on the chart: this Mac, the gateway, the fleet and the crew’s ships', async () => {

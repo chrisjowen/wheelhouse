@@ -1,6 +1,7 @@
 import { invalidateAll } from '$app/navigation';
+import { page } from '$app/state';
 import { SESSION_HEADER } from '$lib/client/messages';
-import { FLEET_COOKIE, type FleetsResult } from '$lib/fleets';
+import { FLEET_COOKIE, NO_FLEET, type FleetsResult, type FleetsView } from '$lib/fleets';
 
 /**
  * A change to the captain's fleets, made here in their own browser (POST
@@ -39,7 +40,7 @@ export async function fleetsChange<T>(
 	}
 }
 
-/** The fleet the captain chose to look at (the fleet cookie's slug), if they chose one. */
+/** The fleet the captain selected (the fleet cookie's slug, or `NO_FLEET`), if they chose. */
 export function chosenFleet(): string | null {
 	if (typeof document === 'undefined') return null;
 	const got = document.cookie
@@ -54,8 +55,21 @@ export function chosenFleet(): string | null {
 	}
 }
 
-/** Show this fleet on Fleet's pages and in the chip from now on. */
-export async function lookAtFleet(slug: string): Promise<void> {
-	document.cookie = `${FLEET_COOKIE}=${encodeURIComponent(slug)}; path=/; max-age=31536000; samesite=lax`;
+/**
+ * The selected fleet's slug, as the header's fleet switcher shows it (else the fleet cookie's),
+ * or null for none: what a page, a mention or an ask uses, never asking which.
+ */
+export function selectedFleet(): string | null {
+	const slug =
+		(page.data.fleetChip as FleetsView | null | undefined)?.current?.slug ?? chosenFleet();
+	return slug === NO_FLEET ? null : slug;
+}
+
+/**
+ * Select this fleet, or none (`null`), from now on: every Fleet page, the chat's `@`
+ * mentions, alerts and ship events use it, without asking again.
+ */
+export async function lookAtFleet(slug: string | null): Promise<void> {
+	document.cookie = `${FLEET_COOKIE}=${encodeURIComponent(slug ?? NO_FLEET)}; path=/; max-age=31536000; samesite=lax`;
 	await invalidateAll();
 }

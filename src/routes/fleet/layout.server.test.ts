@@ -17,11 +17,15 @@ vi.mock('$lib/server/cloud/page', () => ({
 }));
 
 const { load } = await import('./+layout.server');
+let set: [string, string][] = [];
 const call = (q = '', path = '/fleet') =>
 	load({
 		request: new Request(`http://127.0.0.1:4310${path}${q}`),
 		url: new URL(`http://127.0.0.1:4310${path}${q}`),
-		cookies: { get: (name: string) => (name === 'wh-fleet' ? 'larkspur' : undefined) }
+		cookies: {
+			get: (name: string) => (name === 'wh-fleet' ? 'larkspur' : undefined),
+			set: (name: string, value: string) => set.push([name, value])
+		}
 	} as never);
 
 describe('the Fleet area, the Fleet plugin’s', () => {
@@ -35,11 +39,21 @@ describe('the Fleet area, the Fleet plugin’s', () => {
 		await expect(call()).resolves.toMatchObject({ fleets: { wanted: 'larkspur' } });
 	});
 
-	it('shows the fleet a link names over the cookie (a review topic opened from a task)', async () => {
+	it('selects the fleet a link names for every page, as the header switcher would, and drops it', async () => {
 		runtime.on = true;
-		await expect(call('?fleet=elsewhere')).resolves.toMatchObject({
-			fleets: { wanted: 'elsewhere' }
+		set = [];
+		await expect(call('?fleet=elsewhere&topic=t1', '/fleet/chat')).rejects.toMatchObject({
+			status: 307,
+			location: '/fleet/chat?topic=t1'
 		});
+		expect(set).toEqual([['wh-fleet', 'elsewhere']]);
+		set = [];
+		await expect(call('?fleet=-')).rejects.toMatchObject({ status: 307, location: '/fleet' });
+		expect(set).toEqual([['wh-fleet', '-']]);
+		// Not a fleet's address: dropped, and nothing selected.
+		set = [];
+		await expect(call('?fleet=%3Cscript%3E')).rejects.toMatchObject({ location: '/fleet' });
+		expect(set).toEqual([]);
 	});
 
 	it('opens the old Membership, Members and Remote control addresses on Fleet, where each part is', async () => {
@@ -47,13 +61,11 @@ describe('the Fleet area, the Fleet plugin’s', () => {
 		for (const [path, q, to] of [
 			['/fleet/remotes', '', '/fleet?tab=remote'],
 			['/fleet/remotes', '?tab=share', '/fleet?tab=share'],
-			['/fleet/members', '?fleet=larkspur', '/fleet?fleet=larkspur'],
+			// A link naming a fleet selects it first (above), then opens the page without it.
+			['/fleet/members', '?fleet=larkspur', '/fleet/members'],
+			['/fleet/members', '', '/fleet'],
 			// Fleetyard's way back from an older hand-off still says what it did.
-			[
-				'/fleet/members',
-				'?fleet=larkspur&fleetyard=done&action=invite',
-				'/fleet?fleet=larkspur&fleetyard=done&action=invite'
-			],
+			['/fleet/members', '?fleetyard=done&action=invite', '/fleet?fleetyard=done&action=invite'],
 			['/fleet/people', '', '/fleet']
 		])
 			await expect(call(q, path), path + q).rejects.toMatchObject({ status: 307, location: to });

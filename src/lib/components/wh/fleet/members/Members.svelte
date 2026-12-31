@@ -35,8 +35,7 @@
 	import ShipFeed from './ShipFeed.svelte';
 
 	/**
-	 * Fleet's crew: the fleet's name (with a chip for each of the captain's team fleets, to show
-	 * another), then everyone in the fleet as a crew roster, one tile each with whether their
+	 * Fleet's crew: the name of the fleet selected in the header's switcher, then everyone in the fleet as a crew roster, one tile each with whether their
 	 * ship is online, how it is doing, how many tasks it reports moving and, where its captain
 	 * shares their work, the task it moved last; a tile opens the member's drawer (their
 	 * current tasks with each one's step and PR, their ships, and the latest from them). Beside
@@ -51,7 +50,6 @@
 	 */
 	let {
 		fleet,
-		teams = [],
 		people,
 		machines,
 		gateway,
@@ -64,8 +62,6 @@
 		hover = $bindable(null)
 	}: {
 		fleet: FleetEntry;
-		/** The captain's team fleets: with more than one, a chip each switches the crew shown. */
-		teams?: FleetEntry[];
 		people: FleetsResult<FleetPeople>;
 		machines: FleetsResult<FleetMachines> | null;
 		/** The gateway's name: Fleetyard, or the captain's own. */
@@ -272,24 +268,6 @@
 		{#if words.length > 1}{words.slice(0, -1).join(' ')}
 			<em class="text-gold">{words.at(-1)}</em>{:else}<em class="text-gold">{fleet.name}</em>{/if}
 	</h2>
-	{#if teams.length > 1}
-		<nav
-			class="flex flex-wrap gap-1.5 text-[0.8rem]"
-			aria-label="Fleets"
-			data-testid="members-fleets"
-		>
-			{#each teams as f (f.id)}
-				<a
-					class="rounded-full border px-3 py-1 {f.slug === fleet.slug
-						? 'border-gold/50 bg-gold/10 text-foreground'
-						: 'text-muted-foreground hover:text-foreground'}"
-					href="/fleet?fleet={encodeURIComponent(f.slug)}"
-					data-sveltekit-noscroll
-					aria-current={f.slug === fleet.slug ? 'page' : undefined}>{f.name}</a
-				>
-			{/each}
-		</nav>
-	{/if}
 	<span class="flex-1"></span>
 	<button
 		type="button"

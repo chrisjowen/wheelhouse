@@ -184,7 +184,7 @@ function show<P extends Record<string, unknown>>(
 }
 
 describe('Fleet → Overview, once this Mac is connected', () => {
-	it('offers step 2 in no fleet: the invite waiting first, then a team fleet, Just me or a link', () => {
+	it('offers step 2 in no fleet: the invite waiting first, then a team fleet or a link, never Just me', () => {
 		const l = list({
 			waiting: [
 				{
@@ -202,7 +202,8 @@ describe('Fleet → Overview, once this Mac is connected', () => {
 		expect(q('fleet-waiting')?.textContent).toContain('Dev Kapoor invited you');
 		expect(q('fleet-waiting-join')?.getAttribute('href')).toBe('/fleet/join?inviteId=i-1');
 		expect(q('fleet-choose-team')?.getAttribute('href')).toBe('/fleet/new');
-		expect(q('fleet-choose-personal')?.getAttribute('href')).toBe('/fleet/new?kind=personal');
+		expect(q('fleet-choose-personal')).toBeNull();
+		expect(document.body.textContent).not.toContain('Just me');
 		expect(q('fleet-choose-join')?.getAttribute('href')).toBe('/fleet/join');
 	});
 
