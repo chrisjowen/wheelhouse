@@ -382,7 +382,7 @@ export function gatewayCommand(over: Partial<GatewayCliDeps> = {}): Command {
 			}
 			if (!existsSync(deps.entry)) {
 				fail(
-					`the gateway is not built (${deps.entry} is missing). In a checkout, run npm run build -w packages/gateway.`
+					`the gateway is not built (${deps.entry} is missing). In a checkout, run npm run build:gateway.`
 				);
 				return;
 			}

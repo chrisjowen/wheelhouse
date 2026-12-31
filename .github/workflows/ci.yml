@@ -15,6 +15,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    # Whether this change touches the gateway (scripts/gateway-changed.mjs lists what counts): the
+    # gateway's jobs run only when it does, and must pass when they run. A pull request compares
+    # with its base branch, a push with the commit before it; when that cannot be told, they run.
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      gateway: ${{ steps.gateway.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Does it touch the gateway
+        id: gateway
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if node scripts/gateway-changed.mjs "$BASE"; then run=true; else run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   static:
     name: Type-check and lint
     runs-on: ubuntu-latest
@@ -78,10 +99,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/gateway/package-lock.json
 
       - name: Install
         run: npm ci
 
+      # prepack builds the gateway too (npm run build:gateway installs its own packages), so the
+      # package carries it, as `wheelhouse gateway start` needs.
       - name: Pack, install the package and start the CLI
         run: |
           tmp="$(mktemp -d)"
@@ -101,12 +127,15 @@ jobs:
         run: npx vitest run --project smoke
 
   gateway:
-    # The gateway (packages/gateway) type-checks and runs its own suite, files one at a time as its
-    # vitest config sets, once on each store it supports (WHC_TEST_STORE): SQLite, which `wheelhouse
-    # gateway start` uses by default, Postgres, as Fleetyard runs, and PGlite. The SQLite job also
-    # runs its passkey test in a real Chrome. GitHub-hosted only: a public repository's pull requests,
-    # forks' included, must never reach a self-hosted runner.
+    # The gateway (packages/gateway), a package of its own with its own packages, type-checks and
+    # runs its own suite, files one at a time as its vitest config sets, once on each store it
+    # supports (WHC_TEST_STORE): SQLite, which `wheelhouse gateway start` uses by default, Postgres,
+    # as Fleetyard runs, and PGlite. The SQLite job also runs its passkey test in a real Chrome. Only
+    # when the change touches the gateway (the changes job). GitHub-hosted only: a public
+    # repository's pull requests, forks' included, must never reach a self-hosted runner.
     name: Gateway (${{ matrix.store }})
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -127,6 +156,9 @@ jobs:
     env:
       WHC_TEST_STORE: ${{ matrix.store }}
       WHC_TEST_DATABASE_URL: postgresql://postgres:gateway-ci@127.0.0.1:5432/gateway
+    defaults:
+      run:
+        working-directory: packages/gateway
     steps:
       - uses: actions/checkout@v5
 
@@ -134,22 +166,23 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: packages/gateway/package-lock.json
 
       - name: Install
         run: npm ci
 
       - name: Type-check
         if: matrix.store == 'sqlite'
-        run: npm run check -w packages/gateway
+        run: npm run check
 
       # On a real Postgres one hosted test ("deletes an ephemeral machine once idle") races the
       # gateway's own idle sweep now and then, as it did before SQLite: that job retries a failed test once.
       - name: Tests
-        run: npm test -w packages/gateway -- ${{ matrix.store == 'postgres' && '--retry=1' || '' }}
+        run: npm test -- ${{ matrix.store == 'postgres' && '--retry=1' || '' }}
 
       - name: Passkeys in Chrome
         if: matrix.store == 'sqlite'
-        run: npm run test:browser -w packages/gateway
+        run: npm run test:browser
 
   android-tv:
     # The Google TV app (tv/android): the APKs a captain sideloads, kept as this run's artifact,

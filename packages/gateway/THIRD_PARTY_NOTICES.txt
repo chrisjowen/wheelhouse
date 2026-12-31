@@ -19,39 +19,43 @@ Linux and their packages keep their own licences; each release publishes an SBOM
 package and version in the image (docs/release.md).
 
 ------------------------------------------------------------------------------
-npm packages (80, production dependencies)
+npm packages (84, production dependencies)
 ------------------------------------------------------------------------------
-@aws-sdk/client-ec2@3.1169.0  Apache-2.0
-@aws-sdk/client-route-53@3.1179.0  Apache-2.0
-@aws-sdk/core@3.981.2  Apache-2.0
-@aws-sdk/credential-provider-cognito-identity@3.972.83  Apache-2.0
-@aws-sdk/credential-provider-env@3.972.86  Apache-2.0
-@aws-sdk/credential-provider-http@3.972.88  Apache-2.0
-@aws-sdk/credential-provider-ini@3.973.32  Apache-2.0
-@aws-sdk/credential-provider-login@3.972.94  Apache-2.0
-@aws-sdk/credential-provider-node@3.972.99  Apache-2.0
-@aws-sdk/credential-provider-process@3.972.86  Apache-2.0
-@aws-sdk/credential-provider-sso@3.973.30  Apache-2.0
-@aws-sdk/credential-provider-web-identity@3.972.92  Apache-2.0
-@aws-sdk/credential-providers@3.1169.0  Apache-2.0
-@aws-sdk/middleware-sdk-ec2@3.972.72  Apache-2.0
-@aws-sdk/middleware-sdk-route53@3.972.29  Apache-2.0
-@aws-sdk/nested-clients@3.998.5  Apache-2.0
-@aws-sdk/signature-v4-multi-region@3.996.52  Apache-2.0
-@aws-sdk/token-providers@3.1177.0  Apache-2.0
-@aws-sdk/types@3.975.1  Apache-2.0
-@aws-sdk/xml-builder@3.972.43  Apache-2.0
+@aws-sdk/client-ec2@3.1189.0  Apache-2.0
+@aws-sdk/client-route-53@3.1189.0  Apache-2.0
+@aws-sdk/core@3.981.4  Apache-2.0
+@aws-sdk/credential-provider-cognito-identity@3.972.87  Apache-2.0
+@aws-sdk/credential-provider-env@3.972.88  Apache-2.0
+@aws-sdk/credential-provider-http@3.972.91  Apache-2.0
+@aws-sdk/credential-provider-ini@3.973.35  Apache-2.0
+@aws-sdk/credential-provider-login@3.972.96  Apache-2.0
+@aws-sdk/credential-provider-node@3.972.102  Apache-2.0
+@aws-sdk/credential-provider-process@3.972.88  Apache-2.0
+@aws-sdk/credential-provider-sso@3.973.32  Apache-2.0
+@aws-sdk/credential-provider-web-identity@3.972.94  Apache-2.0
+@aws-sdk/credential-providers@3.1189.0  Apache-2.0
+@aws-sdk/middleware-sdk-ec2@3.972.76  Apache-2.0
+@aws-sdk/middleware-sdk-route53@3.972.30  Apache-2.0
+@aws-sdk/nested-clients@3.998.7  Apache-2.0
+@aws-sdk/signature-v4-multi-region@3.996.53  Apache-2.0
+@aws-sdk/token-providers@3.1188.0  Apache-2.0
+@aws-sdk/types@3.975.2  Apache-2.0
+@aws-sdk/xml-builder@3.972.45  Apache-2.0
 @aws/lambda-invoke-store@0.3.0  Apache-2.0
 @hexagon/base64@1.1.28  MIT
-@levischuck/tiny-cbor@0.2.11  MIT
+@levischuck/tiny-cbor@0.2.13  MIT
 @opentelemetry/api@1.10.0  Apache-2.0
 @opentelemetry/core@3.1.1  Apache-2.0
+@opentelemetry/core@3.1.2  Apache-2.0
 @opentelemetry/exporter-metrics-otlp-http@0.301.2  Apache-2.0
 @opentelemetry/otlp-exporter-base@0.301.2  Apache-2.0
 @opentelemetry/otlp-transformer@0.301.2  Apache-2.0
 @opentelemetry/resources@3.1.1  Apache-2.0
+@opentelemetry/resources@3.1.2  Apache-2.0
 @opentelemetry/sdk-logs@3.1.1  Apache-2.0
 @opentelemetry/sdk-metrics@3.1.1  Apache-2.0
+@opentelemetry/sdk-metrics@3.1.1  Apache-2.0
+@opentelemetry/sdk-metrics@3.1.2  Apache-2.0
 @opentelemetry/sdk-trace@3.1.1  Apache-2.0
 @opentelemetry/semantic-conventions@1.45.0  Apache-2.0
 @peculiar/asn1-android@2.11.1  MIT
@@ -69,16 +73,16 @@ npm packages (80, production dependencies)
 @peculiar/asn1-x509@2.11.1  MIT
 @peculiar/utils@2.0.3  MIT
 @peculiar/x509@2.2.0  MIT
-@simplewebauthn/server@14.1.0  MIT
-@smithy/core@3.41.1  Apache-2.0
-@smithy/credential-provider-imds@4.5.2  Apache-2.0
+@simplewebauthn/server@14.2.0  MIT
+@smithy/core@3.42.1  Apache-2.0
+@smithy/credential-provider-imds@4.6.0  Apache-2.0
 @smithy/fetch-http-handler@5.8.1  Apache-2.0
 @smithy/node-http-handler@4.14.2  Apache-2.0
-@smithy/signature-v4@5.7.5  Apache-2.0
-@smithy/types@4.20.0  Apache-2.0
+@smithy/signature-v4@5.7.6  Apache-2.0
+@smithy/types@4.21.0  Apache-2.0
 asn1js@3.1.0  BSD-3-Clause
-bowser@2.15.0  MIT
-nodemailer@10.6.1  MIT-0
+bowser@2.15.1  MIT
+nodemailer@10.6.7  MIT-0
 pg-cloudflare@1.4.1  MIT
 pg-connection-string@2.14.1  MIT
 pg-int8@1.0.1  ISC
@@ -96,14 +100,14 @@ pvutils@1.2.0  MIT
 reflect-metadata@0.2.2  Apache-2.0
 split2@4.2.0  ISC
 tslib@1.14.1  0BSD
-tslib@2.9.1  0BSD
+tslib@2.8.1  0BSD
 tsyringe@4.10.0  MIT
-ws@8.22.2  MIT
+ws@8.23.2  MIT
 xtend@4.0.2  MIT
 yaml@2.9.1  ISC
 
 ------------------------------------------------------------------------------
-@aws-sdk/client-ec2@3.1169.0, @aws-sdk/client-route-53@3.1179.0, @aws-sdk/credential-provider-cognito-identity@3.972.83, @aws-sdk/credential-provider-env@3.972.86, @aws-sdk/credential-provider-ini@3.973.32, @aws-sdk/credential-provider-node@3.972.99, @aws-sdk/credential-providers@3.1169.0, @aws-sdk/middleware-sdk-ec2@3.972.72, @aws-sdk/middleware-sdk-route53@3.972.29, @aws-sdk/token-providers@3.1177.0, @aws-sdk/types@3.975.1, @aws-sdk/xml-builder@3.972.43, @smithy/credential-provider-imds@4.5.2, @smithy/fetch-http-handler@5.8.1, @smithy/node-http-handler@4.14.2, @smithy/signature-v4@5.7.5
+@aws-sdk/client-ec2@3.1189.0, @aws-sdk/client-route-53@3.1189.0, @aws-sdk/credential-provider-cognito-identity@3.972.87, @aws-sdk/credential-provider-env@3.972.88, @aws-sdk/credential-provider-ini@3.973.35, @aws-sdk/credential-provider-node@3.972.102, @aws-sdk/credential-providers@3.1189.0, @aws-sdk/middleware-sdk-ec2@3.972.76, @aws-sdk/middleware-sdk-route53@3.972.30, @aws-sdk/token-providers@3.1188.0, @aws-sdk/types@3.975.2, @aws-sdk/xml-builder@3.972.45, @smithy/credential-provider-imds@4.6.0, @smithy/fetch-http-handler@5.8.1, @smithy/node-http-handler@4.14.2, @smithy/signature-v4@5.7.6
 ------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -308,7 +312,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-@aws-sdk/core@3.981.2
+@aws-sdk/core@3.981.4
 ------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -513,12 +517,12 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-@aws-sdk/credential-provider-http@3.972.88, @aws-sdk/credential-provider-login@3.972.94, @aws-sdk/nested-clients@3.998.5
+@aws-sdk/credential-provider-http@3.972.91, @aws-sdk/credential-provider-login@3.972.96, @aws-sdk/nested-clients@3.998.7
 ------------------------------------------------------------------------------
 These packages declare the Apache-2.0 licence and ship no licence file. Author: AWS SDK for JavaScript Team.
 
 ------------------------------------------------------------------------------
-@aws-sdk/credential-provider-process@3.972.86, @aws-sdk/credential-provider-sso@3.973.30, @aws-sdk/credential-provider-web-identity@3.972.92, @aws-sdk/signature-v4-multi-region@3.996.52, @smithy/core@3.41.1, @smithy/types@4.20.0
+@aws-sdk/credential-provider-process@3.972.88, @aws-sdk/credential-provider-sso@3.973.32, @aws-sdk/credential-provider-web-identity@3.972.94, @aws-sdk/signature-v4-multi-region@3.996.53, @smithy/core@3.42.1, @smithy/types@4.21.0
 ------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -926,7 +930,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-@levischuck/tiny-cbor@0.2.11
+@levischuck/tiny-cbor@0.2.13
 ------------------------------------------------------------------------------
 MIT License
 
@@ -951,7 +955,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-@opentelemetry/api@1.10.0, @opentelemetry/core@3.1.1, @opentelemetry/exporter-metrics-otlp-http@0.301.2, @opentelemetry/otlp-exporter-base@0.301.2, @opentelemetry/otlp-transformer@0.301.2, @opentelemetry/resources@3.1.1, @opentelemetry/sdk-logs@3.1.1, @opentelemetry/sdk-metrics@3.1.1, @opentelemetry/sdk-trace@3.1.1, @opentelemetry/semantic-conventions@1.45.0
+@opentelemetry/api@1.10.0, @opentelemetry/core@3.1.1, @opentelemetry/core@3.1.2, @opentelemetry/exporter-metrics-otlp-http@0.301.2, @opentelemetry/otlp-exporter-base@0.301.2, @opentelemetry/otlp-transformer@0.301.2, @opentelemetry/resources@3.1.1, @opentelemetry/resources@3.1.2, @opentelemetry/sdk-logs@3.1.1, @opentelemetry/sdk-metrics@3.1.1, @opentelemetry/sdk-metrics@3.1.1, @opentelemetry/sdk-metrics@3.1.2, @opentelemetry/sdk-trace@3.1.1, @opentelemetry/semantic-conventions@1.45.0
 ------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -1281,7 +1285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-@simplewebauthn/server@14.1.0
+@simplewebauthn/server@14.2.0
 ------------------------------------------------------------------------------
 MIT License
 
@@ -1337,7 +1341,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-bowser@2.15.0
+bowser@2.15.1
 ------------------------------------------------------------------------------
 Copyright 2015, Dustin Diaz (the "Original Author")
 All rights reserved.
@@ -1380,7 +1384,7 @@ programs and associated documentation files created by the
 Original Author, when distributed with the Software.
 
 ------------------------------------------------------------------------------
-nodemailer@10.6.1
+nodemailer@10.6.7
 ------------------------------------------------------------------------------
 Copyright (c) 2011-2023 Andris Reinman
 
@@ -1651,7 +1655,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-tslib@1.14.1, tslib@2.9.1
+tslib@1.14.1, tslib@2.8.1
 ------------------------------------------------------------------------------
 Copyright (c) Microsoft Corporation.
 
@@ -1692,7 +1696,7 @@ MIT License
     SOFTWARE
 
 ------------------------------------------------------------------------------
-ws@8.22.2
+ws@8.23.2
 ------------------------------------------------------------------------------
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
 Copyright (c) 2013 Arnout Kazemier and contributors
