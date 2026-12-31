@@ -6,7 +6,6 @@
 	import type { SlotEntry } from '$lib/plugins/types';
 	import PluginElement from '$lib/components/wh/plugins/PluginElement.svelte';
 	import AccessRemoved from '$lib/components/wh/fleet/journey/AccessRemoved.svelte';
-	import FleetSwitch from '$lib/components/wh/fleet/journey/FleetSwitch.svelte';
 	import NoFleet from '$lib/components/wh/fleet/journey/NoFleet.svelte';
 
 	/**
@@ -78,7 +77,6 @@
 {#if !fleet || !fleets.list}
 	<NoFleet {fleets} title="Comms" />
 {:else}
-	<FleetSwitch fleets={fleets.list.fleets} current={fleet} />
 	{#if accessRemoved(fleet)}<AccessRemoved {fleet} shipId={fleets.list.ship.id} />{/if}
 	{#if notice}
 		<p

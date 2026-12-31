@@ -11,6 +11,7 @@
 	} from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { fleetFeedback, type FleetPeople } from '$lib/client/fleetfeedback.svelte';
+	import { selectedFleet } from '$lib/client/fleets';
 	import {
 		CLOSE_WORDS,
 		names,
@@ -27,7 +28,9 @@
 	 *   or one teammate) and an optional note, then Send. Live access, the scribe and how long
 	 *   are on, on and 24 hours unless changed under More. With nobody else in the fleet it
 	 *   offers Invite a teammate instead. Fleetyard then asks for the captain's passkey on a
-	 *   page of its own. The sheet fits the window: the form scrolls and Send stays in view.
+	 *   page of its own. It asks the fleet selected in the header, never which; with none of
+	 *   the captain's selected, it says so. The sheet fits the window: the form scrolls and Send
+	 *   stays in view.
 	 * - **Manage**: each reviewer and where they are, Remove, Extend, the link on
 	 *   Fleetyard, and Stop sharing, which asks first. Verdicts that came back show
 	 *   here too, each with Pass to Firstmate.
@@ -41,7 +44,6 @@
 	const manage = $derived(sheet?.kind === 'manage' && review !== null);
 
 	let people = $state<FleetPeople | null>(null);
-	let fleet = $state('');
 	/** Who reviews: everyone in the fleet, or one teammate's id. */
 	let to = $state('everyone');
 	/** The settings behind More: live access, the scribe, how long. */
@@ -58,16 +60,15 @@
 	$effect(() => {
 		if (sheet?.kind !== 'request') return;
 		failure = '';
-		void fleetFeedback.loadPeople().then((p) => {
-			people = p;
-			if (!p.fleets.some((f) => f.slug === fleet)) fleet = p.fleets[0]?.slug ?? '';
-		});
+		void fleetFeedback.loadPeople().then((p) => (people = p));
 	});
 	$effect(() => {
 		if (!sheet) confirmStop = false;
 	});
 
-	const chosen = $derived(people?.fleets.find((f) => f.slug === fleet) ?? null);
+	/** The fleet selected in the header, while it is one this Mac can ask. */
+	const chosen = $derived(people?.fleets.find((f) => f.slug === selectedFleet()) ?? null);
+	const fleet = $derived(chosen?.slug ?? '');
 	// What the fleet allows: longer than its limit, clicking or the scribe where it forbids them, is not offered.
 	const lengths = $derived(
 		REVIEW_LENGTHS.filter((l) => l.minutes <= (chosen?.limits.maxMinutes ?? 24 * 60))
@@ -371,7 +372,12 @@
 				<p class="text-sm text-muted-foreground">
 					{people.message ?? 'This Mac is in no team fleet with other people yet.'}
 				</p>
-			{:else if chosen && !chosen.people.length}
+			{:else if !chosen}
+				<p class="text-sm text-muted-foreground" data-fleet-feedback-unselected>
+					Select {people.fleets.length === 1 ? people.fleets[0].name : 'a fleet'} in the header’s Fleet
+					switcher, and its people can be asked here.
+				</p>
+			{:else if !chosen.people.length}
 				<div class="space-y-3 text-sm" data-fleet-feedback-invite>
 					<p class="text-muted-foreground">
 						Nobody else is in {chosen.name} yet. Invite a teammate, and once they’re in you can ask them
@@ -432,19 +438,6 @@
 
 						{#if more}
 							<div class="space-y-3 rounded-lg border px-3 py-3" data-fleet-feedback-settings>
-								{#if people.fleets.length > 1}
-									<label class="block space-y-1.5">
-										<span class={legend}>Fleet</span>
-										<select
-											class="h-9 w-full rounded-md border bg-card px-2 text-sm"
-											bind:value={fleet}
-										>
-											{#each people.fleets as f (f.slug)}
-												<option value={f.slug}>{f.name}</option>
-											{/each}
-										</select>
-									</label>
-								{/if}
 								<label class="flex items-start gap-2.5 text-sm">
 									<input
 										type="checkbox"

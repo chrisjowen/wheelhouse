@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { fleetReviews, setProjectReviews } from '$lib/client/fleet-reviews';
+	import { selectedFleet } from '$lib/client/fleets';
 	import type { FleetReviewsView } from '$lib/comms';
 
 	/**
 	 * A project's *Ask the fleet to review PRs from this project*: off unless the captain
-	 * turns it on. On, each PR its tasks raise from now on is put to the fleet chosen
-	 * once it is ready (not a draft), as *Ask the fleet to review* on the task would; the
-	 * PRs it has already are left alone. Nothing shows while Fleet is off or this Mac is
-	 * in no fleet.
+	 * turns it on. On, each PR its tasks raise from now on is put to the fleet selected in the
+	 * header when it was turned on, once it is ready (not a draft), as *Ask the fleet to review*
+	 * on the task would; the PRs it has already are left alone. Nothing shows while Fleet is off
+	 * or this Mac is in no fleet.
 	 */
 	let { projectId }: { projectId: string } = $props();
 
 	let view = $state<FleetReviewsView | null>(null);
-	let fleet = $state('');
 	let busy = $state(false);
 	let failure = $state('');
 
@@ -22,11 +22,15 @@
 		void fleetReviews({ project: id }, page.data.fleetComms === true).then((v) => {
 			if (id !== projectId) return;
 			view = v;
-			fleet = v?.optIn?.fleet ?? v?.fleets[0]?.slug ?? '';
 		});
 	});
 
 	const on = $derived(!!view?.optIn);
+	/** The fleet it asks: the one it was turned on for, else the one selected in the header. */
+	const fleet = $derived(
+		view?.optIn?.fleet ?? view?.fleets.find((f) => f.slug === selectedFleet())?.slug ?? ''
+	);
+	const fleetName = $derived(view?.fleets.find((f) => f.slug === fleet)?.name ?? fleet);
 
 	async function change(next: string | null) {
 		if (busy || !view) return;
@@ -69,21 +73,15 @@
 					</span>
 				</span>
 			</label>
-			{#if view.fleets.length > 1}
-				<div class="mt-3 flex items-center gap-2 pl-7 text-sm">
-					<label for="fleet-review-project-fleet" class="text-muted-foreground">Fleet</label>
-					<select
-						id="fleet-review-project-fleet"
-						class="h-8 rounded-md border bg-background px-2 text-sm"
-						bind:value={fleet}
-						disabled={busy}
-						onchange={() => on && change(fleet)}
-					>
-						{#each view.fleets as f (f.slug)}<option value={f.slug}>{f.name}</option>{/each}
-					</select>
-				</div>
-			{:else if on}
-				<p class="mt-2 pl-7 text-sm text-muted-foreground">Asks {view.fleets[0].name}.</p>
+			{#if fleet}
+				<p class="mt-2 pl-7 text-sm text-muted-foreground" data-testid="project-fleet-review-fleet">
+					{on ? 'Asks' : 'Would ask'}
+					{fleetName}{on ? '' : ', the fleet selected in the header'}.
+				</p>
+			{:else}
+				<p class="mt-2 pl-7 text-sm text-muted-foreground" data-testid="project-fleet-review-fleet">
+					Select a fleet in the header’s Fleet switcher to turn this on.
+				</p>
 			{/if}
 			{#if failure}<p class="mt-2 pl-7 text-sm text-danger" role="alert">{failure}</p>{/if}
 		</div>

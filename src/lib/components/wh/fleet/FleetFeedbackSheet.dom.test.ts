@@ -43,6 +43,8 @@ const $ = (s: string) => document.querySelector<HTMLElement>(s);
 
 beforeEach(() => {
 	asked = null;
+	// The fleet selected in the header's switcher: the one the sheet asks.
+	state.page.data.fleetChip = { current: { slug: 'larkspur', name: 'Larkspur Market' } };
 	document.body.innerHTML = '';
 	vi.stubGlobal('open', () => null);
 });
@@ -55,6 +57,17 @@ afterEach(() => {
 });
 
 describe('Ask the fleet to review, on a live preview', () => {
+	it('asks the fleet selected in the header, never which: with none selected, it says so', async () => {
+		state.page.data.fleetChip = { current: null };
+		serve(fleet([{ id: 'u-priya', name: 'Priya Nair', login: 'priya-nair' }]));
+		fleetFeedback.sheet = { kind: 'request', task };
+		app = mount(FleetFeedbackSheet, { target: document.body });
+		flushSync();
+		await vi.waitFor(() => expect($('[data-fleet-feedback-unselected]')).not.toBeNull());
+		expect($('[data-fleet-feedback-unselected]')!.textContent).toContain('Larkspur Market');
+		expect($('[data-fleet-feedback-request]')).toBeNull();
+	});
+
 	it('asks only who and a note, with the rest behind More, and sends the defaults to anyone', async () => {
 		serve(fleet([{ id: 'u-priya', name: 'Priya Nair', login: 'priya-nair' }]));
 		await open();
